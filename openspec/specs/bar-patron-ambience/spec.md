@@ -1,8 +1,11 @@
-# bar-patron-ambience Specification
+# CatBar 卡座氛围顾客
 
 ## Purpose
-TBD - created by archiving change build-cat-bar-bartending-foundation. Update Purpose after archive.
+
+定义大厅顾客如何按种子入场、占用卡座、饮用和离开。系统通过座位租约限制同时在场人数，并在顾客离场后复用演员，使氛围循环与调酒订单各自独立推进。
+
 ## Requirements
+
 ### Requirement: 卡座氛围顾客生命周期
 
 系统 MUST 让卡座氛围顾客按进入、入座、饮用和离场的可配置时间线持续循环，并 MUST 为每个实例分配稳定运行时 ID。
@@ -45,9 +48,9 @@ TBD - created by archiving change build-cat-bar-bartending-foundation. Update Pu
 - **THEN** 经济状态、材料库存和已服务顾客计数保持不变
 - **AND** 不产生订单完成事件
 
-#### Scenario: 调酒近景期间持续表现
+#### Scenario: 大厅调酒期间持续表现
 
-- **WHEN** 玩家进入调酒近景
+- **WHEN** 玩家在大厅抓起酒瓶开始调酒
 - **THEN** 已存在的卡座顾客保留其生命周期状态
 - **AND** 氛围循环不会占用调酒指针输入
 

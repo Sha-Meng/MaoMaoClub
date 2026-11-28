@@ -1,9 +1,12 @@
 # 桌面酒馆运行素材
 
-这些资源用于实际游戏；概念板另存于 `design/art/`。全部由内置 image_gen 根据本项目确认的角色与店铺参考生成，完整提示词在 `assets/source/runtime_tavern/generation_prompts.md`。
+这里收录桌面酒馆运行素材及早期店铺图。概念板位于 `design/art/`。内置 image_gen 生成外场的独立透明立面与成套桌椅，再按门槛、桌脚和椅脚裁切，以两倍逻辑尺寸导入。左侧门牌由游戏绘字，右侧柜面从同一张立面图取样，遮住调酒员下半身。角色与早期店铺的生成提示见[原始生成记录](../source/runtime_tavern/generation_prompts.md)。
 
 | 文件 | 布局 / 角色 | SHA-256 |
 | --- | --- | --- |
+| `outdoor_frontage.png` | 704×352，左侧绿门、右侧酒柜与外吧台 | `8F2019B8E27C63728E99EF73D8F09F89E71C67111D2C386CA323A93081333255` |
+| `terrace_chair.png` | 68×100，露台绿背木椅 | `A932AC1BD4EF3F3EAED79E1E3D25D8BAEC2EE807A931AEA1146FF55EAB5CC395` |
+| `terrace_table.png` | 108×76，橡木圆桌与铸铁桌脚 | `89E26C3C8FC9EB1B0240FBFF86E46D9BAF2156B0F25330F084E6745A16AFFCF2` |
 | `customers_first.png` | 1774×887，6 列 3 行；松鼠、狗、水豚 | `206961A03A4D638A32BB4DB596CFCB88138C87B7C7398FAAE1D1AC67FEA3DB95` |
 | `customers_extra.png` | 1774×887，6 列 3 行；狐狸、兔子、浣熊 | `EB2E46E3102365D41A5645E8730B21D5247B80BF6376D2CE07177F259D1D6A8E` |
 | `cat_team.png` | 1774×887，6 列 3 行；店长、调酒员、服务员 | `21E4B6D049E5C68812CCB5CA04D33498D1D7847329495D4B07FEE352D7A69179` |

@@ -1,8 +1,11 @@
-# phone-wechat-simulation Specification
+# CatBar 手机与微信
 
 ## Purpose
-TBD - created by archiving change build-cat-bar-bartending-foundation. Update Purpose after archive.
+
+定义玩家从 CatBar 大厅使用手机、查看和发送微信消息、浏览联系人与朋友圈的行为，以及社交事件和聊天历史的保存与恢复。
+
 ## Requirements
+
 ### Requirement: 手机壳层与应用入口
 
 系统 MUST 在普通场景下于屏幕右下角显示手机入口，点击后 MUST 打开独立于世界相机的手机页面；手机壳 MUST 提供应用入口、返回栈、关闭操作和未读角标，并 MUST 预留未实现应用的禁用槽位。

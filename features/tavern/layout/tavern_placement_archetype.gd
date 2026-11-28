@@ -2,4 +2,5 @@
 class_name TavernPlacementArchetype
 extends GDLevelArchetypeRes
 
-@export_enum("shop", "chair", "table", "manager", "server") var role: String = "chair"
+## shop 酒摊；table_set 桌椅的默认落位；cleaning 保洁区；cat_spot 初始猫的出生点。
+@export_enum("shop", "table_set", "cleaning", "cat_spot") var role: String = "table_set"

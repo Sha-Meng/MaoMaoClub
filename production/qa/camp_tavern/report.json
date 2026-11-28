@@ -1,0 +1,64 @@
+{
+	"borderless": true,
+	"canvas": [
+		1986.0,
+		280.0
+	],
+	"engine": "4.7.2-stable (official)",
+	"frame_ms": {
+		"average": 141.176666666667,
+		"bounds": 1.77407777777778,
+		"draw": 7.41272222222222,
+		"sim_step": 0.361944444444444,
+		"worst": 465.394
+	},
+	"frame_ms_static_region": {
+		"average": 15.2285,
+		"bounds": 1.176,
+		"draw": 5.81967777777778,
+		"sim_step": 0.394833333333333,
+		"worst": 17.192
+	},
+	"invariants": [],
+	"people": 36,
+	"seen_actions": [
+		"idle",
+		"idle_stand",
+		"land",
+		"walk",
+		"idle_work",
+		"pickup_bottle",
+		"apron",
+		"laugh",
+		"wipe_counter",
+		"play",
+		"greet",
+		"align_glass",
+		"order",
+		"mix_drink",
+		"pour_drink",
+		"place_drink",
+		"sit_down",
+		"drink",
+		"idle_sit",
+		"toast",
+		"story",
+		"stand_up",
+		"adjust_chain",
+		"slow_nod",
+		"wipe_glass",
+		"collect_glass",
+		"loosen_tie",
+		"nap",
+		"chat",
+		"listen",
+		"sketch",
+		"phone",
+		"quip"
+	],
+	"transparent": true,
+	"window": [
+		2560,
+		361
+	]
+}

@@ -31,9 +31,9 @@ func _run() -> void:
 		_check(image.get_size() == root.size, "渲染图 %s 应覆盖原生窗口 %s" % [image.get_size(), root.size])
 		_check(root.position.y + root.size.y == usable.end.y, "缩放后窗口仍然贴底")
 		var shop := world.object_bounds("shop")
-		for wheel: float in [0.18, 0.76]:
-			var center_x := shop.position.x + wheel * shop.size.x
-			_check_contact(image, center_x - 8.0, center_x + 8.0, "车轮", preference)
+		var threshold_x := world.object_bounds(TavernWorldView.INTERIOR_DOOR).get_center().x
+		_check_contact(image, threshold_x - 8.0, threshold_x + 8.0, "门槛", preference)
+		_check_contact(image, shop.end.x - 62.0, shop.end.x - 46.0, "吧台基座", preference)
 		for id: String in ["manager", "chair_0", "table_0"]:
 			var bounds := world.object_bounds(id)
 			_check_contact(image, bounds.position.x, bounds.end.x, id, preference)
@@ -64,7 +64,7 @@ func _run() -> void:
 	for message: String in failures:
 		printerr(message)
 	if failures.is_empty():
-		print("通过：三档缩放下，两只车轮、人物脚底和桌椅脚均接触原生窗口底行。")
+		print("通过：三档缩放下，客门门槛、吧台基座、人物脚底和桌椅脚均接触原生窗口底行。")
 	quit(0 if failures.is_empty() else 1)
 
 

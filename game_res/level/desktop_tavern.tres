@@ -4,78 +4,77 @@
 [ext_resource type="Script" path="res://addons/gdesigner_tools/level_editor/runtime/gd_placement_instance_res.gd" id="point"]
 [ext_resource type="Resource" path="res://game_res/level/libraries/desktop_tavern.tres" id="lib"]
 [ext_resource type="Resource" path="res://game_res/level/libraries/PlacementTypes.tres" id="types"]
-
 [sub_resource type="Resource" id="shop"]
 script = ExtResource("point")
 instance_id = 10000
 archetype_stable_id = 1000
 instance_name = "shop"
-display_name = "酒摊"
-position = Vector3(520, 280, 0)
+display_name = "营地酒摊"
+position = Vector3(775, 280, 0)
 
-[sub_resource type="Resource" id="chair_0"]
+[sub_resource type="Resource" id="table_set_0"]
 script = ExtResource("point")
 instance_id = 10001
 archetype_stable_id = 1001
-instance_name = "chair_0"
-display_name = "座椅 A"
-position = Vector3(145, 280, 0)
+instance_name = "table_set_0"
+display_name = "桌椅落位 A"
+position = Vector3(1177, 280, 0)
 
-[sub_resource type="Resource" id="chair_1"]
+[sub_resource type="Resource" id="table_set_1"]
 script = ExtResource("point")
 instance_id = 10002
 archetype_stable_id = 1001
-instance_name = "chair_1"
-display_name = "座椅 B"
-position = Vector3(270, 280, 0)
+instance_name = "table_set_1"
+display_name = "桌椅落位 B"
+position = Vector3(1347, 280, 0)
 
-[sub_resource type="Resource" id="chair_2"]
+[sub_resource type="Resource" id="table_set_2"]
 script = ExtResource("point")
 instance_id = 10003
 archetype_stable_id = 1001
-instance_name = "chair_2"
-display_name = "座椅 C"
-position = Vector3(755, 280, 0)
+instance_name = "table_set_2"
+display_name = "桌椅落位 C"
+position = Vector3(1517, 280, 0)
 
-[sub_resource type="Resource" id="chair_3"]
+[sub_resource type="Resource" id="table_set_3"]
 script = ExtResource("point")
 instance_id = 10004
 archetype_stable_id = 1001
-instance_name = "chair_3"
-display_name = "座椅 D"
-position = Vector3(880, 280, 0)
+instance_name = "table_set_3"
+display_name = "桌椅落位 D"
+position = Vector3(377, 280, 0)
 
-[sub_resource type="Resource" id="table_0"]
+[sub_resource type="Resource" id="cleaning"]
 script = ExtResource("point")
 instance_id = 10005
 archetype_stable_id = 1002
-instance_name = "table_0"
-display_name = "桌子 A"
-position = Vector3(206, 280, 0)
+instance_name = "cleaning"
+display_name = "保洁区"
+position = Vector3(513, 280, 0)
 
-[sub_resource type="Resource" id="table_1"]
+[sub_resource type="Resource" id="cat_spot_0"]
 script = ExtResource("point")
 instance_id = 10006
-archetype_stable_id = 1002
-instance_name = "table_1"
-display_name = "桌子 B"
-position = Vector3(817, 280, 0)
+archetype_stable_id = 1003
+instance_name = "cat_spot_0"
+display_name = "猫出生点 A"
+position = Vector3(980, 280, 0)
 
-[sub_resource type="Resource" id="manager"]
+[sub_resource type="Resource" id="cat_spot_1"]
 script = ExtResource("point")
 instance_id = 10007
 archetype_stable_id = 1003
-instance_name = "manager"
-display_name = "店长岗位"
-position = Vector3(378, 280, 0)
+instance_name = "cat_spot_1"
+display_name = "猫出生点 B"
+position = Vector3(1060, 280, 0)
 
-[sub_resource type="Resource" id="server"]
+[sub_resource type="Resource" id="cat_spot_2"]
 script = ExtResource("point")
 instance_id = 10008
-archetype_stable_id = 1004
-instance_name = "server"
-display_name = "服务员岗位"
-position = Vector3(650, 280, 0)
+archetype_stable_id = 1003
+instance_name = "cat_spot_2"
+display_name = "猫出生点 C"
+position = Vector3(450, 280, 0)
 
 [resource]
 script = ExtResource("level")
@@ -85,5 +84,5 @@ scene_path = "res://game_res/level/editing/desktop_tavern.tscn"
 logic_scene_path = "res://features/tavern_loop/tavern_loop.tscn"
 archetype_library = ExtResource("lib")
 placement_archetype_type_keywords = ExtResource("types")
-placements = [SubResource("shop"), SubResource("chair_0"), SubResource("chair_1"), SubResource("chair_2"), SubResource("chair_3"), SubResource("table_0"), SubResource("table_1"), SubResource("manager"), SubResource("server")]
+placements = [SubResource("shop"), SubResource("table_set_0"), SubResource("table_set_1"), SubResource("table_set_2"), SubResource("table_set_3"), SubResource("cleaning"), SubResource("cat_spot_0"), SubResource("cat_spot_1"), SubResource("cat_spot_2")]
 next_instance_id = 10009

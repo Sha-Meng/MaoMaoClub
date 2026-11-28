@@ -43,6 +43,16 @@ func save_now() -> Error:
 	return _checkpoint.call() if _checkpoint.is_valid() else ERR_UNCONFIGURED
 
 
+func change_room(target: StringName) -> void:
+	if not is_instance_valid(scene) or not scene.is_inside_tree() or save_now() != OK:
+		return
+	# 门的点击先写盘；运行监控直接切换时仍由 on_dispose 交接。
+	var checkpoint := _checkpoint
+	_checkpoint = Callable()
+	if not GDGameMode.current.switch_state(target, &"door"):
+		_checkpoint = checkpoint
+
+
 func on_dispose() -> void:
 	if not is_instance_valid(scene):
 		return

@@ -7,6 +7,7 @@ func mount_scene(host: Node, saved: Dictionary, ctx: GDGameFramework.GameModeCon
 	if bar == null or business == null:
 		return "CatBar 状态需要酒吧场景和营业服务。"
 	bar.business = business
+	bar.exterior_requested.connect(change_room.bind(&"desktop"), CONNECT_DEFERRED)
 	window_controller.apply_cat_bar_window(saved)
 	host.add_child(bar)
 	if not bar.is_service_layout_ready():

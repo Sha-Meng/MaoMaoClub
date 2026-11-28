@@ -12,6 +12,7 @@ func mount_scene(host: Node, saved: Dictionary, _ctx: GDGameFramework.GameModeCo
 	window_controller.apply_desktop_window(saved)
 	host.add_child(tavern)
 	tavern.setup(save_service, window_controller, saved)
+	tavern.world.interior_requested.connect(change_room.bind(&"cat_bar"), CONNECT_DEFERRED)
 	tavern.set_process(false)
 	systems.add(tavern.operations)
 	tavern.quit_requested.connect(_request_quit)

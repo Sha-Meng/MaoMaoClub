@@ -162,7 +162,7 @@ func draw_on(canvas: CanvasItem, person: TavernPerson) -> void:
 		return
 	var pose: Dictionary = pose_for(person)
 	# One complete character, sampled without limb scaling, mesh folds or stitched caps.
-	canvas.draw_polygon(pose["points"] as PackedVector2Array, PackedColorArray([Color.WHITE]), pose["uvs"] as PackedVector2Array, SHEETS[key_for(person)] as Texture2D)
+	canvas.draw_polygon(pose["points"] as PackedVector2Array, PackedColorArray([person.tint]), pose["uvs"] as PackedVector2Array, SHEETS[key_for(person)] as Texture2D)
 
 
 func smooth_frame_for(person: TavernPerson) -> int:

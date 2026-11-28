@@ -34,8 +34,18 @@ const NEAR_LEG: Dictionary = {
 	"customer_fox": 0, "customer_rabbit": 0, "customer_raccoon": 0,
 	"manager": 0, "bartender": 0, "server": 0, "server_carry": 0}
 
+## 双脚完成对齐所需的步数，见 TavernWalkPose.alignment_for。
+const ALIGNED_CYCLES: float = 0.7
+## 全速行走的共享网格按相位分档。64 档下支撑脚的误差不到半个逻辑像素。
+const PHASE_STEPS: int = 64
+## 每帧最多新生成的共享网格数，避免一群路人同时进场时卡顿。
+const BUILD_BUDGET: int = 3
+
 var _grids: Dictionary = {}
 var _meshes: Dictionary = {}
+var _signatures: Dictionary = {}
+var _shared: Dictionary = {}
+var _builds_this_frame: int = 0
 var _cache_frame: int = -1
 
 static func stride_for(id: String) -> float:
@@ -95,15 +105,61 @@ func draw_on(canvas: CanvasItem, person: TavernPerson, texture: Texture2D, bound
 	var frame: int = Engine.get_process_frames()
 	if frame != _cache_frame:
 		_cache_frame = frame
+		_builds_this_frame = 0
 		# Keep all meshes referenced by this frame's queued canvas commands alive,
 		# including galleries which create temporary people inside _draw().
 		for old: int in _meshes.keys():
 			if not is_instance_id_valid(old):
 				_meshes.erase(old)
+				_signatures.erase(old)
 	var key: String = "server_carry" if person.profile_id == "server" and person.carrying else person.profile_id
 	if not _grids.has(key):
 		_grids[key] = _make_grid(person, bounds)
-	var grid: Dictionary = _grids[key]
+	var identity: int = person.get_instance_id()
+	var aligned: bool = person.walk_cycles >= ALIGNED_CYCLES
+	if aligned and person.gait_lift >= 1.0:
+		# 全速行走是同屏最多的情况：按体型和相位档共享网格，不再逐人逐帧变形。
+		canvas.draw_mesh(_shared_walk_mesh(person, key), texture, Transform2D(), person.tint)
+		return
+	# 站立或起步、收步：姿势不变时沿用上一帧的网格。
+	var signature := Vector4(person.walk_phase, person.gait_lift, minf(person.walk_cycles, ALIGNED_CYCLES), float(key.hash() % 1000))
+	if _meshes.has(identity) and _signatures.get(identity) == signature:
+		canvas.draw_mesh(_meshes[identity] as ArrayMesh, texture, Transform2D(), person.tint)
+		return
+	_signatures[identity] = signature
+	if not _meshes.has(identity):
+		_meshes[identity] = ArrayMesh.new()
+	var mesh: ArrayMesh = _meshes[identity]
+	_fill_mesh(mesh, person, _grids[key] as Dictionary)
+	canvas.draw_mesh(mesh, texture, Transform2D(), person.tint)
+
+
+func _shared_walk_mesh(person: TavernPerson, key: String) -> ArrayMesh:
+	var step: int = int(fposmod(person.walk_phase, 1.0) * PHASE_STEPS) % PHASE_STEPS
+	var slots: Array = _shared.get_or_add(key, [])
+	if slots.is_empty():
+		slots.resize(PHASE_STEPS)
+	if slots[step] == null and _builds_this_frame >= BUILD_BUDGET:
+		# 本帧的生成预算用完时，借用最近的已有相位档，下一帧再补。
+		for offset: int in range(1, 5):
+			for candidate: int in [(step + offset) % PHASE_STEPS, (step - offset + PHASE_STEPS) % PHASE_STEPS]:
+				if slots[candidate] != null:
+					return slots[candidate] as ArrayMesh
+	if slots[step] == null:
+		_builds_this_frame += 1
+		var proxy := TavernPerson.new()
+		proxy.profile_id = person.profile_id
+		proxy.carrying = person.carrying
+		proxy.walk_cycles = 1.0
+		proxy.gait_lift = 1.0
+		proxy.walk_phase = (float(step) + 0.5) / float(PHASE_STEPS)
+		var mesh := ArrayMesh.new()
+		_fill_mesh(mesh, proxy, _grids[key] as Dictionary)
+		slots[step] = mesh
+	return slots[step] as ArrayMesh
+
+
+func _fill_mesh(mesh: ArrayMesh, person: TavernPerson, grid: Dictionary) -> void:
 	var positions: PackedVector2Array = PackedVector2Array()
 	var weights: PackedVector4Array = grid.weights
 	var source: PackedVector2Array = grid.points
@@ -122,13 +178,8 @@ func draw_on(canvas: CanvasItem, person: TavernPerson, texture: Texture2D, bound
 	arrays[Mesh.ARRAY_VERTEX] = positions
 	arrays[Mesh.ARRAY_TEX_UV] = grid.uvs
 	arrays[Mesh.ARRAY_INDEX] = grid.indices
-	var identity: int = person.get_instance_id()
-	if not _meshes.has(identity):
-		_meshes[identity] = ArrayMesh.new()
-	var mesh: ArrayMesh = _meshes[identity]
 	mesh.clear_surfaces()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-	canvas.draw_mesh(mesh, texture)
 
 func _make_grid(person: TavernPerson, bounds: Rect2) -> Dictionary:
 	var rect: Rect2 = bounds.grow(1.0)

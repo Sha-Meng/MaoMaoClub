@@ -1,8 +1,11 @@
-# fluid-object-interaction Specification
+# 流体与物体交互
 
 ## Purpose
-TBD - created by archiving change add-2d-sph-particle-fluid. Update Purpose after archive.
+
+定义二维规则物体的浸没估算、浮力、阻力及与粒子的动量交换，供 Godot 刚体适配和无头物理回归共用。
+
 ## Requirements
+
 ### Requirement: 规则均质物体描述
 流体对象交互能力 SHALL 支持圆形、矩形和凸多边形 2D 规则物体。每个对象描述 MUST 包含稳定 ID、世界姿态、线速度、角速度、质量、质心、转动惯量、有效厚度和均匀内部采样；数值核心 MUST 仅持有值快照而不持有业务 Node 或 RigidBody2D 引用。
 

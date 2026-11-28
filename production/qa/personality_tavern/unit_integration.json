@@ -1,6 +1,6 @@
 {
-	"assertions": 7361,
-	"cases": 55,
+	"assertions": 6775,
+	"cases": 47,
 	"engine": "4.7.2-stable (official)",
 	"engine_hash": "ed1daf0bf001b61586d9930840f2f1394092c079",
 	"failures": [],
@@ -30,23 +30,11 @@
 			"success": true
 		},
 		{
-			"name": "_test_drag_customer",
+			"name": "_test_research_menu",
 			"success": true
 		},
 		{
-			"name": "_test_move_occupied_chair",
-			"success": true
-		},
-		{
-			"name": "_test_move_shop",
-			"success": true
-		},
-		{
-			"name": "_test_remove_chair",
-			"success": true
-		},
-		{
-			"name": "_test_social",
+			"name": "_test_build_and_prosperity",
 			"success": true
 		},
 		{
@@ -66,7 +54,7 @@
 			"success": true
 		},
 		{
-			"name": "_test_dirty_chair_checkpoint",
+			"name": "_test_dirty_seat_checkpoint",
 			"success": true
 		},
 		{
@@ -78,19 +66,7 @@
 			"success": true
 		},
 		{
-			"name": "_test_reset_and_delete",
-			"success": true
-		},
-		{
-			"name": "_test_table_mount",
-			"success": true
-		},
-		{
-			"name": "_test_personalities",
-			"success": true
-		},
-		{
-			"name": "_test_natural_social_end",
+			"name": "_test_drop_and_day",
 			"success": true
 		},
 		{
@@ -110,11 +86,7 @@
 			"success": true
 		},
 		{
-			"name": "_test_staff_social_preemption",
-			"success": true
-		},
-		{
-			"name": "_test_idle_work",
+			"name": "_test_idle_gestures",
 			"success": true
 		},
 		{
@@ -138,15 +110,11 @@
 			"success": true
 		},
 		{
-			"name": "_test_bartender_lock",
+			"name": "_test_station_drag",
 			"success": true
 		},
 		{
-			"name": "_test_empty_chair",
-			"success": true
-		},
-		{
-			"name": "_test_reserved_chair",
+			"name": "_test_build_drag",
 			"success": true
 		},
 		{

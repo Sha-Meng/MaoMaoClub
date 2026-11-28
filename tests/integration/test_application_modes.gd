@@ -5,6 +5,7 @@ const SAVE_PATH: String = "user://integration_modes_test.cfg"
 
 var assertions: int = 0
 var failures: Array[String] = []
+var _door_viewport: SubViewport
 
 
 func _initialize() -> void:
@@ -17,6 +18,8 @@ func _run() -> void:
 	_test_legacy_cat_bar()
 	_clean_save()
 	await _test_main_modes()
+	_clean_save()
+	await _test_guest_door()
 	_clean_save()
 	print("Application integration: %d assertions, %d failures" % [assertions, failures.size()])
 	quit(0 if failures.is_empty() else 1)
@@ -117,6 +120,112 @@ func _test_main_modes() -> void:
 	service = main.get_node("SaveService") as SaveService
 	_check(service.load_game()["wechat"] == phone_snapshot, "真实模式往返不删除聊天记录")
 	main.free()
+
+
+func _test_guest_door() -> void:
+	var app := MAIN_SCENE.instantiate() as MaoMaoApplication
+	app.save_path = SAVE_PATH
+	app.session_port = 0
+	# 原生窗口仍由应用切换。独立视口接收测试指针，不依赖系统光标位置。
+	_door_viewport = SubViewport.new()
+	_door_viewport.size = Vector2i(TavernLayout.SIZE)
+	root.add_child(_door_viewport)
+	_door_viewport.notify_mouse_entered()
+	_door_viewport.add_child(app)
+	await process_frame
+	var loop := app.get_node("TavernLoop") as TavernLoopController
+	var world := loop.world
+	var door := world.object_bounds(TavernWorldView.INTERIOR_DOOR)
+	var sign := door.position + Vector2(door.size.x * 0.5, 8)
+	_tap(world.counter_surface_position() + Vector2(0, 10))
+	_check(loop.hud.panel_open, "点击窗下柜面打开经营面板")
+	loop.hud.set_panel_open(false)
+	_button(sign, true)
+	var motion := InputEventMouseMotion.new()
+	motion.position = sign + Vector2(18, 0)
+	motion.global_position = motion.position
+	motion.button_mask = MOUSE_BUTTON_MASK_LEFT
+	_door_viewport.push_input(motion, true)
+	_button(sign, false)
+	await process_frame
+	_check(app.get_node_or_null("TavernLoop") == loop, "拖过门再松开不会误入内场")
+
+	world.edit_mode = true
+	_button(sign, true)
+	_door_viewport.push_input(motion, true)
+	_button(motion.position, false)
+	world.edit_mode = false
+	_check(world.object_bounds(TavernWorldView.INTERIOR_DOOR).position == door.position + Vector2(18, 0), "摆放模式可从门牌拖动建筑")
+	sign += Vector2(18, 0)
+	var placement := loop.simulation.layout.shop_position()
+	loop.simulation.auto_spawn = false
+	var guest := loop.simulation.spawn_guest("customer_fox")
+	loop.simulation.advance(8.0)
+	var order_id := guest.order_id
+	_check(order_id > 0 and loop.simulation.orders.has(order_id), "进门前外场已有顾客订单")
+	loop.simulation.coins = 39
+	app.save_service.save_path = "user://missing_integration_directory/door.cfg"
+	_tap(sign)
+	await process_frame
+	_check(app.get_node_or_null("TavernLoop") == loop and loop.hud.panel_open, "进门保存失败时提示并保留外场")
+
+	app.save_service.save_path = SAVE_PATH
+	loop.hud.set_panel_open(false)
+	_tap(sign)
+	_tap(sign)
+	await process_frame
+	var bar := app.get_node_or_null("CatBar") as CatBarController
+	_check(bar != null and not app.has_node("TavernLoop") and Engine.max_fps == 60, "连续点击客门只进入一个正式内场")
+	if bar == null:
+		_door_viewport.free()
+		return
+	_check(bar.get_economy().coins == 39 and root.content_scale_size == Vector2i(960, 540), "进门交接经济和内场窗口")
+	_door_viewport.size = root.content_scale_size
+	var exterior := bar.get_node("%ExteriorDoor") as Button
+	_check(bar.open_phone() and not exterior.is_visible_in_tree(), "手机独占输入时收起回外场入口")
+	bar.close_phone()
+	var station := bar.get_bartending_station()
+	_check(station.simulate_drop_for_test(&"moon_gin", &"jigger").success, "通过客门进入后可以直接量酒")
+	var draft := station.get_session().to_save_data()
+	_tap(exterior.get_global_rect().get_center())
+	await process_frame
+	loop = app.get_node_or_null("TavernLoop") as TavernLoopController
+	_check(loop != null and not app.has_node("CatBar") and Engine.max_fps == 30, "点击回外场恢复桌面营业窗口")
+	if loop != null:
+		_door_viewport.size = root.content_scale_size
+		_check(root.content_scale_size == Vector2i(960, 280) and loop.simulation.layout.shop_position() == placement, "恢复外场画布和移动后的店铺")
+		_check(loop.simulation.orders.has(order_id) and loop.simulation.coins == 39, "恢复原顾客订单且往返没有重复发奖")
+		_tap(sign)
+		await process_frame
+		bar = app.get_node_or_null("CatBar") as CatBarController
+		_check(bar != null and bar.get_bartending_station().get_session().to_save_data() == draft, "再次进门继续离开时量好的同一杯酒")
+		if bar != null:
+			app.save_service.save_path = "user://missing_integration_directory/door.cfg"
+			bar.exterior_requested.emit()
+			await process_frame
+			_check(app.get_node_or_null("CatBar") == bar and app.save_service.last_error != OK, "回外场写盘失败时保留内场草稿")
+			app.save_service.save_path = SAVE_PATH
+	_door_viewport.free()
+	await process_frame
+
+
+func _tap(point: Vector2) -> void:
+	var motion := InputEventMouseMotion.new()
+	motion.position = point
+	motion.global_position = point
+	_door_viewport.push_input(motion, true)
+	_button(point, true)
+	_button(point, false)
+
+
+func _button(point: Vector2, pressed: bool) -> void:
+	var event := InputEventMouseButton.new()
+	event.position = point
+	event.global_position = point
+	event.button_index = MOUSE_BUTTON_LEFT
+	event.button_mask = MOUSE_BUTTON_MASK_LEFT if pressed else 0
+	event.pressed = pressed
+	_door_viewport.push_input(event, true)
 
 
 func _clean_save() -> void:

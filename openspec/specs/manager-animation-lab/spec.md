@@ -1,6 +1,8 @@
 # 店长动画独立验证
 
-状态：2026-10-18 按用户原型修订为前后交替的交叉步态；撤销“不交叉走位”和“双腿必须同一平面”的错误约束。全员迁移仍由 `adopt-authored-character-animation` 跟踪。
+## Purpose
+
+在独立场景中复现并检查店长的 Blender 源动画、左右走停、持杯和前后交叉步态。样片的视觉验收及正式营业的全员迁移由[正式角色动画变更](../../changes/adopt-authored-character-animation/tasks.md)跟踪。
 
 ## Requirements
 

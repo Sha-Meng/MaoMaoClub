@@ -1,58 +1,47 @@
-# development-workflow Specification
+# OpenSpec 开发流程
 
 ## Purpose
 
-Define how MaoMaoClub uses OpenSpec-style specification-driven development.
+规定开发者何时提出变更、如何核对项目约束，以及何时将经过验证的行为写入现行规格。项目自有文档与规格正文使用中文。
 
 ## Requirements
 
-### Requirement: Non-Trivial Changes Use OpenSpec
+### Requirement: 非平凡改动先提出变更
 
-Non-trivial game, architecture, UI, content, build, testing, save, input, or
-tooling changes SHALL be described in `openspec/changes/<change_id>/` before
-runtime code or Godot scene files are modified.
+涉及玩法、架构、界面、内容、构建、测试、存档、输入或工具的非平凡改动，开发者 SHALL 先在 `openspec/changes/<change_id>/` 描述目标行为，再修改运行时代码或 Godot 场景。
 
-#### Scenario: Add a new gameplay system
+#### Scenario: 新增玩法系统
 
-- WHEN a developer starts a new gameplay system
-- THEN the developer creates a change under `openspec/changes/<change_id>/`
-- AND the change includes `proposal.md`
-- AND the change includes `tasks.md`
-- AND the change includes spec deltas for affected capabilities
+- **WHEN** 开发者开始新增玩法系统
+- **THEN** 变更目录包含 `proposal.md`、`tasks.md` 和受影响能力的规格增量
 
-### Requirement: Current Behavior Lives In Specs
+### Requirement: 现行行为写入能力规格
 
-Accepted project behavior SHALL be documented under `openspec/specs/`.
+实现并验收的行为 SHALL 记录在 `openspec/specs/`。待实现或待验收的目标由相应变更跟踪。
 
-#### Scenario: Complete a change
+#### Scenario: 完成变更
 
-- WHEN a change is implemented and validated
-- THEN the accepted behavior is merged into the relevant
-  `openspec/specs/<capability>/spec.md`
-- AND the completed change can be archived under `openspec/changes/archive/`
+- **WHEN** 变更已完成实现和验证
+- **THEN** 将已验收行为合入 `openspec/specs/<capability>/spec.md`
+- **AND** 将完成的变更归档至 `openspec/changes/archive/`
 
-### Requirement: Project Context Is Read First
+### Requirement: 实施前核对项目上下文
 
-OpenSpec work SHALL begin by reading `openspec/project.md` and relevant
-capability specs.
+开展 OpenSpec 工作前，开发者 SHALL 先阅读项目上下文和相关能力规格。
 
-#### Scenario: Start implementation
+#### Scenario: 准备实施
 
-- WHEN a developer begins a non-trivial task
-- THEN the developer checks `openspec/project.md`
-- AND the developer checks relevant files under `openspec/specs/`
+- **WHEN** 开发者开始一项非平凡任务
+- **THEN** 核对 `openspec/project.md` 和 `openspec/specs/` 下对应能力的现行承诺
 
-### Requirement: Specs Stay Compatible With Godot Pin
+### Requirement: 核对版本兼容性
 
-Specifications SHALL not require Godot behavior, APIs, or tooling newer than
-Godot 4.7.2 stable unless the user approves an engine upgrade.
+规格依赖的 Godot 行为、API 和工具 SHALL 与固定引擎兼容。采用更高版本的功能前须获得用户对升级的明确同意。
 
-#### Scenario: Propose version-sensitive behavior
+#### Scenario: 提出依赖引擎版本的行为
 
-- WHEN a change depends on a Godot API or engine behavior
-- THEN the change is checked against Godot 4.7.2 stable
-- AND incompatible behavior is rejected or explicitly marked as requiring an
-  approved engine upgrade
+- **WHEN** 变更依赖某项 Godot API 或引擎行为
+- **THEN** 在 Godot 4.7.2 stable 上核实兼容性，需升级的方案须先标明前置条件
 
 ### Requirement: Godot 版本固定
 

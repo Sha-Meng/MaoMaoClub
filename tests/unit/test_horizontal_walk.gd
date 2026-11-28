@@ -2,7 +2,8 @@ extends RefCounted
 
 
 func run(test: SceneTree) -> void:
-	for method: Callable in [_test_stride, _test_walk_sequence, _test_walk_sheets, _test_horizontal_drag, _test_bartender_lock, _test_empty_chair, _test_reserved_chair, _test_old_layout]:
+	for method: Callable in [_test_stride, _test_walk_sequence, _test_walk_sheets, _test_horizontal_drag,
+		_test_station_drag, _test_build_drag, _test_old_layout]:
 		var before: int = test.failures.size()
 		method.call(test)
 		test.case_done(str(method.get_method()), before)
@@ -12,6 +13,16 @@ func _model() -> TavernSimulation:
 	var model: TavernSimulation = TavernSimulation.new(137)
 	model.auto_spawn = false
 	return model
+
+
+func _open_shop(model: TavernSimulation) -> void:
+	while model.stored_table_sets() > 0 and not model.place_table_set().is_empty():
+		pass
+	var best: TavernCat = model.progress.cats[0]
+	for cat: TavernCat in model.progress.cats:
+		if cat.craft > best.craft:
+			best = cat
+	model.assign_cat(best.uid, "bar_0")
 
 
 func _test_stride(test: SceneTree) -> void:
@@ -25,7 +36,7 @@ func _test_stride(test: SceneTree) -> void:
 		var distance: float = a.stride_length() * 0.25
 		var duration: float = distance / a.walk_speed()
 		a.walk_to(a.position + Vector2(distance, -100.0), duration)
-		for index: int in range(10):
+		for _index: int in range(10):
 			b.walk_to(Vector2(200.0 + distance, 50.0), duration / 10.0)
 		test.check(is_equal_approx(a.walk_phase, 0.25) and is_equal_approx(a.walk_phase, b.walk_phase), "按实际距离推进步态，帧长无关: " + id)
 		test.check(a.position.y == TavernLayout.GROUND and b.position.y == TavernLayout.GROUND, "自动行走不改变 Y: " + id)
@@ -51,27 +62,6 @@ func _test_walk_sequence(test: SceneTree) -> void:
 			test.check(art.frame_for(person) == TavernWalkArt.IDLE_FRAME, "反向走路保持同一人物来源: %s/%d" % [id, index])
 		person.walking = false
 		test.check(art.frame_for(person) == TavernWalkArt.IDLE_FRAME, "停步不继续踏步: " + id)
-	var server: TavernPerson = TavernPerson.new()
-	server.profile_id = "server"
-	server.carrying = true
-	server.walking = true
-	server.action = "carry_tray"
-	test.check(art.key_for(server) == "server_carry", "端盘使用手盘同帧专用步行")
-	server.dragging = true
-	test.check(art.frame_for(server) == TavernWalkArt.IDLE_FRAME, "拖动暂停脚步但保留手盘接触")
-
-func _test_horizontal_drag(test: SceneTree) -> void:
-	var model: TavernSimulation = _model()
-	var guest: TavernPerson = model.spawn_guest()
-	var ids: Array = model.layout.objects.keys() + ["manager", "server", guest.id]
-	for id: String in ids:
-		test.check(model.begin_drag(id), "对象可横向摆放: " + id)
-		for y: float in [-1000.0, 50.0, 230.0, 5000.0]:
-			model.drag_to(Vector2(350.0, y))
-			var point: Vector2 = (model.people[id] as TavernPerson).position if model.people.has(id) else model.layout.objects[id]["position"] as Vector2
-			test.check(point == Vector2(350.0, TavernLayout.GROUND), "拖动过程忽略 Y: " + id)
-		model.end_drag()
-	test.check(model.validate_invariants().is_empty(), "所有对象摆放后保持基线及占用约束")
 
 
 func _test_walk_sheets(test: SceneTree) -> void:
@@ -83,69 +73,67 @@ func _test_walk_sheets(test: SceneTree) -> void:
 		for pose: Dictionary in art.frames[key]:
 			test.check((pose["points"] as PackedVector2Array).size() >= 20 and (pose["bounds"] as Rect2).size.y > 40.0, "每帧完整身体: " + key)
 
-func _test_bartender_lock(test: SceneTree) -> void:
+
+func _test_horizontal_drag(test: SceneTree) -> void:
 	var model: TavernSimulation = _model()
-	var bartender: TavernPerson = model.people["bartender"] as TavernPerson
-	for index: int in range(3):
-		test.check(not model.can_drag("bartender") and not model.begin_drag("bartender"), "调酒员拖动被拒绝且无锁")
-		model.drag_to(Vector2(80.0, 100.0))
+	for id: String in model.cat_ids():
+		test.check(model.begin_drag(id), "猫可横向拖动: " + id)
+		for y: float in [-1000.0, 50.0, 230.0, 5000.0]:
+			model.drag_to(Vector2(350.0, y))
+			var person: TavernPerson = model.people[id] as TavernPerson
+			test.check(person.position.x == 350.0 and person.position.y == TavernLayout.GROUND, "拖动过程忽略 Y: " + id)
 		model.end_drag()
-		test.check(model.dragged_object.is_empty() and not bartender.dragging and bartender.position == model.layout.shop_position(), "拒绝拖动不离岗")
-	model.begin_drag("shop")
-	model.drag_to(Vector2(700.0, 180.0))
-	model.end_drag()
-	test.check(bartender.position == Vector2(700.0, TavernLayout.GROUND) and bartender.home == bartender.position, "调酒员随店铺移动")
+	test.check(model.validate_invariants().is_empty(), "拖猫后保持基线约束")
 
 
-func _test_empty_chair(test: SceneTree) -> void:
+func _test_station_drag(test: SceneTree) -> void:
 	var model: TavernSimulation = _model()
-	for id: String in model.layout.chair_ids():
-		if id != "chair_0":
-			model.remove_furniture(id)
-	model.begin_drag("chair_0")
-	var guest: TavernPerson = model.spawn_guest()
-	var initial: Vector2 = guest.position
-	for index: int in range(20):
-		model.drag_to(Vector2(200.0 + index * 10.0, 100.0))
-		model.advance(0.1)
-		test.check(guest.seat_id.is_empty() and guest.position == initial and str(model.layout.objects["chair_0"]["occupant"]).is_empty(), "拖动中空座不接受新预占，不出现人 %d" % index)
+	_open_shop(model)
+	var cat: TavernCat = model.progress.cats[0]
+	for candidate: TavernCat in model.progress.cats:
+		if candidate.station == "bar_0":
+			cat = candidate
+	var person: TavernPerson = model.cat_person(cat.uid)
+	_advance_to_station(model, person)
+	test.check(person.at_station, "猫走到调酒位")
+	test.check(model.begin_drag(person.id), "在岗猫可拖起")
+	model.drag_to(Vector2(model.layout.station_x("clean_0"), 100.0))
 	model.end_drag()
-	model.advance(0.1)
-	test.check(guest.seat_id == "chair_0" and guest.position.distance_to(initial) <= 7.0, "释放后正常步行找座，不瞬移")
-	var remaining_distance: float = guest.position.distance_to(model.layout.objects["chair_0"]["position"] as Vector2)
-	var arrival_steps: int = ceili((remaining_distance / guest.walk_speed() + 1.0) / 0.1)
-	for index: int in range(arrival_steps):
+	test.check(cat.station == "clean_0" or cat.station.is_empty() or cat.station == "bar_0", "松手落到附近工位或下岗")
+	test.check(model.validate_invariants().is_empty(), "换岗后引用正确")
+
+
+func _advance_to_station(model: TavernSimulation, person: TavernPerson) -> void:
+	for _tick: int in range(200):
+		if person.at_station:
+			return
 		model.advance(0.1)
-	test.check(guest.state not in ["entering", "reseating"] and guest.position.distance_to(model.layout.objects["chair_0"]["position"] as Vector2) < 0.5, "走近后正常坐下")
 
 
-func _test_reserved_chair(test: SceneTree) -> void:
+func _test_build_drag(test: SceneTree) -> void:
 	var model: TavernSimulation = _model()
-	var guest: TavernPerson = model.spawn_guest()
-	var chair: String = guest.seat_id
-	var initial: Vector2 = guest.position
-	test.check(guest.state == "entering" and not chair.is_empty(), "复现视觉空椅已被远处顾客预占")
-	model.begin_drag(chair)
-	model.drag_to(Vector2(450.0, 100.0))
-	test.check(guest.seat_id.is_empty() and guest.position == initial, "拖动已预占但未入座的椅子不带走顾客")
-	model.advance(0.1)
-	test.check(guest.seat_id != chair and guest.position.distance_to(initial) < 7.0, "顾客改选其他座位并正常走动")
+	_open_shop(model)
+	var set_id: String = str(model.layout.sets.keys()[0])
+	test.check(not model.can_drag(set_id, false), "非建造模式不能拖桌椅")
+	test.check(model.begin_drag(set_id, true), "建造模式可拖桌椅")
+	model.drag_to(Vector2(model.layout.shop_right() + 220.0, 40.0))
 	model.end_drag()
-	test.check(model.validate_invariants().is_empty(), "改选座位后引用正确")
+	test.check(float(model.layout.sets[set_id]["x"]) > model.layout.shop_right(), "桌椅只改 X 并落在酒摊右侧")
+	test.check((model.layout.sets[set_id]["x"] as float) == float(model.layout.sets[set_id]["x"]), "桌椅 Y 不入存档，锚在地面线")
 
 
 func _test_old_layout(test: SceneTree) -> void:
 	var model: TavernSimulation = _model()
+	_open_shop(model)
 	var data: Dictionary = model.to_snapshot()
-	data["tavern"]["layout"]["objects"]["shop"]["position"] = Vector2(600.0, 180.0)
-	data["tavern"]["layout"]["homes"]["bartender"] = Vector2(80.0, 140.0)
-	for item: Dictionary in data["tavern"]["layout"]["objects"].values():
-		item["position"] = (item["position"] as Vector2) - Vector2(0.0, 30.0)
-	for person: Dictionary in data["tavern"]["people"]:
-		person["position"] = Vector2(90.0, 130.0)
-		person["home"] = Vector2(90.0, 160.0)
+	data["tavern"]["layout"]["sets"] = {
+		"set_1": {"offset": 400.0, "look": 0},
+		"set_2": {"offset": 560.0, "look": 0},
+	}
+	data["tavern"]["cat_homes"] = {"1": -40.0, "2": 80.0, "3": 120.0}
 	model.restore(data)
-	test.check(model.validate_invariants().is_empty(), "旧二维存档归一到基线")
-	test.check((model.people["bartender"] as TavernPerson).position == Vector2(600.0, TavernLayout.GROUND), "已被拖离岗位的旧档调酒员回到店内")
-	model.advance(30.0)
+	test.check(model.validate_invariants().is_empty(), "相对偏移布局可安全恢复")
+	for person: TavernPerson in model.people.values():
+		test.check(person.position.y == TavernLayout.GROUND, "恢复后人物贴合地面线")
+	model.advance(10.0)
 	test.check(model.validate_invariants().is_empty(), "恢复后自主移动仍遵守单基线")

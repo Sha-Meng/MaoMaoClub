@@ -2,6 +2,7 @@ extends Node2D
 class_name CatBarController
 
 signal mode_changed(mode: CatBarModeController.Mode)
+signal exterior_requested
 signal phone_open_rejected(reason: String)
 signal drink_awaiting_service(result: DrinkResult)
 signal bartender_placed_drink(delivery_key: StringName)
@@ -18,6 +19,7 @@ signal drink_delivered(order_id: int, result: DrinkResult, rewards: Dictionary)
 @onready var _bartending_station: BartendingStation = %BartendingStation
 @onready var _bar_hotspot: Button = %BarHotspot
 @onready var _mode_label: Label = %ModeLabel
+@onready var _exterior_door: Button = %ExteriorDoor
 @onready var _counter_drink: CounterDrinkView = %CounterDrink
 @onready var _world_view: CatBarWorldView = %WorldView
 @onready var _patron_ambience: PatronAmbienceController = %PatronAmbience
@@ -65,6 +67,7 @@ func _ready() -> void:
 	business.wechat.state_changed.connect(_on_wechat_state_changed)
 	_phone_shell.open_requested.connect(open_phone)
 	_phone_shell.close_requested.connect(close_phone)
+	_exterior_door.pressed.connect(_on_exterior_door_pressed)
 	_patron_ambience.patron_entered.connect(_on_patron_roster_changed)
 	_patron_ambience.patron_left.connect(_on_patron_roster_changed)
 	_style_world_controls()
@@ -308,10 +311,16 @@ func _on_mode_changed(_previous: CatBarModeController.Mode, current: CatBarModeC
 
 func _apply_focus_owner(owner_id: StringName) -> void:
 	_bar_hotspot.disabled = owner_id != &"world"
+	_exterior_door.visible = owner_id == &"world" and exterior_requested.has_connections()
 	_phone_shell.set_entry_enabled(owner_id == &"world" or owner_id == &"bartending")
 	var direct_bartending_focus := _service_layout_ready and (owner_id == &"world" or owner_id == &"bartending")
 	_bartending_station.mouse_filter = Control.MOUSE_FILTER_PASS if direct_bartending_focus else Control.MOUSE_FILTER_IGNORE
 	_bartending_station.set_pointer_enabled(direct_bartending_focus)
+
+
+func _on_exterior_door_pressed() -> void:
+	if _mode_controller.focus_owner == &"world" and not _bartending_station.has_active_drag():
+		exterior_requested.emit()
 
 
 func _on_drink_ready(result: DrinkResult) -> void:

@@ -10,36 +10,29 @@ display_name = "酒摊"
 role = "shop"
 manufactured_prefab_address = "res://features/tavern/layout/tavern_layout_marker.tscn"
 
-[sub_resource type="Resource" id="chair"]
+[sub_resource type="Resource" id="table_set"]
 script = ExtResource("archetype")
 stable_id = 1001
-display_name = "座椅"
-role = "chair"
+display_name = "桌椅落位"
+role = "table_set"
 manufactured_prefab_address = "res://features/tavern/layout/tavern_layout_marker.tscn"
 
-[sub_resource type="Resource" id="table"]
+[sub_resource type="Resource" id="cleaning"]
 script = ExtResource("archetype")
 stable_id = 1002
-display_name = "桌子"
-role = "table"
+display_name = "保洁区"
+role = "cleaning"
 manufactured_prefab_address = "res://features/tavern/layout/tavern_layout_marker.tscn"
 
-[sub_resource type="Resource" id="manager"]
+[sub_resource type="Resource" id="cat_spot"]
 script = ExtResource("archetype")
 stable_id = 1003
-display_name = "店长岗位"
-role = "manager"
-manufactured_prefab_address = "res://features/tavern/layout/tavern_layout_marker.tscn"
-
-[sub_resource type="Resource" id="server"]
-script = ExtResource("archetype")
-stable_id = 1004
-display_name = "服务员岗位"
-role = "server"
+display_name = "猫出生点"
+role = "cat_spot"
 manufactured_prefab_address = "res://features/tavern/layout/tavern_layout_marker.tscn"
 
 [resource]
 script = ExtResource("lib")
-display_name = "桌面家具与岗位"
-archetypes = [SubResource("shop"), SubResource("chair"), SubResource("table"), SubResource("manager"), SubResource("server")]
-next_archetype_stable_id = 1005
+display_name = "桌面酒摊、落位与出生点"
+archetypes = [SubResource("shop"), SubResource("table_set"), SubResource("cleaning"), SubResource("cat_spot")]
+next_archetype_stable_id = 1004

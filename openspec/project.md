@@ -1,57 +1,39 @@
-# MaoMaoClub Project Context
+# MaoMaoClub 项目上下文
 
-## Purpose
+MaoMaoClub 是一款 Windows 桌面经营游戏。玩家在任务栏上方经营营地小酒馆：拖猫上岗、接待路人、掉落材料、研发酒单、建造繁荣，并可通过客门进入 CatBar 亲手调酒。两个玩法共享金币、经营值与累计服务数。[营地小酒馆设计](../design/camp-tavern-demo.md) · [早期双 MVP 简报](../design/catcat-club-mvp-brief.md)
 
-MaoMaoClub 是 Windows 桌面挂机经营游戏：猫猫在夜间小酒馆接待动物顾客，自动营业积累收益，后续通过材料、研发和酒单形成经营策略。设计源头见 `design/catcat-club-mvp-brief.md`。
+## 开发约束
 
-## Hard Constraints
+- 固定使用 Windows 版 Godot **4.7.2 stable**，精确构建为 `4.7.2.stable.official.ed1daf0bf`。本机编辑器为 `D:\Godot\Godot_v4.7.2-stable_win64.exe`，测试脚本校验配套 console 程序的版本。[项目约定](../AGENTS.md) · [版本文件](../.godot-version)
+- 运行时代码按功能组织，生产 GDScript 使用静态类型和显式返回类型。项目文件和目录通常用 `snake_case`，Godot 节点用 `PascalCase`。玩家存档写入 `user://`。[工程结构](../docs/project-structure-plan.md)
+- 项目自有文档与 OpenSpec 正文使用中文。保留 OpenSpec 解析所需的标题、关键字，以及 API 名称、标识符和必要的外部原文。
+- 非平凡改动先读本页和相关能力规格，再在 `openspec/changes/<change_id>/` 编写提案、任务与规格增量。实现并验证后合入 `openspec/specs/`，完成的变更归档至 `openspec/changes/archive/`。Godot 工作从 `maomao-godot` 技能开始，制作规划可使用 `.agents/` 与 `.claude/` 的 Codex Game Studios 工作流。[OpenSpec 工作流](../docs/open-spec-workflow.md)
 
-- Engine: Godot 4.7.2 stable.
-- Exact build: 4.7.2.stable.official.ed1daf0bf.
-- Target OS: Windows only.
-- Local binary: 'D:\Godot\Godot_v4.7.2-stable_win64.exe'.
-- Language: typed GDScript 2.0 by default.
-- Production code uses explicit return types.
-- Files and folders use `snake_case`.
-- Godot node names use `PascalCase`.
-- Project organization is feature-based, not type-based.
+## 正式运行入口
 
-## 文档语言
+| 玩法 | 从仓库根目录启动 | 窗口与交互 |
+| --- | --- | --- |
+| 桌面酒馆（默认） | `./tools/run_desktop.ps1` | 全宽×280 逻辑条带，30 FPS 上限。原生透明、无边框、常驻置顶，天际线穿透；可最小化与保存退出。 |
+| CatBar 调酒 | `./tools/run_desktop.ps1 -CatBar`，等价于主场景参数 `-- --cat-bar` | 960×540 普通像素窗口，60 FPS 上限。在大厅全景从酒架和吧台取物，可打开手机微信。 |
 
-- 项目自有文档和 OpenSpec 材料默认且必须使用中文。
-- 这包括 proposal、tasks、design notes、specifications、production notes 和技术文档。
-- 外部上游引用、vendored skill 原文、API 名称、代码标识符和必须保留的英文术语，可以在翻译会降低准确性时保留原文。
+两者使用 Compatibility 渲染器，经 `res://app/main.tscn` 加载 `res://game_res/game_mode/maomao_club.tres`。GdesignerTools 的 `launch` 状态选择 `desktop` 或 `cat_bar`，每次只装配一个玩法。玩家点外场左侧绿门进入 CatBar，点大厅左墙的“回外场”木门返回。编辑器运行监控也可在同一进程切换或重启玩法。全局模块管理原生窗口与存档，离开时交接检查点，进入时恢复该模式的窗口位置及进度。正式实例独占存档，保存支持旧经济迁移、原子替换及备份恢复。[应用整合规格](specs/application-integration/spec.md)
 
-## Development Workflow
+工程随附 GdesignerTools 1.2.0。策划在游戏进程页配置两个玩法，从演员库编辑桌面人物、CatBar 店员和顾客，在关卡页摆放桌面酒摊、桌椅落位、保洁区与猫出生点，以及吧台器具。技能时间轴决定动物投料和成品交接的时序，引导图决定拿取与释放物件时的提示。[策划工具规格](specs/designer-tool-integration/spec.md) · [编辑步骤与资源路径](../docs/gdesigner-tools.md)
 
-- Use OpenSpec-style specification-driven development for non-trivial changes.
-- Accepted behavior lives in `openspec/specs/`.
-- Proposed behavior lives in `openspec/changes/<change_id>/` until implemented.
-- Godot-specific work starts from the project-local `maomao-godot` skill.
-- Production planning may use Codex Game Studios workflows under `.agents/` and
-  `.claude/`.
+## 当前玩法
 
-## Current Game State
+- **桌面营地酒馆**围绕三块木板经营：工作效率（猫能力与工位）、客单价（研发与菜单）、客流量（繁荣度、桌椅、魅力）。路人从右向左经过，按酒单吸引力进店，到酒摊点酒付款，入座饮用后离店掉落材料。[营地经营](specs/camp-tavern-economy/spec.md) · [桌面挂机](specs/desktop-idle-experience/spec.md) · [人物与营业](specs/personality-tavern/spec.md)
+- **桌面条带**铺满工作区宽度，酒摊落在左侧黄金分割线。猫、桌椅与装饰可横向拖动；天际线穿透。酒馆五级、四套桌椅、十种装饰、十一种酒水、抽猫上限二十。[桌面窗口](specs/desktop-window/spec.md) · [任务栏表现](specs/taskbar-tavern-presentation/spec.md)
+- **CatBar** 支持大厅直取、量酒、搅拌、封盖、Shake 和倒杯。调酒师把成品放到交接点，打工猫送达目标卡座后结算。当前可手调配方为“月夜猫语”。送达发放猫薄荷叶，与桌面材料库存互不相通。[CatBar 开发指南](../docs/cat-bar-development.md) · [调酒经营规格](specs/mixology-experience/spec.md)
+- **角色动画**在正式营业中使用完整站姿和按实际位移推进的关节步态，用户已反馈关节不自然。店长 Blender 样片在独立实验室提供空手和持杯两组站立、起步、行走、停步，共 8 个片段、216 帧，可用 `./tools/run_manager_lab.ps1` 查看。样片已通过技术回归，仍待用户视觉验收。[人物表现](specs/tavern-character-presentation/spec.md) · [店长样片与源文件](../design/animation/manager_blender_pilot.md)
 
-- 正式应用由 GdesignerTools 的游戏进程配置管理桌面酒馆和 CatBar。人物来自演员库，桌面初始布局、酒吧店员生成和调酒台位置来自关卡。调酒动作与拖拽提示分别使用技能时间轴和引导图。资源入口和更新方式见 `docs/gdesigner-tools.md`。
-- 运行入口为 `res://app/main.tscn`，正式进程配置为 `res://game_res/game_mode/maomao_club.tres`。全局模块负责存档与原生窗口，各玩法模块在进入时恢复检查点并注册自己的更新系统。
-- 已实现六位差异化顾客、店长/调酒员/服务员分工、座位消费、调制递送饮用付款收杯、个性动作及有边界的闲聊。
-- 当前步行使用九位人物与服务员持盘变体的同一完整站姿，髋膝踝定长关节驱动屈膝、转踝、承重起伏和对摆，约 0.86–0.95 双步周期/秒。周期按实际位移推进，支撑 60%、摆动 40%；行走轴对称，初次起步只在摆动期对齐。固定先远腿后近腿，镜像不换层。用户已明确反馈关节不自然，视觉未验收；技术测试证据见 `production/qa/articulated_walk/`，正式动画制作建议见 `design/animation/authored_animation_research.md`，待实施变更为 `adopt-authored-character-animation`。
-- 店长 Blender 骨骼动画独立验证：已撤销“不交叉走位”的错误约束，并按用户本轮对照重画伸展腿稿，扩大前后迈步、加入蹬地抬跟；根部融合、近远层固定，一周期两次交叠。8 片段、216 帧、可编辑 `.blend`、常驻与放大播放、双向走停及持杯切换。入口 `tools/run_manager_lab.ps1`，详情 `design/animation/manager_blender_pilot.md`。技术检查通过不代表用户已验收视觉；全员迁移仍待完成。
-- 桌面形态：无边框、原生透明背景、局部半透明地台与面板、固定常驻置顶；提供移动、最小化和保存后关闭。默认贴底时，人物、桌椅和车轮紧贴任务栏上沿，可向上拖离。切换普通应用后继续显示，并保留其他应用的输入焦点。
-- 运行时逻辑画布 960×280，酒摊尺寸为 258×172 逻辑像素；随屏幕等比缩放，并提供 80%/100%/120% 设置。角色移动与 DIY 均限定同一水平基线、只改变 X，无 Y 轴及纵深；调酒员不可单独拖动，随店铺整体移动。支持家具增删、动态挂点和布局/营业检查点保存。
-- 使用 Compatibility 渲染器和 30 FPS 上限，独立启动入口是 `tools/run_desktop.ps1`。编辑器验收必须关闭 Embed Game on Next Play。测试入口是 `tools/run_tests.ps1`。
-- 存档支持旧经济迁移、原子替换及备份恢复；禁止多个正式实例并发写入同一进度。单元/集成与验收证据见 `production/qa/personality_tavern/`。
-- 原桌面挂机 MVP 的剩余交互验收与整体归档仍由 `validate-desktop-idle-mvp` 跟踪。
-- 主分支调酒功能已整合，`tools/run_desktop.ps1 -CatBar` 选择 CatBar：960×540 普通像素窗口、60 FPS，含场景直取调酒、Shake 流体、服务送达、卡座氛围、手机微信和解锁进度。开发说明见 `docs/cat-bar-development.md`。默认桌面模式与 CatBar 使用各自的画布、窗口位置和表现设置，不同时装配；共享经济，保存时保留对方的检查点及分区。
-- 目录规划见 `docs/project-structure-plan.md`。
+## 进行中的变更
 
-## Source Of Truth
+| 变更 | 剩余工作 |
+| --- | --- |
+| [正式角色动画](changes/adopt-authored-character-animation/tasks.md) | 在固定引擎下按真实速度验收店长样片，再扩展至全员并回归营业。 |
+| [CatBar 场景直取](changes/2026-09-22-transform-cat-bar-direct-grab/tasks.md) | 猫爪、抓取与动物投料已接入。生成素材仍待人工美术和发布授权审阅。 |
 
-- Engine version: `AGENTS.md`, `.godot-version`,
-  `.agents/docs/godot-version.md`.
-- OpenSpec workflow: `docs/open-spec-workflow.md`.
-- Current specifications: `openspec/specs/`.
-- Proposed changes: `openspec/changes/`.
-- Game design: `design/`.
-- Technical documentation: `docs/`.
+## 验证依据
+
+`./tools/run_tests.ps1` 运行桌面专项，`./tools/run_integration_tests.ps1` 覆盖双入口、GdesignerTools、CatBar、店长实验室、流体、资产、稳定性及性能。数值节奏：`Godot --headless --path . --script res://tests/balance/run_tavern_balance.gd`。营地酒馆截图见 `production/qa/camp_tavern/`。固定构建的回归和原生窗口实测见[整合验收记录](../production/qa/main_integration/acceptance.md)。

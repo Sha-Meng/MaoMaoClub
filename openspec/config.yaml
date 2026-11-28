@@ -1,1 +1,6 @@
 schema: spec-driven
+
+context: |
+  MaoMaoClub 面向 Windows，固定使用 Godot 4.7.2 stable（4.7.2.stable.official.ed1daf0bf）。
+  项目自有文档和 OpenSpec 正文使用中文，保留结构关键字、API 名称及代码标识符。
+  起草变更前先读 openspec/project.md 和相关能力规格。入口、实现状态和验收依据见该项目上下文。

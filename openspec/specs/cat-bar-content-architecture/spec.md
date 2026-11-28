@@ -1,8 +1,11 @@
-# cat-bar-content-architecture Specification
+# CatBar 内容与资产
 
 ## Purpose
-TBD - created by archiving change build-cat-bar-bartending-foundation. Update Purpose after archive.
+
+定义 CatBar 内容配置、会话数据和像素素材的边界，以及稳定 ID、资源引用和发布审阅状态的校验方式。
+
 ## Requirements
+
 ### Requirement: 按功能组织 CatBar 文件
 
 CatBar 运行时代码、场景、配置和测试 MUST 按功能边界组织，MUST 使用 `snake_case` 文件与目录、`PascalCase` 节点和 typed GDScript 显式返回类型；共享底层模块 MUST 不反向依赖 CatBar 业务。
@@ -151,12 +154,12 @@ CatBar 统一猫角色素材 MUST 以稳定资产 ID 登记透明运行时图集
 - **THEN** 场景和顾客 Resource 只需替换纹理或图集区域配置
 - **AND** 稳定角色 ID、服务事件、存档和调酒业务代码无需改变
 
-### Requirement: 调酒菜单素材完整性
+### Requirement: 吧台陈列素材完整性
 
-所有进入一级或二级吧台菜单的内容 MUST 在资产清单中登记唯一资产 ID、运行时路径、尺寸、锚点、来源、许可和审阅状态，并 MUST 绑定可加载图片。
+场景酒架与吧台上启用的原料和器具 MUST 在资产清单中登记唯一资产 ID、运行时路径、尺寸、锚点、来源、许可和审阅状态，并 MUST 绑定可加载图片。
 
-#### Scenario: 校验默认菜单素材
+#### Scenario: 校验默认陈列素材
 
-- **WHEN** 资产校验扫描默认吧台菜单
+- **WHEN** 资产校验扫描默认酒架与吧台陈列
 - **THEN** 五种基酒、三种工具和三种辅料均引用存在的运行时图片
 - **AND** 图片采用 nearest、无 mipmap 的像素导入约束

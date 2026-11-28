@@ -23,6 +23,7 @@ func _run() -> void:
 	root.add_child(viewport)
 	world = TavernWorldView.new()
 	world.simulation = simulation
+	world.interior_requested.connect(func() -> void: pass)
 	viewport.add_child(world)
 	world.set_process(false)
 	var hud := HudView.new()
@@ -33,11 +34,18 @@ func _run() -> void:
 	var idle: Image = await _frame()
 	var shop := Rect2i(world.object_bounds("shop"))
 	var surface := world.counter_surface_position()
+	var door := world.object_bounds(TavernWorldView.INTERIOR_DOOR)
 	var bartender := simulation.people["bartender"] as TavernPerson
 	_check(idle.get_pixel(0, 0).a == 0.0, "酒摊外保持透明")
 	_check(hud.interaction_bounds().end.y <= shop.position.y, "经营条位于篷顶上方")
 	_check(idle.get_pixelv(Vector2i(surface) + Vector2i(0, 10)).a > 0.9, "调酒员面前有实心木吧台")
 	_check_targets()
+	_check(world.hit_test(door.get_center()) == TavernWorldView.INTERIOR_DOOR, "门扇与门牌通往同一内场")
+	world.hovered_id = TavernWorldView.INTERIOR_DOOR
+	var inviting: Image = await _frame()
+	_check(_changed_pixels(idle, inviting, Rect2i(Vector2i(door.position), Vector2i(door.size.x, 20))).has_area(),
+		"指向客门时，门框上方的门牌有可见反馈")
+	world.hovered_id = ""
 
 	bartender.set_action("mix_drink")
 	var mixing: Image = await _frame()
@@ -59,28 +67,35 @@ func _run() -> void:
 	simulation.end_drag()
 	hud.refresh()
 	_check(world.counter_surface_position() == surface + offset, "台面随店铺横移")
+	_check(world.object_bounds(TavernWorldView.INTERIOR_DOOR).position == door.position + offset, "客门随建筑横移")
 	_check(bartender.position == simulation.layout.shop_position(), "调酒员随店铺横移")
 	_check_targets()
 	var after_cup: Image = await _frame()
 	# 只比较营业窗口正中，避开仍站在地面的其他员工和家具。
-	var opening := Rect2i(shop.get_center().x - 36, shop.position.y, 72, shop.size.y)
+	var opening := Rect2i(roundi(surface.x) - 36, shop.position.y, 72, shop.size.y)
 	_check(not _changed_pixels(serving, after_cup, opening, Vector2i(offset)).has_area(),
 		"棚顶、酒柜、调酒员、出杯与柜面随整摊同步横移")
 	simulation.orders.erase(order.id)
 	var before_cup: Image = await _frame()
 	var cup := _changed_pixels(before_cup, after_cup, Rect2i(world.object_bounds("shop")))
 	var moved_surface := world.counter_surface_position()
-	_check(cup.has_area() and cup.get_center().x > moved_surface.x
+	_check(cup.has_area() and absf(cup.get_center().x - simulation.layout.pickup_position().x) <= 2.0
 		and absf(cup.end.y - moved_surface.y) <= 3.0, "出杯后杯底落在移动后的台面上")
 	viewport.free()
 	for failure: String in failures:
 		printerr(failure)
 	if failures.is_empty():
-		print("通过：室外酒摊原生渲染、分层遮挡、点击、横移与出杯。")
+		print("通过：外场客门、酒柜与吧台分层、横移及服务员取杯位置。")
 	quit(0 if failures.is_empty() else 1)
 
 
 func _check_targets() -> void:
+	var door := world.object_bounds(TavernWorldView.INTERIOR_DOOR)
+	var sign := door.position + Vector2(door.size.x * 0.5, 8)
+	_check(world.hit_test(sign) == TavernWorldView.INTERIOR_DOOR, "门牌命中内场客门")
+	world.edit_mode = true
+	_check(world.hit_test(sign) == "shop", "摆放时门牌随整座建筑选择")
+	world.edit_mode = false
 	var body := world.object_bounds("bartender")
 	var face := Vector2(world.counter_surface_position().x, body.get_center().y)
 	_check(world.hit_test(face) == "bartender", "可点击调酒员的上身 (%s)" % face)

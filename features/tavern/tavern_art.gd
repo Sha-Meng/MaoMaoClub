@@ -2,14 +2,17 @@ extends RefCounted
 class_name TavernArt
 
 const SHEETS: Array[Texture2D] = [preload("res://assets/tavern/customers_first.png"), preload("res://assets/tavern/customers_extra.png"), preload("res://assets/tavern/cat_team.png")]
-const BACK_BAR: Texture2D = preload("res://assets/tavern/outdoor_bar_back.png")
-const FRONT_COUNTER: Texture2D = preload("res://assets/tavern/outdoor_bar_counter.png")
+const FACADE: Texture2D = preload("res://assets/tavern/outdoor_frontage.png")
+const TERRACE_CHAIR: Texture2D = preload("res://assets/tavern/terrace_chair.png")
+const TERRACE_TABLE: Texture2D = preload("res://assets/tavern/terrace_table.png")
 const SHAKER: Texture2D = preload("res://assets/cat_bar/tools/shaker_generated.png")
-# 两层共用原画坐标，取到车轮接地的第 1010 行为止。
-const BAR_SOURCE_RECT: Rect2 = Rect2(0, 0, 1536, 1011)
-const COUNTER_BACK_Y: float = 615.0 / BAR_SOURCE_RECT.size.y
-const COUNTER_SURFACE_Y: float = 638.0 / BAR_SOURCE_RECT.size.y
-const SUPPORTED_ACTIONS: Array[String] = ["idle", "idle_work", "idle_stand", "idle_sit", "walk", "sit_down", "drink", "chat", "listen", "stand_up", "drag_hold", "land", "pay", "mix_drink", "pour_drink", "place_drink", "take_tray", "carry_tray", "hold_tray", "serve_drink", "collect_glass", "react_click", "story", "loosen_tie", "slow_nod", "quip", "sketch", "phone", "greet", "align_glass", "apron", "order", "receive_drink", "wipe_glass", "wipe_counter", "pickup_bottle", "toast", "adjust_chain", "laugh", "show_sketch", "wipe_table"]
+# 以下坐标相对立面左上角，单位为桌面逻辑像素。
+const DOOR_RECT := Rect2(35, 35, 66, 135)
+const COUNTER_FRONT := Rect2(114, 117, 220, 59)
+const COUNTER_SURFACE_Y := 120.0
+const SUPPORTED_ACTIONS: Array[String] = ["idle", "idle_work", "idle_stand", "idle_sit", "walk", "sit_down", "drink", "chat", "listen", "stand_up", "drag_hold", "land", "pay", "mix_drink", "pour_drink", "place_drink", "take_tray", "carry_tray", "hold_tray", "serve_drink", "collect_glass", "react_click", "story", "loosen_tie", "slow_nod", "quip", "sketch", "phone", "greet", "align_glass", "apron", "order", "receive_drink", "wipe_glass", "wipe_counter", "pickup_bottle", "toast", "adjust_chain", "laugh", "show_sketch", "wipe_table", "nap", "play", "pounce"]
+## 顾客落座后的状态：坐姿绘制，不参与行走动画。
+const SEATED_STATES: Array[String] = ["seating", "drinking", "standing"]
 
 var frames: Dictionary = {}
 var source_heights: Dictionary = {}
@@ -131,7 +134,7 @@ func body_bounds(person: TavernPerson) -> Rect2:
 
 
 func pose_for(person: TavernPerson) -> int:
-	var seated: bool = CastCatalog.is_customer(person.profile_id) and person.state in ["waiting", "drinking", "paying", "seating", "standing"]
+	var seated: bool = CastCatalog.is_customer(person.profile_id) and person.state in SEATED_STATES
 	match person.action:
 		"walk": return 0
 		"carry_tray", "hold_tray": return 0
@@ -140,9 +143,9 @@ func pose_for(person: TavernPerson) -> int:
 		"place_drink", "serve_drink", "collect_glass": return 5
 		"take_tray": return 3
 		"drink": return 4 if person.action_time > 0.15 and person.action_time < 1.2 else 3
-		"chat", "story", "quip": return 3 if person.id == "manager" else 5
-		"listen": return 4 if person.id == "manager" else 3
-		"react_click", "greet", "toast": return 5 if person.id == "manager" else 0
+		"chat", "story", "quip": return 3 if person.profile_id == "manager" else 5
+		"listen": return 4 if person.profile_id == "manager" else 3
+		"react_click", "greet", "toast": return 5 if person.profile_id == "manager" else 0
 		"idle_sit", "sit_down", "stand_up", "pay", "loosen_tie", "slow_nod", "sketch": return 3
 		"phone": return 5 if person.action_time > 0.9 else 3
 		"drag_hold": return 0

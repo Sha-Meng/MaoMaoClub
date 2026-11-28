@@ -1,63 +1,54 @@
-# project-structure Specification
+# 工程目录与运行入口
 
 ## Purpose
 
-Define the accepted directory organization rules for MaoMaoClub.
+规定玩法代码、策划资源、美术源文件与项目文档的存放位置，以及应用入口和玩法模块的职责。[目录与资源索引](../../../docs/project-structure-plan.md)
 
 ## Requirements
 
-### Requirement: Feature-Based Runtime Organization
+### Requirement: 按玩法组织运行时
 
-Runtime game code and scenes SHALL be organized primarily by feature rather than
-by file type.
+运行时代码和场景 SHALL 按玩法归入对应功能目录，GdesignerTools 策划资源使用正式场景或游戏进程引用的资源路径。
 
-#### Scenario: Add player implementation
+#### Scenario: 扩展调酒玩法
 
-- WHEN player code, scenes, resources, art, or audio are added
-- THEN they are placed under a player feature directory such as
-  `features/player/`
-- AND they are not split into generic type folders such as `src/scripts/` and
-  `assets/sprites/`
+- **WHEN** 开发者扩展 CatBar 的器具交互和场景陈列
+- **THEN** 调酒实现归入 `features/cat_bar/bartending/`，通过 `game_res/level/` 中的调酒台关卡读取陈列位置
 
-### Requirement: Main Scene Stays Thin
+### Requirement: 应用入口负责启动与路由
 
-The project main scene SHALL remain responsible for bootstrapping and
-application flow, not detailed gameplay behavior.
+项目主场景 SHALL 负责启动和应用流程。桌面营业、CatBar 调制与送达由对应玩法模块负责。
 
-#### Scenario: Add gameplay loop
+#### Scenario: 启动正式玩法
 
-- WHEN the first playable loop is implemented
-- THEN gameplay logic is placed in feature and level directories
-- AND the main scene only routes, loads, or hosts the appropriate top-level
-  scene
+- **WHEN** Godot 加载 `app/main.tscn`
+- **THEN** 入口取得单实例锁并加载 `game_res/game_mode/maomao_club.tres`
+- **AND** 进程配置选择玩法模块，各模块在进入和离开时管理自己的系统及场景
 
-### Requirement: Source Assets Are Ignored By Godot Import
+### Requirement: 美术源文件隔离导入
 
-Raw production assets SHALL be kept separate from runtime imported assets.
+可编辑的美术源文件、制作工程和参考素材 SHALL 存放在带 `.gdignore` 的源目录。正式场景引用可导入的运行时成品。
 
-#### Scenario: Add source art files
+#### Scenario: 加入制作源文件
 
-- WHEN raw art, audio project files, references, or other source production
-  assets are added
-- THEN they are placed under `assets/source/`
-- AND `assets/source/.gdignore` exists before those files are introduced
+- **WHEN** 加入桌面人物的 Blender 工程或 CatBar 的分层美术文件
+- **THEN** 分别归入 `assets/source/` 或 `art_source/cat_bar/`，由相应源目录的 `.gdignore` 隔离导入
 
-### Requirement: Documentation Directories Have Distinct Roles
+### Requirement: 设计、技术与制作文档分工
 
-Design, technical documentation, and production management SHALL remain
-separate.
+项目 SHALL 按用途分别归档设计文档、技术说明和制作管理资料。
 
-#### Scenario: Add a core-loop document
+#### Scenario: 记录核心玩法
 
-- WHEN documenting what the game is
-- THEN the document is placed under `design/`
+- **WHEN** 文档描述游戏设计和核心循环
+- **THEN** 将其写入 `design/`
 
-#### Scenario: Add a technical architecture decision
+#### Scenario: 记录技术架构
 
-- WHEN documenting how the project is implemented
-- THEN the document is placed under `docs/`
+- **WHEN** 文档说明项目如何实现
+- **THEN** 将其写入 `docs/`
 
-#### Scenario: Add planning or QA material
+#### Scenario: 归档计划与验收记录
 
-- WHEN documenting backlog, QA, release, bugs, milestones, or playtests
-- THEN the document is placed under `production/`
+- **WHEN** 文档记录待办、测试、发布、缺陷、里程碑或试玩
+- **THEN** 将其写入 `production/`

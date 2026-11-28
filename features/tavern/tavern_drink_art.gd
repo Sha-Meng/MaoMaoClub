@@ -66,7 +66,7 @@ func frame_for(person: TavernPerson) -> int:
 
 func draw_on(canvas: CanvasItem, person: TavernPerson) -> void:
 	var frame: Dictionary = frames[person.profile_id][frame_for(person)]
-	canvas.draw_polygon(frame["points"] as PackedVector2Array, PackedColorArray([Color.WHITE]), frame["uvs"] as PackedVector2Array, SHEETS[int(CastCatalog.profile(person.profile_id)["sheet"])])
+	canvas.draw_polygon(frame["points"] as PackedVector2Array, PackedColorArray([person.tint]), frame["uvs"] as PackedVector2Array, SHEETS[int(CastCatalog.profile(person.profile_id)["sheet"])])
 
 
 func bounds_for(person: TavernPerson) -> Rect2:
