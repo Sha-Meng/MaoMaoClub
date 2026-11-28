@@ -1,4 +1,4 @@
-param()
+param([switch]$CatBar)
 
 $ErrorActionPreference = 'Stop'
 $projectRoot = Split-Path -Parent $PSScriptRoot
@@ -12,4 +12,6 @@ $importProcess = Start-Process -FilePath $godotBinary -ArgumentList @('--headles
 if ($importProcess.ExitCode -ne 0) {
     throw "Godot 资源导入失败，退出码：$($importProcess.ExitCode)"
 }
-Start-Process -FilePath $godotBinary -ArgumentList @('--path', ('"' + $projectRoot + '"'))
+$launchArguments = @('--path', ('"' + $projectRoot + '"'))
+if ($CatBar) { $launchArguments += @('--', '--cat-bar') }
+Start-Process -FilePath $godotBinary -ArgumentList $launchArguments -WindowStyle Hidden

@@ -1,0 +1,49 @@
+{
+	"engine": "4.6.3-stable (official)",
+	"failures": [],
+	"modes": [
+		{
+			"borderless": true,
+			"canvas": [
+				960,
+				280
+			],
+			"mode": "desktop",
+			"native_topmost": true,
+			"size": [
+				1237,
+				360
+			],
+			"transparent_corner": true
+		},
+		{
+			"borderless": false,
+			"canvas": [
+				960,
+				540
+			],
+			"mode": "cat_bar",
+			"native_topmost": false,
+			"size": [
+				960,
+				540
+			],
+			"transparent_corner": false
+		},
+		{
+			"borderless": true,
+			"canvas": [
+				960,
+				280
+			],
+			"mode": "desktop",
+			"native_topmost": true,
+			"size": [
+				1237,
+				360
+			],
+			"transparent_corner": true
+		}
+	],
+	"renderer": "gl_compatibility"
+}

@@ -41,7 +41,8 @@ MaoMaoClub 是 Windows 桌面挂机经营游戏：猫猫在夜间小酒馆接待
 - 运行时逻辑画布 960×280，店铺约 146 高；随屏幕等比缩放，并提供 80%/100%/120% 设置。角色移动与 DIY 均限定同一水平基线、只改变 X，无 Y 轴及纵深；调酒员不可单独拖动，随店铺整体移动。支持家具增删、动态挂点和布局/营业检查点保存。
 - 使用 Compatibility 渲染器和 30 FPS 上限，独立启动入口是 `tools/run_desktop.ps1`。编辑器验收必须关闭 Embed Game on Next Play。测试入口是 `tools/run_tests.ps1`。
 - 存档支持旧经济迁移、原子替换及备份恢复；禁止多个正式实例并发写入同一进度。单元/集成与验收证据见 `production/qa/personality_tavern/`。
-- 原桌面挂机 MVP 的剩余交互验收与整体归档仍由 `validate-desktop-idle-mvp` 跟踪；调酒经营仍处于独立规格阶段。
+- 原桌面挂机 MVP 的剩余交互验收与整体归档仍由 `validate-desktop-idle-mvp` 跟踪。
+- 主分支调酒功能已整合，`tools/run_desktop.ps1 -CatBar` 选择 CatBar：960×540 普通像素窗口、60 FPS，含场景直取调酒、Shake 流体、服务送达、卡座氛围、手机微信和解锁进度。开发说明见 `docs/cat-bar-development.md`。默认桌面模式与 CatBar 使用各自的画布、窗口位置和表现设置，不同时装配；共享经济，保存时保留对方的检查点及分区。
 - 目录规划见 `docs/project-structure-plan.md`。
 
 ## Source Of Truth

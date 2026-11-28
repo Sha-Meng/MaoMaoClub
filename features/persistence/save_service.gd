@@ -5,6 +5,10 @@ signal save_failed(message: String)
 
 const SAVE_PATH: String = "user://maomao_club_save.cfg"
 const SAVE_VERSION: int = 2
+const DEPRECATED_CONTENT_IDS: Dictionary = {
+	"moon_gin_v0": "moon_gin",
+	"old_manager_cat": "manager_cat",
+}
 
 var save_path: String = SAVE_PATH
 var recovered_from_backup: bool = false
@@ -32,19 +36,41 @@ func load_game() -> Dictionary:
 	result["window_layout_version"] = TavernData.integer(file.get_value("window", "layout_version", 0), 0, 0, 2)
 	var checkpoint: Variant = file.get_value("tavern", "checkpoint", {})
 	result["tavern"] = checkpoint if checkpoint is Dictionary else {}
-	return result
+	result["bartending"] = file.get_value("cat_bar", "bartending", result["bartending"])
+	result["content_unlocks"] = file.get_value("cat_bar", "content_unlocks", result["content_unlocks"])
+	result["wechat"] = file.get_value("phone", "wechat", result["wechat"])
+	result["cat_bar_window_position"] = file.get_value("cat_bar_window", "position", Vector2i.ZERO)
+	result["cat_bar_window_size"] = file.get_value("cat_bar_window", "size", Vector2i(960, 540))
+	# 主分支旧 v2 的窗口记录属于调酒；迁移到独立分区，避免挤压桌面画布。
+	if not file.has_section("tavern") and file.has_section("cat_bar") and not file.has_section("cat_bar_window"):
+		result["cat_bar_window_position"] = result["window_position"]
+		result["cat_bar_window_size"] = result["window_size"]
+		result["window_position"] = Vector2i.ZERO
+		result["window_size"] = Vector2i(960, 280)
+	var normalized: Dictionary = normalize_save_data(result)
+	normalized["save_version"] = result["save_version"]
+	return normalized
 
 
 func save_game(save_data: Dictionary) -> Error:
+	# 两种模式只提交自己的快照；未提交的分区必须从有效存档保留。
+	var combined: Dictionary = load_game()
+	combined.merge(save_data, true)
+	var normalized: Dictionary = normalize_save_data(combined)
 	var file: ConfigFile = ConfigFile.new()
 	file.set_value("meta", "save_version", SAVE_VERSION)
 	file.set_value("meta", "last_saved_unix_time", int(Time.get_unix_time_from_system()))
 	for key: String in ["coins", "business_xp", "served_customers_total"]:
-		file.set_value("economy", key, TavernData.integer(save_data.get(key, 0), 0, 0, 2000000000))
-	file.set_value("window", "position", save_data.get("window_position", Vector2i.ZERO))
-	file.set_value("window", "size", save_data.get("window_size", Vector2i(960, 280)))
-	file.set_value("window", "layout_version", save_data.get("window_layout_version", 2))
-	file.set_value("tavern", "checkpoint", save_data.get("tavern", {}))
+		file.set_value("economy", key, normalized[key])
+	file.set_value("window", "position", normalized["window_position"])
+	file.set_value("window", "size", normalized["window_size"])
+	file.set_value("window", "layout_version", normalized["window_layout_version"])
+	file.set_value("tavern", "checkpoint", normalized["tavern"])
+	file.set_value("cat_bar", "bartending", normalized["bartending"])
+	file.set_value("cat_bar", "content_unlocks", normalized["content_unlocks"])
+	file.set_value("phone", "wechat", normalized["wechat"])
+	file.set_value("cat_bar_window", "position", normalized["cat_bar_window_position"])
+	file.set_value("cat_bar_window", "size", normalized["cat_bar_window_size"])
 	var temporary_path: String = save_path + ".tmp"
 	last_error = file.save(temporary_path)
 	if last_error != OK:
@@ -89,4 +115,28 @@ func _file_is_valid(file: ConfigFile) -> bool:
 func make_default_save() -> Dictionary:
 	return {"save_version": SAVE_VERSION, "coins": 0, "business_xp": 0, "served_customers_total": 0,
 		"window_position": Vector2i.ZERO, "window_size": Vector2i(960, 280), "window_layout_version": 0,
+		"cat_bar_window_position": Vector2i.ZERO, "cat_bar_window_size": Vector2i(960, 540),
+		"bartending": {"active": false}, "wechat": WechatService.new().to_save_data(),
+		"content_unlocks": CatBarProgressionState.new().to_save_data(),
 		"tavern": {}, "last_saved_unix_time": int(Time.get_unix_time_from_system())}
+
+
+func normalize_save_data(raw: Dictionary) -> Dictionary:
+	var result: Dictionary = make_default_save()
+	for key: String in ["coins", "business_xp", "served_customers_total"]:
+		result[key] = TavernData.integer(raw.get(key, 0), 0, 0, 2000000000)
+	for key: String in ["window_position", "cat_bar_window_position"]:
+		if raw.get(key) is Vector2i:
+			result[key] = raw[key]
+	for key: String in ["window_size", "cat_bar_window_size"]:
+		var size_value: Variant = raw.get(key)
+		var minimum: Vector2i = Vector2i(640, 360) if key == "cat_bar_window_size" else Vector2i(320, 100)
+		if size_value is Vector2i:
+			result[key] = size_value.max(minimum)
+	result["window_layout_version"] = TavernData.integer(raw.get("window_layout_version", 0), 0, 0, 2)
+	result["last_saved_unix_time"] = TavernData.integer(raw.get("last_saved_unix_time", 0), 0)
+	for key: String in ["tavern", "bartending", "wechat", "content_unlocks"]:
+		var section: Variant = raw.get(key)
+		if section is Dictionary:
+			result[key] = section.duplicate(true)
+	return result

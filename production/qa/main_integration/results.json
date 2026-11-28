@@ -1,0 +1,59 @@
+{
+  "engine": "4.6.3.stable.official.7d41c59c4",
+  "results": [
+    {
+      "suite": "desktop",
+      "script": "tests/test_runner.gd",
+      "exit_code": 0,
+      "success": true
+    },
+    {
+      "suite": "manager",
+      "script": "tests/animation_lab/test_manager_animation.gd",
+      "exit_code": 0,
+      "success": true
+    },
+    {
+      "suite": "application_modes",
+      "script": "tests/integration/test_application_modes.gd",
+      "exit_code": 0,
+      "success": true
+    },
+    {
+      "suite": "particle_fluid",
+      "script": "tests/particle_fluid_2d/run_particle_fluid_tests.gd",
+      "exit_code": 0,
+      "success": true
+    },
+    {
+      "suite": "stability",
+      "script": "tests/cat_bar/run_cat_bar_stability.gd",
+      "exit_code": 0,
+      "success": true
+    },
+    {
+      "suite": "performance",
+      "script": "tests/cat_bar/run_cat_bar_performance.gd",
+      "exit_code": 0,
+      "success": true
+    },
+    {
+      "suite": "cat_bar",
+      "script": "tests/cat_bar/run_cat_bar_tests.gd",
+      "exit_code": 0,
+      "success": true
+    },
+    {
+      "suite": "shaker",
+      "script": "tests/cocktail_shaker_lab/run_cocktail_shaker_lab_tests.gd",
+      "exit_code": 0,
+      "success": true
+    },
+    {
+      "suite": "assets",
+      "script": "tests/cat_bar/run_asset_validation.gd",
+      "exit_code": 0,
+      "success": true
+    }
+  ]
+}

@@ -10,6 +10,8 @@ Windows 无边框透明挂机经营游戏，固定使用 Godot **4.6.3 stable**�
 ./tools/run_desktop.ps1
 ```
 
+完整调酒场景使用 `./tools/run_desktop.ps1 -CatBar`（等价于运行主场景时传入 `-- --cat-bar`）。该入口使用 960×540 普通窗口与 60 FPS 上限，包含场景调酒、Shake 流体、送达结算、卡座氛围和手机微信；开发指南见 `docs/cat-bar-development.md`。默认入口仍是紧凑透明桌面挂机，两者共用单实例保护和经济存档，布局/调酒/手机分区及窗口位置各自保留。切换时先保存退出当前模式。
+
 脚本使用本机固定 Godot，导入资源后打开独立桌面窗口。默认沿任务栏可用上沿展开，以用户选定的 V2 效果比例显示。上方没有整页背景；透明空白外侧允许下方应用接收鼠标。
 
 在 Godot 编辑器中试玩时，关闭 **Embed Game on Next Play**，再按 F5；编辑器浮动容器不能代替真正独立桌面窗口验收。
@@ -52,6 +54,7 @@ Windows 无边框透明挂机经营游戏，固定使用 Godot **4.6.3 stable**�
 当前步态使用 `assets/tavern/grounded/` 的同一完整站姿，髋膝踝定长关节驱动屈膝、转踝、承重起伏和手脚对摆；支撑占 60%，周期按实际移动距离推进，常规约 0.86–0.95 双步周期/秒。行走落脚轴对称，近远腿顺序固定，站走不换稿、不混图。原坐姿、饮用与手杯接触保留。实现见 `design/animation/articulated_walk_pipeline.md`；自动测试结果不代表步态视觉验收已通过。
 
 - 详细验收范围、结果和未覆盖实机情境：`production/qa/personality_tavern/acceptance.md`。
+- 主分支整合与双模式回归：`production/qa/main_integration/acceptance.md`；完整自动回归命令 `./tools/run_integration_tests.ps1`。
 - 最新肩部连接、坐下无下滑修复及专项渲染：`production/qa/actor_binding_fixes/acceptance.md`。
 - 当前设定及实现索引：`design/characters/implementation_manifest.md`。
 - 原始概念与最新性格图：`design/art/`。

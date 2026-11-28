@@ -10,8 +10,46 @@ var _dragging_window: bool = false
 var _drag_offset: Vector2i = Vector2i.ZERO
 var _display_scale: float = 1.0
 var _interaction_bounds: Rect2 = Rect2(0.0, 0.0, 960.0, 280.0)
+var _cat_bar_mode: bool = false
+
+
+func apply_cat_bar_window(save_data: Dictionary) -> void:
+	_cat_bar_mode = true
+	config.default_window_size = Vector2i(960, 540)
+	config.use_borderless_window = false
+	config.use_transparent_window = false
+	var window: Window = get_window()
+	window.content_scale_size = config.default_window_size
+	window.content_scale_mode = Window.CONTENT_SCALE_MODE_CANVAS_ITEMS
+	window.content_scale_aspect = Window.CONTENT_SCALE_ASPECT_KEEP
+	window.transparent_bg = false
+	window.canvas_item_default_texture_filter = Viewport.DEFAULT_CANVAS_ITEM_TEXTURE_FILTER_NEAREST
+	window.snap_2d_transforms_to_pixel = true
+	window.snap_2d_vertices_to_pixel = true
+	if DisplayServer.get_name() == "headless":
+		set_process(false)
+		return
+	window.mode = Window.MODE_WINDOWED
+	window.always_on_top = false
+	window.transparent = false
+	window.borderless = false
+	window.unresizable = false
+	window.min_size = Vector2i(640, 360)
+	window.size = save_data.get("cat_bar_window_size", config.default_window_size)
+	window.position = resolve_window_position(save_data.get("cat_bar_window_position", Vector2i.ZERO), window.size)
+	_last_position = window.position
+	DisplayServer.window_set_mouse_passthrough(PackedVector2Array(), window.get_window_id())
+	window.size_changed.connect(_on_cat_bar_size_changed)
+
+
+func _on_cat_bar_size_changed() -> void:
+	window_placement_changed.emit(get_window().position, get_window().size)
 
 func apply_desktop_window(save_data: Dictionary) -> void:
+	get_window().content_scale_size = config.default_window_size
+	get_window().canvas_item_default_texture_filter = Viewport.DEFAULT_CANVAS_ITEM_TEXTURE_FILTER_LINEAR
+	get_window().snap_2d_transforms_to_pixel = false
+	get_window().snap_2d_vertices_to_pixel = false
 	get_window().transparent_bg = config.use_transparent_window
 	if DisplayServer.get_name() == "headless":
 		set_process(false)
@@ -25,6 +63,7 @@ func apply_desktop_window(save_data: Dictionary) -> void:
 	get_window().transparent = config.use_transparent_window
 	get_window().always_on_top = true
 	get_window().unresizable = true
+	get_window().min_size = Vector2i.ZERO
 	get_window().size = target_size
 	get_window().content_scale_size = config.default_window_size
 	get_window().content_scale_mode = Window.CONTENT_SCALE_MODE_CANVAS_ITEMS
@@ -84,7 +123,7 @@ func _input(event: InputEvent) -> void:
 
 
 func restore_desktop_layer() -> void:
-	if DisplayServer.get_name() == "headless" or get_window().mode == Window.MODE_MINIMIZED:
+	if _cat_bar_mode or DisplayServer.get_name() == "headless" or get_window().mode == Window.MODE_MINIMIZED:
 		return
 	get_window().always_on_top = true
 	# 同时重申原生标志，避免 Window 缓存为 true 时跳过系统窗口层级更新。
@@ -110,6 +149,8 @@ func capture_window_placement() -> Dictionary:
 		captured_size = get_window().size
 		var position_to_save: Vector2i = _last_position if get_window().mode == Window.MODE_MINIMIZED else get_window().position
 		captured_position = resolve_window_position(position_to_save, captured_size)
+	if _cat_bar_mode:
+		return {"cat_bar_window_position": captured_position, "cat_bar_window_size": captured_size}
 	return {
 		"window_position": captured_position,
 		"window_size": captured_size,
