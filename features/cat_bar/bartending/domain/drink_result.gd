@@ -51,5 +51,8 @@ static func from_save_data(data: Dictionary, content: CatBarContentRegistry) -> 
 		result.differences.append(String(difference))
 	var raw_appearance: Variant = data.get("appearance", {})
 	if raw_appearance is Dictionary:
-		result.appearance = raw_appearance.duplicate(true)
+		var fields: Dictionary = raw_appearance.duplicate(true)
+		for key: Variant in fields:
+			if key is String or key is StringName:
+				result.appearance[StringName(key)] = fields[key]
 	return result

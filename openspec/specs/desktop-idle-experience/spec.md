@@ -10,7 +10,7 @@ TBD - created by archiving change validate-desktop-idle-mvp. Update Purpose afte
 #### Scenario: 验证平台目标
 
 - WHEN 桌面挂机 MVP 被实现
-- THEN 实现目标是 Windows 上的 Godot 4.6.3 stable
+- THEN 实现目标是 Windows 上的 Godot 4.7.2 stable
 - AND 本地验证使用 Windows Godot 可执行文件
 
 ### Requirement: A 档桌面小酒馆窗口
@@ -53,6 +53,22 @@ A 档指稳定的小尺寸无边框 Windows 窗口，窗口出现在桌面边缘
 - AND 玩家能看到简单座椅或等待区域
 - AND 玩家能看懂顾客入口和出口方向
 - AND app 入口场景仍然是薄承载或路由层，不拥有具体玩法逻辑
+
+### Requirement: 室外酒馆分层陈列
+
+桌面酒馆须按参考图的正面视角呈现露天木酒摊。绿白条纹棚、暖灯与藤蔓围出营业窗口，后景酒柜、中景调酒员和前景吧台按实际空间顺序叠放。
+
+#### Scenario: 默认桌面尺寸下营业
+
+- WHEN 玩家从主入口看到桌面营业画面
+- THEN 调酒员身后可见酒柜层板和陈列的酒瓶
+- AND 调酒员面向顾客，头部和上身露在台面上方，前景木吧台遮住下半身
+- AND 玩家能辨认连续的台面和朝向顾客的木质柜面，酒摊轮廓外可见桌面
+
+#### Scenario: 横向调整酒摊
+
+- WHEN 玩家在摆放模式中横向移动酒摊
+- THEN 后景酒柜、调酒员和前景吧台一起移动，并维持营业时的相对位置和遮挡顺序
 
 ### Requirement: 三只可交互猫猫
 

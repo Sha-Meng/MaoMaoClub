@@ -1,0 +1,943 @@
+[gd_resource type="Resource" script_class="GDActorLibraryRes" load_steps=144 format=3]
+
+[ext_resource type="Script" path="res://addons/gdesigner_tools/actor_editor/runtime/gd_actor_library_res.gd" id="Library"]
+[ext_resource type="Script" path="res://features/tavern/cast/tavern_cast_actor.gd" id="Actor"]
+[ext_resource type="Script" path="res://addons/gdesigner_tools/core/gd_custom_attribute_def.gd" id="Attribute"]
+[ext_resource type="Script" path="res://addons/gdesigner_tools/actor_editor/runtime/gd_actor_type_keywords_res.gd" id="Types"]
+[ext_resource type="Script" path="res://addons/gdesigner_tools/level_editor/runtime/gd_keyword_entry_res.gd" id="Entry"]
+[ext_resource type="Texture2D" path="res://assets/tavern/grounded/customer_squirrel.png" id="customer_squirrel"]
+[ext_resource type="Texture2D" path="res://assets/tavern/grounded/customer_dog.png" id="customer_dog"]
+[ext_resource type="Texture2D" path="res://assets/tavern/grounded/customer_capybara.png" id="customer_capybara"]
+[ext_resource type="Texture2D" path="res://assets/tavern/grounded/customer_fox.png" id="customer_fox"]
+[ext_resource type="Texture2D" path="res://assets/tavern/grounded/customer_rabbit.png" id="customer_rabbit"]
+[ext_resource type="Texture2D" path="res://assets/tavern/grounded/customer_raccoon.png" id="customer_raccoon"]
+[ext_resource type="Texture2D" path="res://assets/tavern/grounded/manager.png" id="manager"]
+[ext_resource type="Texture2D" path="res://assets/tavern/grounded/bartender.png" id="bartender"]
+[ext_resource type="Texture2D" path="res://assets/tavern/grounded/server.png" id="server"]
+
+[sub_resource type="Resource" id="Type_Guest"]
+script = ExtResource("Entry")
+stable_id = 1
+entry_name = "Guest"
+display_name = "顾客"
+
+[sub_resource type="Resource" id="Type_Staff"]
+script = ExtResource("Entry")
+stable_id = 2
+entry_name = "Staff"
+display_name = "店员"
+
+[sub_resource type="Resource" id="CastTypes"]
+script = ExtResource("Types")
+next_stable_id = 3
+enum_namespace = "MaoMaoClub.Tavern"
+enum_type_name = "CastRole"
+entries = [SubResource("Type_Guest"), SubResource("Type_Staff")]
+
+[sub_resource type="Resource" id="customer_squirrel_species"]
+script = ExtResource("Attribute")
+tag = "species"
+display_name = "物种与服装"
+value_type = 2
+default_string = "汗衫松鼠"
+
+[sub_resource type="Resource" id="customer_squirrel_trait"]
+script = ExtResource("Attribute")
+tag = "trait"
+display_name = "性格"
+value_type = 2
+default_string = "健谈直爽"
+
+[sub_resource type="Resource" id="customer_squirrel_body"]
+script = ExtResource("Attribute")
+tag = "body"
+display_name = "体态"
+value_type = 2
+default_string = "矮瘦轻巧，亮眼笑"
+
+[sub_resource type="Resource" id="customer_squirrel_height"]
+script = ExtResource("Attribute")
+tag = "height"
+display_name = "身高（逻辑像素）"
+value_type = 1
+default_float = 78.0
+
+[sub_resource type="Resource" id="customer_squirrel_speed"]
+script = ExtResource("Attribute")
+tag = "speed"
+display_name = "行走速度（逻辑像素/秒）"
+value_type = 1
+default_float = 25.0
+
+[sub_resource type="Resource" id="customer_squirrel_sheet"]
+script = ExtResource("Attribute")
+tag = "sheet"
+display_name = "图集索引"
+value_type = 0
+default_int = 0
+
+[sub_resource type="Resource" id="customer_squirrel_row"]
+script = ExtResource("Attribute")
+tag = "row"
+display_name = "图集行"
+value_type = 0
+default_int = 0
+
+[sub_resource type="Resource" id="customer_squirrel_social"]
+script = ExtResource("Attribute")
+tag = "social"
+display_name = "社交倾向"
+value_type = 1
+default_float = 0.95
+
+[sub_resource type="Resource" id="customer_squirrel_warmup"]
+script = ExtResource("Attribute")
+tag = "warmup"
+display_name = "熟悉时间（秒）"
+value_type = 1
+default_float = 0.0
+
+[sub_resource type="Resource" id="customer_squirrel_gesture"]
+script = ExtResource("Attribute")
+tag = "gesture"
+display_name = "特征动作"
+value_type = 2
+default_string = "story"
+
+[sub_resource type="Resource" id="customer_squirrel_quote"]
+script = ExtResource("Attribute")
+tag = "quote"
+display_name = "招呼台词"
+value_type = 2
+default_string = "今天可热闹了！"
+
+[sub_resource type="Resource" id="customer_squirrel_reply"]
+script = ExtResource("Attribute")
+tag = "reply"
+display_name = "回应台词"
+value_type = 2
+default_string = "然后呢？"
+
+[sub_resource type="Resource" id="customer_squirrel_description"]
+script = ExtResource("Attribute")
+tag = "description"
+display_name = "人物简介"
+value_type = 2
+default_string = "喜欢分享新鲜事，也会认真听回应。没人想聊时就笑着收手。"
+
+[sub_resource type="Resource" id="Actor_customer_squirrel"]
+resource_name = "customer_squirrel"
+script = ExtResource("Actor")
+character_texture = ExtResource("customer_squirrel")
+stable_id = 1000
+display_name = "阿栗"
+archetype_type_stable_id = 1
+custom_attributes = Array[ExtResource("Attribute")]([SubResource("customer_squirrel_species"), SubResource("customer_squirrel_trait"), SubResource("customer_squirrel_body"), SubResource("customer_squirrel_height"), SubResource("customer_squirrel_speed"), SubResource("customer_squirrel_sheet"), SubResource("customer_squirrel_row"), SubResource("customer_squirrel_social"), SubResource("customer_squirrel_warmup"), SubResource("customer_squirrel_gesture"), SubResource("customer_squirrel_quote"), SubResource("customer_squirrel_reply"), SubResource("customer_squirrel_description")])
+
+[sub_resource type="Resource" id="customer_dog_species"]
+script = ExtResource("Attribute")
+tag = "species"
+display_name = "物种与服装"
+value_type = 2
+default_string = "领带狗"
+
+[sub_resource type="Resource" id="customer_dog_trait"]
+script = ExtResource("Attribute")
+tag = "trait"
+display_name = "性格"
+value_type = 2
+default_string = "拘谨认真"
+
+[sub_resource type="Resource" id="customer_dog_body"]
+script = ExtResource("Attribute")
+tag = "body"
+display_name = "体态"
+value_type = 2
+default_string = "瘦高内收，认真眉眼"
+
+[sub_resource type="Resource" id="customer_dog_height"]
+script = ExtResource("Attribute")
+tag = "height"
+display_name = "身高（逻辑像素）"
+value_type = 1
+default_float = 104.0
+
+[sub_resource type="Resource" id="customer_dog_speed"]
+script = ExtResource("Attribute")
+tag = "speed"
+display_name = "行走速度（逻辑像素/秒）"
+value_type = 1
+default_float = 40.0
+
+[sub_resource type="Resource" id="customer_dog_sheet"]
+script = ExtResource("Attribute")
+tag = "sheet"
+display_name = "图集索引"
+value_type = 0
+default_int = 0
+
+[sub_resource type="Resource" id="customer_dog_row"]
+script = ExtResource("Attribute")
+tag = "row"
+display_name = "图集行"
+value_type = 0
+default_int = 1
+
+[sub_resource type="Resource" id="customer_dog_social"]
+script = ExtResource("Attribute")
+tag = "social"
+display_name = "社交倾向"
+value_type = 1
+default_float = 0.45
+
+[sub_resource type="Resource" id="customer_dog_warmup"]
+script = ExtResource("Attribute")
+tag = "warmup"
+display_name = "熟悉时间（秒）"
+value_type = 1
+default_float = 5.0
+
+[sub_resource type="Resource" id="customer_dog_gesture"]
+script = ExtResource("Attribute")
+tag = "gesture"
+display_name = "特征动作"
+value_type = 2
+default_string = "loosen_tie"
+
+[sub_resource type="Resource" id="customer_dog_quote"]
+script = ExtResource("Attribute")
+tag = "quote"
+display_name = "招呼台词"
+value_type = 2
+default_string = "今天终于忙完了。"
+
+[sub_resource type="Resource" id="customer_dog_reply"]
+script = ExtResource("Attribute")
+tag = "reply"
+display_name = "回应台词"
+value_type = 2
+default_string = "这里真让人放松。"
+
+[sub_resource type="Resource" id="customer_dog_description"]
+script = ExtResource("Attribute")
+tag = "description"
+display_name = "人物简介"
+value_type = 2
+default_string = "下班后想安静坐坐。先倾听，再慢慢放下拘谨，松开领带。"
+
+[sub_resource type="Resource" id="Actor_customer_dog"]
+resource_name = "customer_dog"
+script = ExtResource("Actor")
+character_texture = ExtResource("customer_dog")
+stable_id = 1001
+display_name = "阿领"
+archetype_type_stable_id = 1
+custom_attributes = Array[ExtResource("Attribute")]([SubResource("customer_dog_species"), SubResource("customer_dog_trait"), SubResource("customer_dog_body"), SubResource("customer_dog_height"), SubResource("customer_dog_speed"), SubResource("customer_dog_sheet"), SubResource("customer_dog_row"), SubResource("customer_dog_social"), SubResource("customer_dog_warmup"), SubResource("customer_dog_gesture"), SubResource("customer_dog_quote"), SubResource("customer_dog_reply"), SubResource("customer_dog_description")])
+
+[sub_resource type="Resource" id="customer_capybara_species"]
+script = ExtResource("Attribute")
+tag = "species"
+display_name = "物种与服装"
+value_type = 2
+default_string = "格衫水豚"
+
+[sub_resource type="Resource" id="customer_capybara_trait"]
+script = ExtResource("Attribute")
+tag = "trait"
+display_name = "性格"
+value_type = 2
+default_string = "淡定慢热"
+
+[sub_resource type="Resource" id="customer_capybara_body"]
+script = ExtResource("Attribute")
+tag = "body"
+display_name = "体态"
+value_type = 2
+default_string = "宽胖低重心，半垂眼"
+
+[sub_resource type="Resource" id="customer_capybara_height"]
+script = ExtResource("Attribute")
+tag = "height"
+display_name = "身高（逻辑像素）"
+value_type = 1
+default_float = 88.0
+
+[sub_resource type="Resource" id="customer_capybara_speed"]
+script = ExtResource("Attribute")
+tag = "speed"
+display_name = "行走速度（逻辑像素/秒）"
+value_type = 1
+default_float = 24.0
+
+[sub_resource type="Resource" id="customer_capybara_sheet"]
+script = ExtResource("Attribute")
+tag = "sheet"
+display_name = "图集索引"
+value_type = 0
+default_int = 0
+
+[sub_resource type="Resource" id="customer_capybara_row"]
+script = ExtResource("Attribute")
+tag = "row"
+display_name = "图集行"
+value_type = 0
+default_int = 2
+
+[sub_resource type="Resource" id="customer_capybara_social"]
+script = ExtResource("Attribute")
+tag = "social"
+display_name = "社交倾向"
+value_type = 1
+default_float = 0.35
+
+[sub_resource type="Resource" id="customer_capybara_warmup"]
+script = ExtResource("Attribute")
+tag = "warmup"
+display_name = "熟悉时间（秒）"
+value_type = 1
+default_float = 3.0
+
+[sub_resource type="Resource" id="customer_capybara_gesture"]
+script = ExtResource("Attribute")
+tag = "gesture"
+display_name = "特征动作"
+value_type = 2
+default_string = "slow_nod"
+
+[sub_resource type="Resource" id="customer_capybara_quote"]
+script = ExtResource("Attribute")
+tag = "quote"
+display_name = "招呼台词"
+value_type = 2
+default_string = "慢慢来，挺好的。"
+
+[sub_resource type="Resource" id="customer_capybara_reply"]
+script = ExtResource("Attribute")
+tag = "reply"
+display_name = "回应台词"
+value_type = 2
+default_string = "嗯，我在听。"
+
+[sub_resource type="Resource" id="customer_capybara_description"]
+script = ExtResource("Attribute")
+tag = "description"
+display_name = "人物简介"
+value_type = 2
+default_string = "喜欢不被催促的片刻。转头、点头，也能算一场舒服的聊天。"
+
+[sub_resource type="Resource" id="Actor_customer_capybara"]
+resource_name = "customer_capybara"
+script = ExtResource("Actor")
+character_texture = ExtResource("customer_capybara")
+stable_id = 1002
+display_name = "慢慢"
+archetype_type_stable_id = 1
+custom_attributes = Array[ExtResource("Attribute")]([SubResource("customer_capybara_species"), SubResource("customer_capybara_trait"), SubResource("customer_capybara_body"), SubResource("customer_capybara_height"), SubResource("customer_capybara_speed"), SubResource("customer_capybara_sheet"), SubResource("customer_capybara_row"), SubResource("customer_capybara_social"), SubResource("customer_capybara_warmup"), SubResource("customer_capybara_gesture"), SubResource("customer_capybara_quote"), SubResource("customer_capybara_reply"), SubResource("customer_capybara_description")])
+
+[sub_resource type="Resource" id="customer_fox_species"]
+script = ExtResource("Attribute")
+tag = "species"
+display_name = "物种与服装"
+value_type = 2
+default_string = "围巾狐狸"
+
+[sub_resource type="Resource" id="customer_fox_trait"]
+script = ExtResource("Attribute")
+tag = "trait"
+display_name = "性格"
+value_type = 2
+default_string = "机敏爱逗趣"
+
+[sub_resource type="Resource" id="customer_fox_body"]
+script = ExtResource("Attribute")
+tag = "body"
+display_name = "体态"
+value_type = 2
+default_string = "高挑侧站，挑眉偏笑"
+
+[sub_resource type="Resource" id="customer_fox_height"]
+script = ExtResource("Attribute")
+tag = "height"
+display_name = "身高（逻辑像素）"
+value_type = 1
+default_float = 99.0
+
+[sub_resource type="Resource" id="customer_fox_speed"]
+script = ExtResource("Attribute")
+tag = "speed"
+display_name = "行走速度（逻辑像素/秒）"
+value_type = 1
+default_float = 40.0
+
+[sub_resource type="Resource" id="customer_fox_sheet"]
+script = ExtResource("Attribute")
+tag = "sheet"
+display_name = "图集索引"
+value_type = 0
+default_int = 1
+
+[sub_resource type="Resource" id="customer_fox_row"]
+script = ExtResource("Attribute")
+tag = "row"
+display_name = "图集行"
+value_type = 0
+default_int = 0
+
+[sub_resource type="Resource" id="customer_fox_social"]
+script = ExtResource("Attribute")
+tag = "social"
+display_name = "社交倾向"
+value_type = 1
+default_float = 0.8
+
+[sub_resource type="Resource" id="customer_fox_warmup"]
+script = ExtResource("Attribute")
+tag = "warmup"
+display_name = "熟悉时间（秒）"
+value_type = 1
+default_float = 1.0
+
+[sub_resource type="Resource" id="customer_fox_gesture"]
+script = ExtResource("Attribute")
+tag = "gesture"
+display_name = "特征动作"
+value_type = 2
+default_string = "quip"
+
+[sub_resource type="Resource" id="customer_fox_quote"]
+script = ExtResource("Attribute")
+tag = "quote"
+display_name = "招呼台词"
+value_type = 2
+default_string = "猜猜我发现了什么？"
+
+[sub_resource type="Resource" id="customer_fox_reply"]
+script = ExtResource("Attribute")
+tag = "reply"
+display_name = "回应台词"
+value_type = 2
+default_string = "开个小玩笑。"
+
+[sub_resource type="Resource" id="customer_fox_description"]
+script = ExtResource("Attribute")
+tag = "description"
+display_name = "人物简介"
+value_type = 2
+default_string = "爱观察，也爱逗趣。说完会看对方反应，见好就收。"
+
+[sub_resource type="Resource" id="Actor_customer_fox"]
+resource_name = "customer_fox"
+script = ExtResource("Actor")
+character_texture = ExtResource("customer_fox")
+stable_id = 1003
+display_name = "绯绯"
+archetype_type_stable_id = 1
+custom_attributes = Array[ExtResource("Attribute")]([SubResource("customer_fox_species"), SubResource("customer_fox_trait"), SubResource("customer_fox_body"), SubResource("customer_fox_height"), SubResource("customer_fox_speed"), SubResource("customer_fox_sheet"), SubResource("customer_fox_row"), SubResource("customer_fox_social"), SubResource("customer_fox_warmup"), SubResource("customer_fox_gesture"), SubResource("customer_fox_quote"), SubResource("customer_fox_reply"), SubResource("customer_fox_description")])
+
+[sub_resource type="Resource" id="customer_rabbit_species"]
+script = ExtResource("Attribute")
+tag = "species"
+display_name = "物种与服装"
+value_type = 2
+default_string = "画手兔子"
+
+[sub_resource type="Resource" id="customer_rabbit_trait"]
+script = ExtResource("Attribute")
+tag = "trait"
+display_name = "性格"
+value_type = 2
+default_string = "害羞但好奇"
+
+[sub_resource type="Resource" id="customer_rabbit_body"]
+script = ExtResource("Attribute")
+tag = "body"
+display_name = "体态"
+value_type = 2
+default_string = "窄肩长耳，圆眼好奇"
+
+[sub_resource type="Resource" id="customer_rabbit_height"]
+script = ExtResource("Attribute")
+tag = "height"
+display_name = "身高（逻辑像素）"
+value_type = 1
+default_float = 92.0
+
+[sub_resource type="Resource" id="customer_rabbit_speed"]
+script = ExtResource("Attribute")
+tag = "speed"
+display_name = "行走速度（逻辑像素/秒）"
+value_type = 1
+default_float = 24.0
+
+[sub_resource type="Resource" id="customer_rabbit_sheet"]
+script = ExtResource("Attribute")
+tag = "sheet"
+display_name = "图集索引"
+value_type = 0
+default_int = 1
+
+[sub_resource type="Resource" id="customer_rabbit_row"]
+script = ExtResource("Attribute")
+tag = "row"
+display_name = "图集行"
+value_type = 0
+default_int = 1
+
+[sub_resource type="Resource" id="customer_rabbit_social"]
+script = ExtResource("Attribute")
+tag = "social"
+display_name = "社交倾向"
+value_type = 1
+default_float = 0.3
+
+[sub_resource type="Resource" id="customer_rabbit_warmup"]
+script = ExtResource("Attribute")
+tag = "warmup"
+display_name = "熟悉时间（秒）"
+value_type = 1
+default_float = 8.0
+
+[sub_resource type="Resource" id="customer_rabbit_gesture"]
+script = ExtResource("Attribute")
+tag = "gesture"
+display_name = "特征动作"
+value_type = 2
+default_string = "sketch"
+
+[sub_resource type="Resource" id="customer_rabbit_quote"]
+script = ExtResource("Attribute")
+tag = "quote"
+display_name = "招呼台词"
+value_type = 2
+default_string = "我画了这里……"
+
+[sub_resource type="Resource" id="customer_rabbit_reply"]
+script = ExtResource("Attribute")
+tag = "reply"
+display_name = "回应台词"
+value_type = 2
+default_string = "你想看看吗？"
+
+[sub_resource type="Resource" id="customer_rabbit_description"]
+script = ExtResource("Attribute")
+tag = "description"
+display_name = "人物简介"
+value_type = 2
+default_string = "先观察，再画两笔。自在之后，会把画本转给别人看。"
+
+[sub_resource type="Resource" id="Actor_customer_rabbit"]
+resource_name = "customer_rabbit"
+script = ExtResource("Actor")
+character_texture = ExtResource("customer_rabbit")
+stable_id = 1004
+display_name = "小绘"
+archetype_type_stable_id = 1
+custom_attributes = Array[ExtResource("Attribute")]([SubResource("customer_rabbit_species"), SubResource("customer_rabbit_trait"), SubResource("customer_rabbit_body"), SubResource("customer_rabbit_height"), SubResource("customer_rabbit_speed"), SubResource("customer_rabbit_sheet"), SubResource("customer_rabbit_row"), SubResource("customer_rabbit_social"), SubResource("customer_rabbit_warmup"), SubResource("customer_rabbit_gesture"), SubResource("customer_rabbit_quote"), SubResource("customer_rabbit_reply"), SubResource("customer_rabbit_description")])
+
+[sub_resource type="Resource" id="customer_raccoon_species"]
+script = ExtResource("Attribute")
+tag = "species"
+display_name = "物种与服装"
+value_type = 2
+default_string = "连帽浣熊"
+
+[sub_resource type="Resource" id="customer_raccoon_trait"]
+script = ExtResource("Attribute")
+tag = "trait"
+display_name = "性格"
+value_type = 2
+default_string = "慢热冷幽默"
+
+[sub_resource type="Resource" id="customer_raccoon_body"]
+script = ExtResource("Attribute")
+tag = "body"
+display_name = "体态"
+value_type = 2
+default_string = "矮壮后仰，困倦眼"
+
+[sub_resource type="Resource" id="customer_raccoon_height"]
+script = ExtResource("Attribute")
+tag = "height"
+display_name = "身高（逻辑像素）"
+value_type = 1
+default_float = 80.0
+
+[sub_resource type="Resource" id="customer_raccoon_speed"]
+script = ExtResource("Attribute")
+tag = "speed"
+display_name = "行走速度（逻辑像素/秒）"
+value_type = 1
+default_float = 26.0
+
+[sub_resource type="Resource" id="customer_raccoon_sheet"]
+script = ExtResource("Attribute")
+tag = "sheet"
+display_name = "图集索引"
+value_type = 0
+default_int = 1
+
+[sub_resource type="Resource" id="customer_raccoon_row"]
+script = ExtResource("Attribute")
+tag = "row"
+display_name = "图集行"
+value_type = 0
+default_int = 2
+
+[sub_resource type="Resource" id="customer_raccoon_social"]
+script = ExtResource("Attribute")
+tag = "social"
+display_name = "社交倾向"
+value_type = 1
+default_float = 0.4
+
+[sub_resource type="Resource" id="customer_raccoon_warmup"]
+script = ExtResource("Attribute")
+tag = "warmup"
+display_name = "熟悉时间（秒）"
+value_type = 1
+default_float = 8.0
+
+[sub_resource type="Resource" id="customer_raccoon_gesture"]
+script = ExtResource("Attribute")
+tag = "gesture"
+display_name = "特征动作"
+value_type = 2
+default_string = "phone"
+
+[sub_resource type="Resource" id="customer_raccoon_quote"]
+script = ExtResource("Attribute")
+tag = "quote"
+display_name = "招呼台词"
+value_type = 2
+default_string = "我只看一下时间。"
+
+[sub_resource type="Resource" id="customer_raccoon_reply"]
+script = ExtResource("Attribute")
+tag = "reply"
+display_name = "回应台词"
+value_type = 2
+default_string = "好吧，已经半小时了。"
+
+[sub_resource type="Resource" id="customer_raccoon_description"]
+script = ExtResource("Attribute")
+tag = "description"
+display_name = "人物简介"
+value_type = 2
+default_string = "手机是社交缓冲。抬眼、收起手机后，偶尔接一句冷笑话。"
+
+[sub_resource type="Resource" id="Actor_customer_raccoon"]
+resource_name = "customer_raccoon"
+script = ExtResource("Actor")
+character_texture = ExtResource("customer_raccoon")
+stable_id = 1005
+display_name = "夜豆"
+archetype_type_stable_id = 1
+custom_attributes = Array[ExtResource("Attribute")]([SubResource("customer_raccoon_species"), SubResource("customer_raccoon_trait"), SubResource("customer_raccoon_body"), SubResource("customer_raccoon_height"), SubResource("customer_raccoon_speed"), SubResource("customer_raccoon_sheet"), SubResource("customer_raccoon_row"), SubResource("customer_raccoon_social"), SubResource("customer_raccoon_warmup"), SubResource("customer_raccoon_gesture"), SubResource("customer_raccoon_quote"), SubResource("customer_raccoon_reply"), SubResource("customer_raccoon_description")])
+
+[sub_resource type="Resource" id="manager_species"]
+script = ExtResource("Attribute")
+tag = "species"
+display_name = "物种与服装"
+value_type = 2
+default_string = "奶油猫"
+
+[sub_resource type="Resource" id="manager_trait"]
+script = ExtResource("Attribute")
+tag = "trait"
+display_name = "性格"
+value_type = 2
+default_string = "热情有分寸"
+
+[sub_resource type="Resource" id="manager_body"]
+script = ExtResource("Attribute")
+tag = "body"
+display_name = "体态"
+value_type = 2
+default_string = "圆润松弛，自然短肢"
+
+[sub_resource type="Resource" id="manager_height"]
+script = ExtResource("Attribute")
+tag = "height"
+display_name = "身高（逻辑像素）"
+value_type = 1
+default_float = 88.0
+
+[sub_resource type="Resource" id="manager_speed"]
+script = ExtResource("Attribute")
+tag = "speed"
+display_name = "行走速度（逻辑像素/秒）"
+value_type = 1
+default_float = 24.0
+
+[sub_resource type="Resource" id="manager_sheet"]
+script = ExtResource("Attribute")
+tag = "sheet"
+display_name = "图集索引"
+value_type = 0
+default_int = 2
+
+[sub_resource type="Resource" id="manager_row"]
+script = ExtResource("Attribute")
+tag = "row"
+display_name = "图集行"
+value_type = 0
+default_int = 0
+
+[sub_resource type="Resource" id="manager_social"]
+script = ExtResource("Attribute")
+tag = "social"
+display_name = "社交倾向"
+value_type = 1
+default_float = 1.0
+
+[sub_resource type="Resource" id="manager_warmup"]
+script = ExtResource("Attribute")
+tag = "warmup"
+display_name = "熟悉时间（秒）"
+value_type = 1
+default_float = 0.0
+
+[sub_resource type="Resource" id="manager_gesture"]
+script = ExtResource("Attribute")
+tag = "gesture"
+display_name = "特征动作"
+value_type = 2
+default_string = "greet"
+
+[sub_resource type="Resource" id="manager_quote"]
+script = ExtResource("Attribute")
+tag = "quote"
+display_name = "招呼台词"
+value_type = 2
+default_string = "坐得还舒服吗？"
+
+[sub_resource type="Resource" id="manager_reply"]
+script = ExtResource("Attribute")
+tag = "reply"
+display_name = "回应台词"
+value_type = 2
+default_string = "嗯，我在听。"
+
+[sub_resource type="Resource" id="manager_description"]
+script = ExtResource("Attribute")
+tag = "description"
+display_name = "人物简介"
+value_type = 2
+default_string = "自由走走，先招呼再倾听。你想独处时，就自然离开。"
+
+[sub_resource type="Resource" id="Actor_manager"]
+resource_name = "manager"
+script = ExtResource("Actor")
+character_texture = ExtResource("manager")
+stable_id = 1006
+display_name = "店长"
+archetype_type_stable_id = 2
+custom_attributes = Array[ExtResource("Attribute")]([SubResource("manager_species"), SubResource("manager_trait"), SubResource("manager_body"), SubResource("manager_height"), SubResource("manager_speed"), SubResource("manager_sheet"), SubResource("manager_row"), SubResource("manager_social"), SubResource("manager_warmup"), SubResource("manager_gesture"), SubResource("manager_quote"), SubResource("manager_reply"), SubResource("manager_description")])
+
+[sub_resource type="Resource" id="bartender_species"]
+script = ExtResource("Attribute")
+tag = "species"
+display_name = "物种与服装"
+value_type = 2
+default_string = "深灰猫"
+
+[sub_resource type="Resource" id="bartender_trait"]
+script = ExtResource("Attribute")
+tag = "trait"
+display_name = "性格"
+value_type = 2
+default_string = "专注讲究"
+
+[sub_resource type="Resource" id="bartender_body"]
+script = ExtResource("Attribute")
+tag = "body"
+display_name = "体态"
+value_type = 2
+default_string = "瘦高挺直，细长专注眼"
+
+[sub_resource type="Resource" id="bartender_height"]
+script = ExtResource("Attribute")
+tag = "height"
+display_name = "身高（逻辑像素）"
+value_type = 1
+default_float = 102.0
+
+[sub_resource type="Resource" id="bartender_speed"]
+script = ExtResource("Attribute")
+tag = "speed"
+display_name = "行走速度（逻辑像素/秒）"
+value_type = 1
+default_float = 35.0
+
+[sub_resource type="Resource" id="bartender_sheet"]
+script = ExtResource("Attribute")
+tag = "sheet"
+display_name = "图集索引"
+value_type = 0
+default_int = 2
+
+[sub_resource type="Resource" id="bartender_row"]
+script = ExtResource("Attribute")
+tag = "row"
+display_name = "图集行"
+value_type = 0
+default_int = 1
+
+[sub_resource type="Resource" id="bartender_social"]
+script = ExtResource("Attribute")
+tag = "social"
+display_name = "社交倾向"
+value_type = 1
+default_float = 0.2
+
+[sub_resource type="Resource" id="bartender_warmup"]
+script = ExtResource("Attribute")
+tag = "warmup"
+display_name = "熟悉时间（秒）"
+value_type = 1
+default_float = 0.0
+
+[sub_resource type="Resource" id="bartender_gesture"]
+script = ExtResource("Attribute")
+tag = "gesture"
+display_name = "特征动作"
+value_type = 2
+default_string = "align_glass"
+
+[sub_resource type="Resource" id="bartender_quote"]
+script = ExtResource("Attribute")
+tag = "quote"
+display_name = "招呼台词"
+value_type = 2
+default_string = "这杯，刚刚好。"
+
+[sub_resource type="Resource" id="bartender_reply"]
+script = ExtResource("Attribute")
+tag = "reply"
+display_name = "回应台词"
+value_type = 2
+default_string = "马上就好。"
+
+[sub_resource type="Resource" id="bartender_description"]
+script = ExtResource("Attribute")
+tag = "description"
+display_name = "人物简介"
+value_type = 2
+default_string = "把杯子摆正再出杯。动作利落，完成之后才露出一点满意。"
+
+[sub_resource type="Resource" id="Actor_bartender"]
+resource_name = "bartender"
+script = ExtResource("Actor")
+character_texture = ExtResource("bartender")
+stable_id = 1007
+display_name = "调酒员"
+archetype_type_stable_id = 2
+custom_attributes = Array[ExtResource("Attribute")]([SubResource("bartender_species"), SubResource("bartender_trait"), SubResource("bartender_body"), SubResource("bartender_height"), SubResource("bartender_speed"), SubResource("bartender_sheet"), SubResource("bartender_row"), SubResource("bartender_social"), SubResource("bartender_warmup"), SubResource("bartender_gesture"), SubResource("bartender_quote"), SubResource("bartender_reply"), SubResource("bartender_description")])
+
+[sub_resource type="Resource" id="server_species"]
+script = ExtResource("Attribute")
+tag = "species"
+display_name = "物种与服装"
+value_type = 2
+default_string = "橘白猫"
+
+[sub_resource type="Resource" id="server_trait"]
+script = ExtResource("Attribute")
+tag = "trait"
+display_name = "性格"
+value_type = 2
+default_string = "积极细心"
+
+[sub_resource type="Resource" id="server_body"]
+script = ExtResource("Attribute")
+tag = "body"
+display_name = "体态"
+value_type = 2
+default_string = "紧凑轻快，开朗圆眼"
+
+[sub_resource type="Resource" id="server_height"]
+script = ExtResource("Attribute")
+tag = "height"
+display_name = "身高（逻辑像素）"
+value_type = 1
+default_float = 77.0
+
+[sub_resource type="Resource" id="server_speed"]
+script = ExtResource("Attribute")
+tag = "speed"
+display_name = "行走速度（逻辑像素/秒）"
+value_type = 1
+default_float = 26.0
+
+[sub_resource type="Resource" id="server_sheet"]
+script = ExtResource("Attribute")
+tag = "sheet"
+display_name = "图集索引"
+value_type = 0
+default_int = 2
+
+[sub_resource type="Resource" id="server_row"]
+script = ExtResource("Attribute")
+tag = "row"
+display_name = "图集行"
+value_type = 0
+default_int = 2
+
+[sub_resource type="Resource" id="server_social"]
+script = ExtResource("Attribute")
+tag = "social"
+display_name = "社交倾向"
+value_type = 1
+default_float = 0.7
+
+[sub_resource type="Resource" id="server_warmup"]
+script = ExtResource("Attribute")
+tag = "warmup"
+display_name = "熟悉时间（秒）"
+value_type = 1
+default_float = 0.0
+
+[sub_resource type="Resource" id="server_gesture"]
+script = ExtResource("Attribute")
+tag = "gesture"
+display_name = "特征动作"
+value_type = 2
+default_string = "apron"
+
+[sub_resource type="Resource" id="server_quote"]
+script = ExtResource("Attribute")
+tag = "quote"
+display_name = "招呼台词"
+value_type = 2
+default_string = "您的饮品，请慢用！"
+
+[sub_resource type="Resource" id="server_reply"]
+script = ExtResource("Attribute")
+tag = "reply"
+display_name = "回应台词"
+value_type = 2
+default_string = "需要什么叫我就好。"
+
+[sub_resource type="Resource" id="server_description"]
+script = ExtResource("Attribute")
+tag = "description"
+display_name = "人物简介"
+value_type = 2
+default_string = "走路轻快，放杯认真。先确认客人，再把杯子轻轻放稳。"
+
+[sub_resource type="Resource" id="Actor_server"]
+resource_name = "server"
+script = ExtResource("Actor")
+character_texture = ExtResource("server")
+stable_id = 1008
+display_name = "服务员"
+archetype_type_stable_id = 2
+custom_attributes = Array[ExtResource("Attribute")]([SubResource("server_species"), SubResource("server_trait"), SubResource("server_body"), SubResource("server_height"), SubResource("server_speed"), SubResource("server_sheet"), SubResource("server_row"), SubResource("server_social"), SubResource("server_warmup"), SubResource("server_gesture"), SubResource("server_quote"), SubResource("server_reply"), SubResource("server_description")])
+
+[resource]
+resource_name = "tavern_cast"
+script = ExtResource("Library")
+display_name = "桌面酒馆演员库"
+actor_type_keywords = SubResource("CastTypes")
+next_archetype_stable_id = 1009
+archetypes = [SubResource("Actor_customer_squirrel"), SubResource("Actor_customer_dog"), SubResource("Actor_customer_capybara"), SubResource("Actor_customer_fox"), SubResource("Actor_customer_rabbit"), SubResource("Actor_customer_raccoon"), SubResource("Actor_manager"), SubResource("Actor_bartender"), SubResource("Actor_server")]

@@ -5,13 +5,13 @@
 
 ## Engine & Language
 
-- **Engine**: Godot 4.6.3 stable
-- **Engine Exact Build**: 4.6.3.stable.official.7d41c59c4
+- **Engine**: Godot 4.7.2 stable
+- **Engine Exact Build**: 4.7.2.stable.official.ed1daf0bf
 - **Engine Version Policy**: Pinned. Do not target another Godot version unless the user explicitly approves an upgrade.
 - **Local Godot Binary**: `/Users/mengsha/Downloads/Godot.app/Contents/MacOS/Godot`
 - **Language**: GDScript 2.0, typed by default
-- **Rendering**: Godot 4.6.3 rendering APIs only; select Forward+ / Mobile / Compatibility after platform decisions
-- **Physics**: Godot 4.6.3 built-in 2D/3D physics; fixed timestep decisions must be documented in ADRs
+- **Rendering**: Godot 4.7.2 rendering APIs only; select Forward+ / Mobile / Compatibility after platform decisions
+- **Physics**: Godot 4.7.2 built-in 2D/3D physics; fixed timestep decisions must be documented in ADRs
 
 ## Input & Platform
 
@@ -73,7 +73,7 @@
 - **Shader Specialist**: `godot-master` references, then `godot-shaders-basics` if added later
 - **UI Specialist**: `godot-master` references, then `team-ui` for product workflow
 - **Additional Specialists**: `godot-builder`, `godot-auditor`, `godot-analyst`, `godot-testing-patterns`, `godot-performance-optimization`, `godot-export-builds`
-- **Routing Notes**: Every routed Godot task must honor the pinned Godot 4.6.3 stable version in root `AGENTS.md`.
+- **Routing Notes**: Every routed Godot task must honor the pinned Godot 4.7.2 stable version in root `AGENTS.md`.
 
 ### File Extension Routing
 

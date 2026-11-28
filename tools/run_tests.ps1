@@ -1,8 +1,8 @@
-param([switch]$Render)
+﻿param([switch]$Render)
 
 $ErrorActionPreference = 'Stop'
 $projectRoot = Split-Path -Parent $PSScriptRoot
-$godotBinary = 'C:\Users\shame\Downloads\Godot_v4.6.3-stable_win64.exe\Godot_v4.6.3-stable_win64_console.exe'
+$godotBinary = (& (Join-Path $PSScriptRoot 'get_project_godot.ps1')).Console
 $evidenceFolder = Join-Path $projectRoot 'production/qa/personality_tavern'
 New-Item -ItemType Directory -Path $evidenceFolder -Force | Out-Null
 $importLog = Join-Path $evidenceFolder 'import.log'
@@ -19,6 +19,8 @@ if ($testExit -ne 0 -or (Select-String -LiteralPath $testLog -Pattern 'SCRIPT ER
     throw '单元或集成测试失败'
 }
 if ($Render) {
+    & $godotBinary --path $projectRoot --script res://tests/desktop/taskbar_docking.gd
+    if ($LASTEXITCODE -ne 0) { throw '任务栏贴底渲染验证失败' }
     $keysLog = Join-Path $evidenceFolder 'articulated_keys.log'
     & $godotBinary --path $projectRoot --position -10000,-10000 --script res://tests/desktop/render_articulated_keys.gd *> $keysLog
     if ($LASTEXITCODE -ne 0 -or (Select-String -LiteralPath $keysLog -Pattern 'SCRIPT ERROR|ERROR:|Parse Error' -Quiet)) {

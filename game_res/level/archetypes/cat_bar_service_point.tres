@@ -1,0 +1,9 @@
+[gd_resource type="Resource" script_class="GDLevelArchetypeRes" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://addons/gdesigner_tools/level_editor/runtime/gd_level_archetype_res.gd" id="1_point"]
+
+[resource]
+script = ExtResource("1_point")
+stable_id = 1000
+display_name = "服务挂点"
+manufactured_prefab_address = "res://features/cat_bar/service/service_point.tscn"

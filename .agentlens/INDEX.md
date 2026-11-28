@@ -4,8 +4,8 @@
 
 ## MaoMaoClub 置顶约束
 
-- Godot: 4.6.3 stable
-- Exact build: 4.6.3.stable.official.7d41c59c4
+- Godot: 4.7.2 stable
+- Exact build: 4.7.2.stable.official.ed1daf0bf
 - Project Godot entry skill: `.agents/skills/maomao-godot/SKILL.md`
 - Version reference: `.agents/docs/godot-version.md`
 
@@ -16,7 +16,7 @@
 - `.agents/README.md`
   Codex 适配层说明，解释为什么保留 `.claude/` 作为源头。
 - `.agents/skills/maomao-godot/SKILL.md`
-  MaoMaoClub 的 Godot 任务入口，强制基于 Godot 4.6.3 stable。
+  MaoMaoClub 的 Godot 任务入口，强制基于 Godot 4.7.2 stable。
 - `.agents/skills/INDEX.md`
   Codex Game Studios 技能清单，以及项目级 Godot skills。
 - `.agents/skills/ccgs-agent-router/SKILL.md`

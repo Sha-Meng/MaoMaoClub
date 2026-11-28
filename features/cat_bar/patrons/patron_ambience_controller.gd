@@ -7,20 +7,45 @@ signal patron_left(visitor_id: int)
 const DEFAULT_CONFIG: PatronAmbienceConfig = preload("res://features/cat_bar/patrons/configs/default_patron_ambience.tres")
 
 @export var config: PatronAmbienceConfig = DEFAULT_CONFIG
+## 独立使用时读取关卡；CatBar 会在装配后传入营业节点的实际位置。
+@export var standalone_layout: GDLevelSceneRes = preload("res://game_res/level/cat_bar_hall.tres")
 
 var _leases := SeatLeaseService.new()
 var _rng := RandomNumberGenerator.new()
+var _prototypes: Array[PatronPrototype] = []
 var _active: Array[PatronAmbienceActor] = []
 var _pool: Array[PatronAmbienceActor] = []
 var _next_visitor_id: int = 1
-var _spawn_elapsed: float = 0.0
-var _suspended: bool = false
-var _suspended_elapsed: float = 0.0
+var activity := PatronActivitySystem.new()
+var _seat_positions: Dictionary[StringName, Vector2] = {}
 
 
 func _ready() -> void:
-	_leases.configure(config.seats)
+	activity.spawn_interval = config.spawn_interval_seconds
+	activity.arrival_due.connect(spawn_now)
+	activity.visitors_advanced.connect(_advance_visitors)
+	_prototypes = config.resolve_prototypes()
 	_rng.seed = config.random_seed
+	var positions: Dictionary[StringName, Vector2] = {}
+	for seat: PatronSeatDefinition in config.seats:
+		if seat == null or not seat.enabled:
+			continue
+		if seat.placement_id == 0:
+			positions[seat.seat_id] = seat.position_pixels
+		elif standalone_layout != null:
+			var point := standalone_layout.editor_try_get_placement(seat.placement_id).get("inst") as GDPlacementData.PlacementInstance
+			if point != null:
+				positions[seat.seat_id] = Vector2(point.position.x, point.position.y)
+	configure_seat_positions(positions)
+
+
+func configure_seat_positions(positions: Dictionary[StringName, Vector2]) -> void:
+	_seat_positions = positions
+	var available: Array[PatronSeatDefinition] = []
+	for seat: PatronSeatDefinition in config.seats:
+		if seat != null and positions.has(seat.seat_id):
+			available.append(seat)
+	_leases.configure(available)
 
 
 func _process(delta: float) -> void:
@@ -28,41 +53,33 @@ func _process(delta: float) -> void:
 
 
 func advance(delta: float) -> void:
-	if _suspended:
-		_suspended_elapsed += delta
-		if _suspended_elapsed < 0.5:
-			return
-		delta = _suspended_elapsed
-		_suspended_elapsed = 0.0
-	_spawn_elapsed += delta
-	if _spawn_elapsed >= config.spawn_interval_seconds:
-		_spawn_elapsed = 0.0
-		spawn_now()
+	activity.on_update(delta)
+
+
+func _advance_visitors(delta: float) -> void:
 	for actor: PatronAmbienceActor in _active.duplicate():
 		if actor.advance(delta):
 			_release_actor(actor)
 
 
 func spawn_now() -> PatronAmbienceActor:
-	if _active.size() >= mini(config.max_active, _leases.enabled_capacity()) or config.prototypes.is_empty():
+	if _active.size() >= mini(config.max_active, _leases.enabled_capacity()) or _prototypes.is_empty():
 		return null
 	var visitor_id := _next_visitor_id
 	var seat_id := _leases.try_lease(visitor_id)
 	if seat_id.is_empty():
 		return null
 	_next_visitor_id += 1
-	var prototype := config.prototypes[_rng.randi_range(0, config.prototypes.size() - 1)]
+	var prototype := _prototypes[_rng.randi_range(0, _prototypes.size() - 1)]
 	var actor := _obtain_actor()
-	actor.activate(visitor_id, prototype, seat_id, _seat_position(seat_id), config.stay_seconds)
+	actor.activate(visitor_id, prototype, seat_id, _seat_positions[seat_id], config.stay_seconds)
 	_active.append(actor)
 	patron_entered.emit(visitor_id, prototype.patron_id, seat_id)
 	return actor
 
 
 func set_suspended(value: bool) -> void:
-	_suspended = value
-	if not value:
-		_suspended_elapsed = 0.0
+	activity.set_suspended(value)
 
 
 func active_count() -> int:
@@ -107,10 +124,3 @@ func _release_actor(actor: PatronAmbienceActor) -> void:
 	actor.deactivate()
 	_pool.append(actor)
 	patron_left.emit(visitor_id)
-
-
-func _seat_position(seat_id: StringName) -> Vector2:
-	for seat: PatronSeatDefinition in config.seats:
-		if seat.seat_id == seat_id:
-			return seat.position_pixels
-	return Vector2.ZERO

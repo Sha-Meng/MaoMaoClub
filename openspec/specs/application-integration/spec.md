@@ -24,9 +24,16 @@
 - THEN 桌面检查点仍可恢复，调酒进度也可恢复
 - AND 两个模式的窗口位置各自保存
 
+#### Scenario: 在同一进程内切换和重启
+
+- WHEN 通过 GdesignerTools 运行监控从桌面进入 CatBar，重启后再返回桌面
+- THEN 只保留所选模式的场景、业务服务和更新系统，全局存档和窗口服务贯穿切换
+- AND 暂时写盘失败时，后续成功保存应写入两个玩法最近的检查点
+- AND 送达途中重启应继续派送已有成品，成功交付仅发放一次收益
+
 ### Requirement: 固定引擎兼容
 
-整合结果 SHALL 在 Godot 4.6.3.stable.official.7d41c59c4 导入和测试，且 SHALL 保留店长动画实验室的独立验证入口。
+整合结果 SHALL 在 Godot 4.7.2.stable.official.ed1daf0bf 导入和测试，且 SHALL 保留店长动画实验室的独立验证入口。
 
 #### Scenario: 运行回归
 

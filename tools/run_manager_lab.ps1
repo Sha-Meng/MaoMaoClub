@@ -1,7 +1,8 @@
-param([switch]$Test, [switch]$Capture)
+﻿param([switch]$Test, [switch]$Capture)
 $ErrorActionPreference = 'Stop'
 $projectRoot = Split-Path -Parent $PSScriptRoot
-$godot = 'C:/Users/shame/Downloads/Godot_v4.6.3-stable_win64.exe/Godot_v4.6.3-stable_win64_console.exe'
+$projectGodot = & (Join-Path $PSScriptRoot 'get_project_godot.ps1')
+$godot = $projectGodot.Console
 $logDir = Join-Path $projectRoot 'production/qa/manager_blender'
 New-Item -ItemType Directory -Force -Path $logDir | Out-Null
 $importLog = Join-Path $logDir 'import.log'
@@ -19,7 +20,6 @@ if ($Capture) {
     if ($LASTEXITCODE -ne 0) { throw '店长预览渲染失败' }
 }
 if (-not $Test -and -not $Capture) {
-    $gui = 'C:/Users/shame/Downloads/Godot_v4.6.3-stable_win64.exe/Godot_v4.6.3-stable_win64.exe'
     # 此进程是供用户观察和操作的验证窗口，使用可见窗口模式。
-    Start-Process -FilePath $gui -ArgumentList @('--path', ('"' + $projectRoot + '"'), 'res://features/animation_lab/manager_lab.tscn') -WindowStyle Normal
+    Start-Process -FilePath $projectGodot.Gui -ArgumentList @('--path', ('"' + $projectRoot + '"'), 'res://features/animation_lab/manager_lab.tscn') -WindowStyle Normal
 }

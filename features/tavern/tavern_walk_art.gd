@@ -34,10 +34,9 @@ func _init() -> void:
 			_catalog[key] = _register_sheet(key)
 	frames = _catalog
 	if _base_textures.is_empty():
-		for key: String in SHEETS:
-			var path: String = "res://assets/tavern/grounded/" + key + ".png"
-			if ResourceLoader.exists(path):
-				_base_textures[key] = load(path) as Texture2D
+		for key: String in CastCatalog.all_ids():
+			_base_textures[key] = CastCatalog.profile(key)["portrait"]
+		_base_textures["server_carry"] = preload("res://assets/tavern/grounded/server_carry.png")
 
 
 func _register_sheet(key: String) -> Array[Dictionary]:

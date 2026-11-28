@@ -87,7 +87,7 @@ func _draw() -> void:
 	var muted: Color = Color("a4b7b4") if dark else Color("768077")
 	draw_rect(Rect2(0, 0, 1120, 720), bg)
 	draw_string(font, Vector2(32, 44), "CAT CLUB  /  店长动作验证", HORIZONTAL_ALIGNMENT_LEFT, -1, 26, ink)
-	draw_string(font, Vector2(32, 76), "Blender 分层骨骼与关键帧  →  透明动画图集  →  Godot 4.6.3", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, muted)
+	draw_string(font, Vector2(32, 76), "Blender 分层骨骼与关键帧  →  透明动画图集  →  Godot 播放", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, muted)
 	draw_rect(Rect2(28, 98, 1064, 174), card)
 	draw_rect(Rect2(28, 286, 1064, 350), card)
 	draw_string(font, Vector2(48, 126), "常驻大小 · 约 88 px", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, ink)

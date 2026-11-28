@@ -1,0 +1,38 @@
+[gd_resource type="Resource" script_class="GDSkillRes" format=3]
+
+[ext_resource type="Script" path="res://addons/gdesigner_tools/skill_editor/runtime/gd_skill_res.gd" id="1_hxgsf"]
+
+[resource]
+script = ExtResource("1_hxgsf")
+skill_name = "ServeGlass"
+skill_id = 1001
+display_name = "倒入成品杯"
+duration_ms = 800
+codec_data = {
+"cooldown": {
+"$type": "SkillCooldown"
+},
+"cost": {
+"$type": "SkillCost"
+},
+"groups": [{
+"$type": "SkillTrackGroup",
+"group_name": "倒入成品杯",
+"tracks": [{
+"$type": "SkillTrack",
+"clips": [{
+"$type": "PlayAnimationClip",
+"display_name": "酒液注入成品杯",
+"duration_ms": 420,
+"state_name": "fill"
+}, {
+"$type": "PlayAnimationClip",
+"display_name": "交给调酒师",
+"start_ms": 800,
+"state_name": "finish"
+}],
+"kind": 0,
+"track_name": "动作"
+}]
+}]
+}

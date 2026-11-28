@@ -10,9 +10,14 @@ const DEPRECATED_CONTENT_IDS: Dictionary = {
 	"old_manager_cat": "manager_cat",
 }
 
-var save_path: String = SAVE_PATH
+var save_path: String = SAVE_PATH:
+	set(value):
+		if save_path != value:
+			_pending.clear()
+		save_path = value
 var recovered_from_backup: bool = false
 var last_error: Error = OK
+var _pending: Dictionary = {}
 
 
 func load_game() -> Dictionary:
@@ -52,10 +57,16 @@ func load_game() -> Dictionary:
 	return normalized
 
 
+func load_session() -> Dictionary:
+	var saved := load_game()
+	saved.merge(_pending.duplicate(true), true)
+	return saved
+
+
 func save_game(save_data: Dictionary) -> Error:
 	# 两种模式只提交自己的快照；未提交的分区必须从有效存档保留。
-	var combined: Dictionary = load_game()
-	combined.merge(save_data, true)
+	_pending.merge(save_data.duplicate(true), true)
+	var combined: Dictionary = load_session()
 	var normalized: Dictionary = normalize_save_data(combined)
 	var file: ConfigFile = ConfigFile.new()
 	file.set_value("meta", "save_version", SAVE_VERSION)
@@ -94,6 +105,7 @@ func save_game(save_data: Dictionary) -> Error:
 		if FileAccess.file_exists(backup_path) and not FileAccess.file_exists(absolute_path):
 			DirAccess.copy_absolute(backup_path, absolute_path)
 		return _report_failure(last_error)
+	_pending.clear()
 	return OK
 
 

@@ -4,7 +4,7 @@
 
 ## 直接运行
 
-1. 使用项目固定 Godot 4.6.3 打开 `features/cocktail_shaker_lab/cocktail_shaker_lab.tscn`。独立场景配置 1200×700 普通窗口，不沿用桌面挂机画布。
+1. 使用项目固定 Godot 4.7.2 打开 `features/cocktail_shaker_lab/cocktail_shaker_lab.tscn`。独立场景配置 1200×700 普通窗口，不沿用桌面挂机画布。
 2. 按 `F6` 运行当前场景。
 3. 初始状态只有一个未封盖的空杯，没有液体和冰块。
 4. 在下拉框选择液体，点击“增加液体”。每次点击按该液体模拟配表的 `volume_per_add_liters` 加入一批粒子。
@@ -82,11 +82,11 @@
 ## 自动测试
 
 ```powershell
-& 'C:\Users\shame\Downloads\Godot_v4.6.3-stable_win64.exe\Godot_v4.6.3-stable_win64_console.exe' --headless --path . --script 'res://tests/cocktail_shaker_lab/run_cocktail_shaker_lab_tests.gd'
+& 'D:\Godot\Godot_v4.7.2-stable_win64_console.exe' --headless --path . --script 'res://tests/cocktail_shaker_lab/run_cocktail_shaker_lab_tests.gd'
 ```
 
 场景冒烟：
 
 ```powershell
-& 'C:\Users\shame\Downloads\Godot_v4.6.3-stable_win64.exe\Godot_v4.6.3-stable_win64_console.exe' --headless --path . --scene 'res://features/cocktail_shaker_lab/cocktail_shaker_lab.tscn' -- --shaker-smoke
+& 'D:\Godot\Godot_v4.7.2-stable_win64_console.exe' --headless --path . --scene 'res://features/cocktail_shaker_lab/cocktail_shaker_lab.tscn' -- --shaker-smoke
 ```

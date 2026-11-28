@@ -60,7 +60,11 @@ func refresh() -> void:
 		return
 	_coins.text = "营业中 · 常驻   金币 %d" % simulation.coins
 	var shop: Vector2 = simulation.layout.shop_position()
-	_toolbar.position = Vector2(clampf(shop.x - 120.0, 6.0, 714.0), maxf(5.0, shop.y - 173.0))
+	var toolbar_size: Vector2 = _toolbar.get_combined_minimum_size()
+	_toolbar.position = Vector2(
+		clampf(shop.x - toolbar_size.x * 0.5, 6.0, size.x - toolbar_size.x - 6.0),
+		maxf(5.0, simulation.layout.shop_bounds().position.y - toolbar_size.y - 4.0)
+	)
 	if _summary != null and is_instance_valid(_summary):
 		_summary.text = "金币  %d     经营值  %d\n累计服务  %d 位\n店内顾客  %d / %d    座位  %d\n已完成闲聊  %d 次" % [simulation.coins, simulation.business_xp, simulation.served_total, simulation.guest_count(), TavernSimulation.MAX_GUESTS, simulation.layout.chair_ids().size(), simulation.chats_completed]
 	if _detail != null and is_instance_valid(_detail):

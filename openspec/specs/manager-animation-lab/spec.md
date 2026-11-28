@@ -17,7 +17,7 @@
 
 ### Requirement: 独立预览与同步播放
 
-Godot 4.6.3 SHALL 通过 `tools/run_manager_lab.ps1` 提供独立可交互验证页，不读写正式营业存档。
+Godot 4.7.2 SHALL 通过 `tools/run_manager_lab.ps1` 提供独立可交互验证页，不读写正式营业存档。
 
 #### Scenario: 检查动作
 

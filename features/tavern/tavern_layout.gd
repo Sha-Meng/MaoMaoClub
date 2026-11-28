@@ -2,26 +2,85 @@ extends RefCounted
 class_name TavernLayout
 
 const SIZE: Vector2 = Vector2(960.0, 280.0)
-const GROUND: float = 270.0
-const SHOP_SIZE: Vector2 = Vector2(206.0, 146.0)
+const GROUND: float = SIZE.y
+const SHOP_SIZE: Vector2 = Vector2(258.0, 172.0)
 const MAX_FURNITURE: int = 16
 
+const DEFAULT_LEVEL: GDLevelSceneRes = preload("res://game_res/level/desktop_tavern.tres")
+# 这些实例在首版存档中已有业务键。新增家具使用关卡实例号。
+const LEGACY_FURNITURE: Dictionary[int, String] = {
+	10001: "chair_0", 10002: "chair_1", 10003: "chair_2", 10004: "chair_3",
+	10005: "table_0", 10006: "table_1",
+}
+
+var _level: GDLevelSceneRes
 var objects: Dictionary = {}
 var homes: Dictionary = {}
 var next_id: int = 10
 
 
-func _init() -> void:
+func _init(level: GDLevelSceneRes = DEFAULT_LEVEL) -> void:
+	_level = level
 	reset()
 
 
+static func validate_level(level: GDLevelSceneRes) -> PackedStringArray:
+	var errors := PackedStringArray()
+	if level == null or level.archetype_library == null:
+		errors.append("缺少桌面关卡或原型库")
+		return errors
+	var roles := _placement_roles(level)
+	var required := {"shop": 0, "manager": 0, "server": 0}
+	var ids: Dictionary[int, bool] = {}
+	var furniture_count := 0
+	for value: Variant in level.placements:
+		var point := value as GDPlacementData.PlacementInstance
+		if point == null or not roles.has(point.archetype_stable_id):
+			errors.append("桌面摆放缺少有效原型")
+			continue
+		if point.instance_id <= 0 or ids.has(point.instance_id) or not is_finite(point.position.x):
+			errors.append("无效的桌面摆放编号或坐标 %d" % point.instance_id)
+		ids[point.instance_id] = true
+		var role: String = roles[point.archetype_stable_id]
+		if required.has(role):
+			required[role] += 1
+		if role in ["shop", "chair", "table"]:
+			furniture_count += 1
+	for role: String in required:
+		if required[role] != 1:
+			errors.append("桌面关卡需要一个 %s，实际为 %d" % [role, required[role]])
+	if furniture_count > MAX_FURNITURE:
+		errors.append("桌面初始家具超过容量 %d" % MAX_FURNITURE)
+	return errors
+
+
+static func _placement_roles(level: GDLevelSceneRes) -> Dictionary[int, String]:
+	var roles: Dictionary[int, String] = {}
+	for archetype: GDArchetypeRes in level.archetypes:
+		if archetype is TavernPlacementArchetype:
+			roles[archetype.stable_id] = (archetype as TavernPlacementArchetype).role
+	return roles
+
+
 func reset() -> void:
-	objects = {"shop": {"kind": "shop", "position": Vector2(520.0, GROUND)}}
-	for index: int in range(4):
-		objects["chair_%d" % index] = {"kind": "chair", "position": Vector2([145.0, 270.0, 755.0, 880.0][index], GROUND), "occupant": "", "dirty": false, "cup": "none"}
-	objects["table_0"] = {"kind": "table", "position": Vector2(206.0, GROUND)}
-	objects["table_1"] = {"kind": "table", "position": Vector2(817.0, GROUND)}
-	homes = {"manager": Vector2(378.0, GROUND), "bartender": Vector2(520.0, GROUND), "server": Vector2(650.0, GROUND)}
+	objects.clear()
+	homes.clear()
+	var roles := _placement_roles(_level)
+	for point: GDPlacementData.PlacementInstance in _level.placements:
+		var kind: String = roles[point.archetype_stable_id]
+		var position := clamp_position(Vector2(point.position.x, GROUND), kind)
+		if kind in ["manager", "server"]:
+			homes[kind] = position
+		elif kind == "shop":
+			objects["shop"] = {"kind": kind, "position": position}
+			homes["bartender"] = position
+		else:
+			var key: String = LEGACY_FURNITURE.get(point.instance_id, "")
+			if not key.begins_with(kind + "_"):
+				key = "%s_level_%d" % [kind, point.instance_id]
+			objects[key] = {"kind": kind, "position": position}
+			if kind == "chair":
+				objects[key].merge({"occupant": "", "dirty": false, "cup": "none"})
 	next_id = 10
 
 
@@ -36,6 +95,10 @@ func place_position(point: Vector2, kind: String = "person") -> Vector2:
 
 func shop_position() -> Vector2:
 	return objects["shop"]["position"] as Vector2
+
+
+func shop_bounds() -> Rect2:
+	return Rect2(shop_position() - Vector2(SHOP_SIZE.x * 0.5, SHOP_SIZE.y), SHOP_SIZE)
 
 
 func pickup_position() -> Vector2:

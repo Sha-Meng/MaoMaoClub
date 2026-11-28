@@ -11,10 +11,17 @@ config_version=5
 [application]
 
 config/name="MaoMaoClub"
-boot_splash/show_image=false
-boot_splash/bg_color=Color(0, 0, 0, 0)
 run/main_scene="res://app/main.tscn"
-config/features=PackedStringArray("4.6", "GL Compatibility")
+config/features=PackedStringArray("4.7", "GL Compatibility")
+boot_splash/bg_color=Color(0, 0, 0, 0)
+boot_splash/show_image=false
+
+[debug]
+
+gdscript/warnings/untyped_declaration=1
+gdscript/warnings/unsafe_property_access=1
+gdscript/warnings/unsafe_method_access=1
+gdscript/warnings/unsafe_cast=1
 
 [display]
 
@@ -24,16 +31,18 @@ window/size/resizable=false
 window/size/borderless=true
 window/size/always_on_top=true
 window/size/transparent=true
-window/per_pixel_transparency/allowed=true
 window/subwindows/embed_subwindows=false
 window/stretch/mode="canvas_items"
+window/per_pixel_transparency/allowed=true
 
-[debug]
+[editor_plugins]
 
-gdscript/warnings/untyped_declaration=1
-gdscript/warnings/unsafe_property_access=1
-gdscript/warnings/unsafe_method_access=1
-gdscript/warnings/unsafe_cast=1
+enabled=PackedStringArray("res://addons/gdesigner_tools/plugin.cfg")
+
+[gdesigner_tools]
+
+defaults/actor_library="res://features/tavern/cast/tavern_cast.tres"
+defaults/level="res://game_res/level/cat_bar_hall.tres"
 
 [rendering]
 

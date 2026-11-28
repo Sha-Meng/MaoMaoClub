@@ -6,25 +6,42 @@ signal service_started(customer_id: int, cat_id: int)
 signal service_completed(customer_id: int, cat_id: int, coins: int, business_xp: int)
 signal quit_requested
 
-var simulation: TavernSimulation
+@export var initial_layout: GDLevelSceneRes = TavernLayout.DEFAULT_LEVEL
+
+var operations := TavernOperatingSystem.new()
+var simulation: TavernSimulation:
+	get:
+		return operations.simulation
+	set(value):
+		operations.simulation = value
 var world: TavernWorldView
 var hud: HudView
 var _save_service: SaveService
 var _window_controller: DesktopWindowController
-var _autosave: float = 0.0
-var _input_refresh: float = 0.0
-var _is_setup: bool = false
 
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	size = TavernLayout.SIZE
+	if get_parent() == get_tree().root:
+		_start_standalone.call_deferred()
+
+
+func _start_standalone() -> void:
+	if get_tree().current_scene != self or simulation != null:
+		return
+	var window := DesktopWindowController.new()
+	add_child(window)
+	window.apply_desktop_window({})
+	Engine.max_fps = 30
+	setup(null, window, {})
+	quit_requested.connect(get_tree().quit)
 
 
 func setup(save_service: SaveService, window_controller: DesktopWindowController, save_data: Dictionary) -> void:
 	_save_service = save_service
 	_window_controller = window_controller
-	simulation = TavernSimulation.new(int(Time.get_ticks_usec()))
+	simulation = TavernSimulation.new(int(Time.get_ticks_usec()), initial_layout)
 	simulation.restore(save_data)
 	simulation.reward_earned.connect(_on_reward)
 	simulation.visitor_arrived.connect(_on_visitor)
@@ -45,26 +62,19 @@ func setup(save_service: SaveService, window_controller: DesktopWindowController
 	hud.scale_requested.connect(_window_controller.apply_display_scale)
 	hud.layout_edited.connect(save_now)
 	hud.interaction_changed.connect(_refresh_input_bounds)
-	_save_service.save_failed.connect(_on_save_failed)
+	if _save_service != null:
+		_save_service.save_failed.connect(_on_save_failed)
 	get_window().focus_exited.connect(world.cancel_pointer)
-	if _save_service.recovered_from_backup:
+	if _save_service != null and _save_service.recovered_from_backup:
 		hud.show_status("已从备份恢复进度。")
-	_is_setup = true
+	operations.autosave_due.connect(save_now)
+	operations.input_bounds_due.connect(_refresh_input_bounds)
+	_refresh_input_bounds()
 	save_now()
 
 
 func _process(delta: float) -> void:
-	if not _is_setup:
-		return
-	simulation.advance(minf(delta, 60.0))
-	_autosave += delta
-	if _autosave >= 12.0:
-		_autosave = 0.0
-		save_now()
-	_input_refresh += delta
-	if _input_refresh >= 0.1:
-		_input_refresh = 0.0
-		_refresh_input_bounds()
+	operations.on_update(delta)
 
 
 func _refresh_input_bounds() -> void:

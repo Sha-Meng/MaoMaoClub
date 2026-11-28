@@ -1,6 +1,6 @@
 # MaoMaoClub · 猫猫桌面酒馆
 
-Windows 无边框透明挂机经营游戏，固定使用 Godot **4.6.3 stable**，精确构建 `4.6.3.stable.official.7d41c59c4`。
+Windows 无边框透明挂机经营游戏，固定使用 Godot **4.7.2 stable**，精确构建 `4.7.2.stable.official.ed1daf0bf`。
 
 ## 启动
 
@@ -10,7 +10,7 @@ Windows 无边框透明挂机经营游戏，固定使用 Godot **4.6.3 stable**�
 ./tools/run_desktop.ps1
 ```
 
-完整调酒场景使用 `./tools/run_desktop.ps1 -CatBar`（等价于运行主场景时传入 `-- --cat-bar`）。该入口使用 960×540 普通窗口与 60 FPS 上限，包含场景调酒、Shake 流体、送达结算、卡座氛围和手机微信；开发指南见 `docs/cat-bar-development.md`。默认入口仍是紧凑透明桌面挂机，两者共用单实例保护和经济存档，布局/调酒/手机分区及窗口位置各自保留。切换时先保存退出当前模式。
+完整调酒场景使用 `./tools/run_desktop.ps1 -CatBar`（等价于运行主场景时传入 `-- --cat-bar`）。该入口使用 960×540 普通窗口与 60 FPS 上限，包含场景调酒、Shake 流体、送达结算、卡座氛围和手机微信；开发指南见 `docs/cat-bar-development.md`。默认入口仍是紧凑透明桌面挂机，两者共用单实例保护和经济存档，布局/调酒/手机分区及窗口位置各自保留。从命令行换模式时先保存退出。编辑器中可在 GdesignerTools 的游戏进程监控里直接切换，运行时会交接检查点。
 
 脚本使用本机固定 Godot，导入资源后打开独立桌面窗口。默认沿任务栏可用上沿展开，以用户选定的 V2 效果比例显示。上方没有整页背景；透明空白外侧允许下方应用接收鼠标。
 
@@ -35,7 +35,7 @@ Windows 无边框透明挂机经营游戏，固定使用 Godot **4.6.3 stable**�
 - **⋯ 或单击店铺**：打开经营摘要、人物资料和摆放面板。
 - **摆放模式**：优先命中座椅和桌面，便于移动有人坐着的椅子；支持加座椅、加小桌、移除所选家具、恢复布局。
 - **拖动座位**：只有实际已入座的顾客跟随；拖动中的空座不接收新顾客，尚未走到座位的预占顾客会重新找座。
-- **↔**：按住移动整个酒馆窗口。
+- 按住 **↔** 移动整个酒馆窗口。往下拖近任务栏时，车轮和桌椅脚会贴住任务栏上沿。向上拖可移开。
 - **80% / 100% / 120%**：调整显示大小，保持内部比例。
 - **Esc**：收起面板，结束当前摆放操作。
 - **最小化 / 保存退出**：主动隐藏或退出；保存失败会保留窗口并显示错误。
@@ -62,7 +62,8 @@ Windows 无边框透明挂机经营游戏，固定使用 Godot **4.6.3 stable**�
 
 ## 工程约定
 
-- 主入口 `app/main.tscn`，营业协调器 `features/tavern_loop/`，数据模拟、人物、布局与表现位于 `features/tavern/`。
+- 策划入口为 Godot 顶部工具栏的 **GdesignerTools**。游戏进程页管理两个正式玩法。演员页编辑人物，关卡页摆放桌面家具、两位店员和吧台物件，技能及引导页控制调酒动作和拖拽提示。编辑步骤与依赖版本见 [GdesignerTools 接入说明](docs/gdesigner-tools.md)。
+- 主入口 `app/main.tscn`，进程配置 `game_res/game_mode/maomao_club.tres`，桌面营业系统位于 `features/tavern_loop/`，数据模拟、人物、布局与表现位于 `features/tavern/`。
 - 项目约束见 `AGENTS.md`；Godot 技能入口为 `.agents/skills/maomao-godot/SKILL.md`。
 - 非平凡改动先遵循 `docs/open-spec-workflow.md`，已实现行为在 `openspec/specs/`，历史变更在 `openspec/changes/archive/`。
 - 正式存档为 `user://maomao_club_save.cfg`，有效备份为同名 `.bak`；测试使用独立文件。

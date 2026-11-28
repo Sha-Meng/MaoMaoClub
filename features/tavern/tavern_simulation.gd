@@ -11,7 +11,7 @@ const CHAT_DURATION: float = 5.2
 const GUEST_STATES: Array[String] = ["entering", "seating", "waiting", "drinking", "paying", "standing", "leaving", "reseating"]
 const ORDER_PHASES: Array[String] = ["queued", "mixing", "pouring", "placing", "ready", "pickup", "delivering", "serving", "drinking", "paid"]
 
-var layout: TavernLayout = TavernLayout.new()
+var layout: TavernLayout
 var people: Dictionary = {}
 var orders: Dictionary = {}
 var coins: int = 0
@@ -35,7 +35,8 @@ var _pair_cooldowns: Dictionary = {}
 var _dragged_seat_occupant: String = ""
 
 
-func _init(random_seed: int = 17) -> void:
+func _init(random_seed: int = 17, level: GDLevelSceneRes = TavernLayout.DEFAULT_LEVEL) -> void:
+	layout = TavernLayout.new(level)
 	rng.seed = random_seed
 	_create_staff()
 

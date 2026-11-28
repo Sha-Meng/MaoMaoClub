@@ -1,0 +1,11 @@
+[gd_resource type="Resource" script_class="GDLevelLibraryRes" load_steps=4 format=3]
+
+[ext_resource type="Script" path="res://addons/gdesigner_tools/level_editor/runtime/gd_level_library_res.gd" id="1_library"]
+[ext_resource type="Resource" path="res://game_res/level/archetypes/cat_bar_service_point.tres" id="2_point"]
+[ext_resource type="Script" path="res://addons/gdesigner_tools/core/gd_archetype_res.gd" id="3_archetype"]
+
+[resource]
+script = ExtResource("1_library")
+display_name = "猫猫酒吧服务挂点"
+archetypes = Array[ExtResource("3_archetype")]([ExtResource("2_point")])
+next_archetype_stable_id = 1001

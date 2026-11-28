@@ -1,4 +1,4 @@
-# 2D 粒子流体验收指南（Godot 4.6.3）
+# 2D 粒子流体验收指南（Godot 4.7.2）
 
 ## 先运行哪个场景
 
@@ -7,13 +7,13 @@
 - `particle_fluid_demo.tscn`：打开后自动晃杯，适合先看效果；默认只有 60 个粒子，不再使用旧版 800 粒子压力场景。
 - `particle_fluid_test_lab.tscn`：打开后保持静止，适合逐项验收和自定义配方。
 
-两者都不依赖主场景、Autoload 或项目 InputMap。请使用 Godot `4.6.3.stable.official.7d41c59c4`。独立场景配置 1200×700 普通窗口；2026-11-28 主分支整合后的 Compatibility 渲染验证见 `production/qa/main_integration/acceptance.md`，下方旧版本性能数据保留为历史记录。
+两者都不依赖主场景、Autoload 或项目 InputMap。请使用 Godot `4.7.2.stable.official.ed1daf0bf`。独立场景配置 1200×700 普通窗口；2026-11-28 主分支整合后的 Compatibility 渲染验证见 `production/qa/main_integration/acceptance.md`，下方旧版本性能数据保留为历史记录。
 
 ## 在 Godot 编辑器中启动
 
 ### 第一次快速演示
 
-1. 打开项目固定 Godot 4.6.3，在项目管理器中导入仓库根目录的 `project.godot`。
+1. 打开项目固定 Godot 4.7.2，在项目管理器中导入仓库根目录的 `project.godot`。
 2. 等待右下角资源导入进度结束。如果脚本编辑器仍显示旧报错，执行顶部菜单“项目 → 重新加载当前项目”。
 3. 在左下角 **FileSystem** 面板依次展开 `features → particle_fluid_2d → demo`。
 4. 双击 `particle_fluid_demo.tscn`。

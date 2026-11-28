@@ -1,0 +1,97 @@
+[gd_resource type="Resource" script_class="GDSkillRes" format=3]
+
+[ext_resource type="Script" path="res://addons/gdesigner_tools/skill_editor/runtime/gd_skill_res.gd" id="1_3ut7e"]
+
+[resource]
+script = ExtResource("1_3ut7e")
+skill_name = "AnimalGift"
+skill_id = 1000
+display_name = "动物馈赠"
+duration_ms = 1600
+codec_data = {
+"cooldown": {
+"$type": "SkillCooldown"
+},
+"cost": {
+"$type": "SkillCost"
+},
+"groups": [{
+"$type": "SkillTrackGroup",
+"group_name": "动物馈赠",
+"tracks": [{
+"$type": "SkillTrack",
+"clips": [{
+"$type": "PlayAnimationClip",
+"display_name": "跳上杯口",
+"duration_ms": 180,
+"state_name": "perch"
+}, {
+"$type": "PlayAnimationClip",
+"display_name": "蹲下",
+"duration_ms": 100,
+"start_ms": 180,
+"state_name": "crouch"
+}, {
+"$type": "PlayAnimationClip",
+"display_name": "原料落杯",
+"duration_ms": 380,
+"start_ms": 280,
+"state_name": "drop"
+}, {
+"$type": "PlayAnimationClip",
+"display_name": "埋砂提示",
+"start_ms": 700,
+"state_name": "bury"
+}, {
+"$type": "PlayAnimationClip",
+"display_name": "向左刨砂",
+"duration_ms": 100,
+"start_ms": 700,
+"state_name": "swipe_left"
+}, {
+"$type": "PlayAnimationClip",
+"display_name": "向右刨砂",
+"duration_ms": 100,
+"start_ms": 800,
+"state_name": "swipe_right"
+}, {
+"$type": "PlayAnimationClip",
+"display_name": "向左刨砂",
+"duration_ms": 100,
+"start_ms": 900,
+"state_name": "swipe_left"
+}, {
+"$type": "PlayAnimationClip",
+"display_name": "向右刨砂",
+"duration_ms": 100,
+"start_ms": 1000,
+"state_name": "swipe_right"
+}, {
+"$type": "PlayAnimationClip",
+"display_name": "向左刨砂",
+"duration_ms": 100,
+"start_ms": 1100,
+"state_name": "swipe_left"
+}, {
+"$type": "PlayAnimationClip",
+"display_name": "向右刨砂",
+"duration_ms": 100,
+"start_ms": 1200,
+"state_name": "swipe_right"
+}, {
+"$type": "PlayAnimationClip",
+"display_name": "回到岗位",
+"duration_ms": 300,
+"start_ms": 1300,
+"state_name": "home"
+}, {
+"$type": "PlayAnimationClip",
+"display_name": "释放动物",
+"start_ms": 1600,
+"state_name": "finish"
+}],
+"kind": 0,
+"track_name": "动作"
+}]
+}]
+}

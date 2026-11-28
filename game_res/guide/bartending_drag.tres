@@ -1,0 +1,321 @@
+[gd_resource type="Resource" script_class="GDGuideGraphRes" format=3]
+
+[ext_resource type="Script" path="res://addons/gdesigner_tools/guide_editor/runtime/gd_guide_graph_res.gd" id="1_olvcw"]
+
+[resource]
+script = ExtResource("1_olvcw")
+graph_id = 1000
+raw_display_name = "调酒拖拽提示"
+next_node_id = 15
+codec_data = {
+"atoms": [{
+"$type": "EntryAtom",
+"id": 1
+}, {
+"$type": "WeakGuideAtom",
+"display_name": "吧台待命",
+"editor_position": Vector2(250, 0),
+"event_ref": {
+"$type": "GuideEventRef",
+"event_name": "DragStarted"
+},
+"id": 2,
+"raw_event_key": "DragStarted",
+"show_arrow": false,
+"show_text": true,
+"text": "拖拽吧台物件开始调酒"
+}, {
+"$type": "ExitAtom",
+"editor_position": Vector2(1350, 300),
+"id": 3
+}, {
+"$type": "BranchAtom",
+"conditions": [{
+"$type": "GuideConditionExpr",
+"left": {
+"$type": "GuideConditionCall",
+"arg": {
+"$type": "GuideValue",
+"string_value": "subject",
+"type": 3
+},
+"condition_id": "io.guide.blackboard"
+},
+"right": {
+"$type": "GuideOperand",
+"value": {
+"$type": "GuideValue",
+"string_value": "animal",
+"type": 3
+}
+}
+}],
+"display_name": "是否为动物",
+"editor_position": Vector2(520, 0),
+"id": 4
+}, {
+"$type": "WeakGuideAtom",
+"display_name": "动物",
+"editor_position": Vector2(920, 0),
+"event_ref": {
+"$type": "GuideEventRef",
+"event_name": "DragEnded"
+},
+"id": 5,
+"raw_event_key": "DragEnded",
+"show_arrow": false,
+"show_text": true,
+"text": "把{item}抱到 Shake 杯上方，松手收集神秘馈赠"
+}, {
+"$type": "BranchAtom",
+"conditions": [{
+"$type": "GuideConditionExpr",
+"left": {
+"$type": "GuideConditionCall",
+"arg": {
+"$type": "GuideValue",
+"string_value": "subject",
+"type": 3
+},
+"condition_id": "io.guide.blackboard"
+},
+"right": {
+"$type": "GuideOperand",
+"value": {
+"$type": "GuideValue",
+"string_value": "jigger",
+"type": 3
+}
+}
+}],
+"display_name": "是否为量酒器",
+"editor_position": Vector2(520, 180),
+"id": 6
+}, {
+"$type": "WeakGuideAtom",
+"display_name": "量酒器",
+"editor_position": Vector2(920, 180),
+"event_ref": {
+"$type": "GuideEventRef",
+"event_name": "DragEnded"
+},
+"id": 7,
+"raw_event_key": "DragEnded",
+"show_arrow": false,
+"show_text": true,
+"text": "把量酒器拖到 Shake 杯，倒入量好的基酒"
+}, {
+"$type": "BranchAtom",
+"conditions": [{
+"$type": "GuideConditionExpr",
+"left": {
+"$type": "GuideConditionCall",
+"arg": {
+"$type": "GuideValue",
+"string_value": "subject",
+"type": 3
+},
+"condition_id": "io.guide.blackboard"
+},
+"right": {
+"$type": "GuideOperand",
+"value": {
+"$type": "GuideValue",
+"string_value": "bar_spoon",
+"type": 3
+}
+}
+}],
+"display_name": "是否为长柄勺",
+"editor_position": Vector2(520, 360),
+"id": 8
+}, {
+"$type": "WeakGuideAtom",
+"display_name": "长柄勺",
+"editor_position": Vector2(920, 360),
+"event_ref": {
+"$type": "GuideEventRef",
+"event_name": "DragEnded"
+},
+"id": 9,
+"raw_event_key": "DragEnded",
+"show_arrow": false,
+"show_text": true,
+"text": "把长柄勺拖入开放的 Shake 杯内来回搅拌"
+}, {
+"$type": "BranchAtom",
+"conditions": [{
+"$type": "GuideConditionExpr",
+"left": {
+"$type": "GuideConditionCall",
+"arg": {
+"$type": "GuideValue",
+"string_value": "subject",
+"type": 3
+},
+"condition_id": "io.guide.blackboard"
+},
+"right": {
+"$type": "GuideOperand",
+"value": {
+"$type": "GuideValue",
+"string_value": "shaker_lid",
+"type": 3
+}
+}
+}],
+"display_name": "是否为杯盖",
+"editor_position": Vector2(520, 540),
+"id": 10
+}, {
+"$type": "WeakGuideAtom",
+"display_name": "杯盖",
+"editor_position": Vector2(920, 540),
+"event_ref": {
+"$type": "GuideEventRef",
+"event_name": "DragEnded"
+},
+"id": 11,
+"raw_event_key": "DragEnded",
+"show_arrow": false,
+"show_text": true,
+"text": "把杯盖拖到 Shake 杯完成封盖"
+}, {
+"$type": "BranchAtom",
+"conditions": [{
+"$type": "GuideConditionExpr",
+"left": {
+"$type": "GuideConditionCall",
+"arg": {
+"$type": "GuideValue",
+"string_value": "subject",
+"type": 3
+},
+"condition_id": "io.guide.blackboard"
+},
+"right": {
+"$type": "GuideOperand",
+"value": {
+"$type": "GuideValue",
+"string_value": "shaker",
+"type": 3
+}
+}
+}],
+"display_name": "是否为Shake 杯",
+"editor_position": Vector2(520, 720),
+"id": 12
+}, {
+"$type": "WeakGuideAtom",
+"display_name": "Shake 杯",
+"editor_position": Vector2(920, 720),
+"event_ref": {
+"$type": "GuideEventRef",
+"event_name": "DragEnded"
+},
+"id": 13,
+"raw_event_key": "DragEnded",
+"show_arrow": false,
+"show_text": true,
+"text": "上下左右摇动，或在完成 Shake 后拖到成品杯"
+}, {
+"$type": "WeakGuideAtom",
+"display_name": "原料",
+"editor_position": Vector2(920, 900),
+"event_ref": {
+"$type": "GuideEventRef",
+"event_name": "DragEnded"
+},
+"id": 14,
+"raw_event_key": "DragEnded",
+"show_arrow": false,
+"show_text": true,
+"text": "把{item}拖到{target}"
+}],
+"edges": [{
+"$type": "GuideEdge",
+"from_id": 1,
+"to_id": 2
+}, {
+"$type": "GuideEdge",
+"from_id": 2,
+"to_id": 4
+}, {
+"$type": "GuideEdge",
+"from_id": 4,
+"port": 2,
+"to_id": 5
+}, {
+"$type": "GuideEdge",
+"from_id": 4,
+"port": 3,
+"to_id": 6
+}, {
+"$type": "GuideEdge",
+"from_id": 5,
+"to_id": 3
+}, {
+"$type": "GuideEdge",
+"from_id": 6,
+"port": 2,
+"to_id": 7
+}, {
+"$type": "GuideEdge",
+"from_id": 6,
+"port": 3,
+"to_id": 8
+}, {
+"$type": "GuideEdge",
+"from_id": 7,
+"to_id": 3
+}, {
+"$type": "GuideEdge",
+"from_id": 8,
+"port": 2,
+"to_id": 9
+}, {
+"$type": "GuideEdge",
+"from_id": 8,
+"port": 3,
+"to_id": 10
+}, {
+"$type": "GuideEdge",
+"from_id": 9,
+"to_id": 3
+}, {
+"$type": "GuideEdge",
+"from_id": 10,
+"port": 2,
+"to_id": 11
+}, {
+"$type": "GuideEdge",
+"from_id": 10,
+"port": 3,
+"to_id": 12
+}, {
+"$type": "GuideEdge",
+"from_id": 11,
+"to_id": 3
+}, {
+"$type": "GuideEdge",
+"from_id": 12,
+"port": 2,
+"to_id": 13
+}, {
+"$type": "GuideEdge",
+"from_id": 12,
+"port": 3,
+"to_id": 14
+}, {
+"$type": "GuideEdge",
+"from_id": 13,
+"to_id": 3
+}, {
+"$type": "GuideEdge",
+"from_id": 14,
+"to_id": 3
+}],
+"trigger": {
+"$type": "GuideTrigger"
+}
+}

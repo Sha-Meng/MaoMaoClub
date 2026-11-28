@@ -1,0 +1,13 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://addons/gdesigner_tools/level_editor/editor/gd_level_preview.gd" id="1_preview"]
+
+[node name="CatBarHallEditing" type="Node2D"]
+metadata/gdesigner_edit_layout_id = "cat_bar_hall"
+
+[node name="Placements" type="Node2D" parent="."]
+metadata/gdesigner_layout_id = "cat_bar_hall"
+
+[node name="GDesignerPreview" type="Node" parent="."]
+script = ExtResource("1_preview")
+layout_path = "res://game_res/level/cat_bar_hall.tres"

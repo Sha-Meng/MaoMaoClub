@@ -1,12 +1,16 @@
 {
-	"assertions": 7314,
-	"cases": 54,
-	"engine": "4.6.3-stable (official)",
-	"engine_hash": "7d41c59c457bd5a245092b4e7eb2d833e3b3f8c3",
+	"assertions": 7361,
+	"cases": 55,
+	"engine": "4.7.2-stable (official)",
+	"engine_hash": "ed1daf0bf001b61586d9930840f2f1394092c079",
 	"failures": [],
 	"results": [
 		{
 			"name": "_test_catalog",
+			"success": true
+		},
+		{
+			"name": "_test_designer_cast",
 			"success": true
 		},
 		{

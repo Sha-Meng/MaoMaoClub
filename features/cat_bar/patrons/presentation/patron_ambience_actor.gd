@@ -5,6 +5,7 @@ enum State { INACTIVE, ENTERING, SEATED, DRINKING, LEAVING }
 
 var visitor_id: int = 0
 var prototype_id: StringName = &""
+var display_name: String = ""
 var seat_id: StringName = &""
 var state: State = State.INACTIVE
 var elapsed_seconds: float = 0.0
@@ -16,6 +17,7 @@ var character_texture: Texture2D
 func activate(id: int, prototype: PatronPrototype, leased_seat_id: StringName, seat_position: Vector2, duration: float) -> void:
 	visitor_id = id
 	prototype_id = prototype.patron_id
+	display_name = prototype.display_name
 	seat_id = leased_seat_id
 	position = seat_position.round()
 	stay_seconds = duration
@@ -45,6 +47,7 @@ func advance(delta_seconds: float) -> bool:
 func deactivate() -> void:
 	visitor_id = 0
 	prototype_id = &""
+	display_name = ""
 	seat_id = &""
 	state = State.INACTIVE
 	elapsed_seconds = 0.0

@@ -2,7 +2,7 @@
 
 ## 当前范围
 
-整合后默认入口为桌面挂机。运行 `./tools/run_desktop.ps1 -CatBar` 可进入本模式，使用 960×540 普通窗口；也可直接运行 CatBar 场景进行不读写正式存档的独立验证。引擎按当前项目约束固定为 Godot 4.6.3。调酒场景的自由抓取与桌面挂机的 X 轴拖动是两套独立交互。
+整合后默认入口为桌面挂机。运行 `./tools/run_desktop.ps1 -CatBar` 可进入本模式，使用 960×540 普通窗口；也可直接运行 CatBar 场景进行不读写正式存档的独立验证。引擎按当前项目约束固定为 Godot 4.7.2。调酒场景的自由抓取与桌面挂机的 X 轴拖动是两套独立交互。
 
 CatBar 是 960×540、60 physics tick 的 2D 轻俯视像素酒吧。大厅现采用原创暖暗像素背景，形成后墙酒架、中央吧台、七个吧椅和前景三组卡座的层次；程序化热点、调酒师、打工猫与顾客仍位于独立表现层。已完成全景内配置驱动调酒、量取/加液/投冰/撒料/拖勺入杯搅拌/封盖/Shake/倒杯、调酒师与打工猫接力送达、一次性经营结算、卡座氛围循环，以及统一像素主题的手机和微信。玩家不再点击入口或切换调酒近景：启动大厅后即可从左右酒架和吧台陈列台直接拿取酒瓶、辅料、量酒器、Shake 杯、独立杯盖、长柄勺和成品杯。
 
@@ -13,6 +13,12 @@ CatBar 是 960×540、60 physics tick 的 2D 轻俯视像素酒吧。大厅现�
 容器表现与业务状态同步：量酒器转空后不能再次拿起倾倒；Shake 杯液位按 300 ml 容量计算，颜色由杯中基酒按剂量加权，运动粒子限制在锥形杯体内；杯盖按生成素材的实际可见底沿贴合杯口。出杯时月牙浅碟杯会按 180 ml 容量显示实际酒液量和同一加权颜色，并在短暂展示后进入送餐。
 
 默认吧台内容包括五种基酒（月光金酒、暮色甜酒、落日威士忌、破晓伏特加、黎明白朗姆）、三种工具（Shake 杯、量酒器、长柄勺）和三种辅料（冰块、猫薄荷香料、特级鱼油）。后三种新增基酒暂时复用透明或琥珀流体模拟，但业务 ID、瓶身、颜色与风味标签彼此独立。
+
+## 策划工具与运行时
+
+在 GdesignerTools 的游戏进程页打开 `maomao_club.tres`。CatBar 状态装配酒吧场景模块和营业服务模块。营业服务持有订单、经济、解锁和微信。顾客、调酒动作及提示由框架更新，独立 F6 可运行同一套系统。
+
+大厅关卡保存取杯点、卡座和两位店员生成点。调酒台关卡保存原料与器具的摆放。使用技能页编辑动物馈赠和成品倒杯的动作时序，使用引导页修改抓取提示的分支和文案。操作路径、挂点编号与文件索引见 [GdesignerTools 使用说明](gdesigner-tools.md)。
 
 ## 目录边界
 
@@ -27,7 +33,7 @@ CatBar 是 960×540、60 physics tick 的 2D 轻俯视像素酒吧。大厅现�
 
 ## 新增调酒内容
 
-新增器具或原料时，先实现/复用通用交互策略，再创建内容 `.tres` 并放入 catalog 和工作台槽位。新增交互应通过 `InteractionExecutorRegistry` 注册策略，不把业务判断写在 Button 回调。新增配方只引用稳定内容/交互 ID，并为剂量、容差、顺序、杯型和品质阈值配置步骤。
+新增器具或原料时，先实现/复用通用交互策略，再创建内容 `.tres` 并放入 catalog。在关卡页的「CatBar 调酒台」新增挂点，将启用的槽位绑定到对应实例号。新增交互应通过 `InteractionExecutorRegistry` 注册策略，不把业务判断写在 Button 回调。新增配方只引用稳定内容/交互 ID，并为剂量、容差、顺序、杯型和品质阈值配置步骤。
 
 任何新运行时图片都必须加入 `asset_manifest.json`。像素纹理关闭过滤与 mipmap，尺寸必须是单帧整数倍，锚点必须落在单帧内；最终替换占位图时保持资产 ID 不变。本轮生成大厅、两款酒瓶、长柄勺和 2×2 统一猫角色图集均登记为 `PROJECT_GENERATED_REVIEW_REQUIRED`，可用于开发验证，发布前仍需人工美术与授权复核。角色图集四格顺序固定为调酒师、打工猫、夜猫客、下班猫，场景/顾客 Resource 通过纹理区域配置选择角色，业务控制器不硬编码图片路径。
 
@@ -43,11 +49,11 @@ CatBar 是 960×540、60 physics tick 的 2D 轻俯视像素酒吧。大厅现�
 
 `SaveService` v2 保留 v1 的经济和窗口字段，新增 `bartending`、`wechat`、`content_unlocks` 分区。v1 自动补默认分区；未知稳定 ID 被过滤，废弃 ID 可通过映射迁移，单个损坏分区只回退自身。
 
-桌面挂机的 `tavern` 分区与上述分区一同保留；部分模式快照不清空未提交分区。调酒窗口位置和尺寸存入 `cat_bar_window`，旧主分支 v2 的窗口字段在首次加载时迁移。经济字段共享，存档采用原子替换和有效备份；两种正式入口共用单实例保护。
+桌面挂机的 `tavern` 分区与上述分区一同保留；部分模式快照不清空未提交分区。调酒窗口位置和尺寸存入 `cat_bar_window`，旧主分支 v2 的窗口字段在首次加载时迁移。经济字段共享，存档采用原子替换和有效备份；两种正式入口共用单实例保护。游戏进程切换或重启会保存离开时的检查点。成品尚在配送时，重启会重新派送同一订单，送达只结算一次。磁盘暂时不可写时，当前进程保留待写分区，下次成功保存时一并落盘。
 
 ## 手工测试步骤
 
-1. 在 Godot 4.6.3 中打开项目，直接运行 `features/cat_bar/cat_bar.tscn`；确认大厅能看到暖木酒架、中央长吧台、七个吧椅、三个前景卡座、左侧霓虹猫标与右侧唱片机，且画面没有参考图中的品牌文字。
+1. 在 Godot 4.7.2 中打开项目，直接运行 `features/cat_bar/cat_bar.tscn`；确认大厅能看到暖木酒架、中央长吧台、七个吧椅、三个前景卡座、左侧霓虹猫标与右侧唱片机，且画面没有参考图中的品牌文字。
 2. 启动后不要点击任何入口；确认全景中左右酒架、辅料陈列台和工具陈列台上的物件已经可以直接悬停和抓取，且不存在“点击进入调酒台”热点或镜头切换。
 3. 确认全景中直接摆放五种基酒、三种辅料、量酒器、Shake 杯、独立杯盖、长柄勺和成品杯。悬停每种基酒，确认局部信息卡显示名字、30 ml 剂量和风味；悬停 Shake 杯应显示当前内容物与毫升数。
 4. 在未完成成品时按 `Esc`，确认当前杯被清空但画面仍停留在全景，所有物件回到原位且可立即开始下一杯。
@@ -63,6 +69,6 @@ CatBar 是 960×540、60 physics tick 的 2D 轻俯视像素酒吧。大厅现�
 
 ## 自动验证命令
 
-在仓库根目录以 Godot 4.6.3 console 执行对应测试脚本。自动门禁包括粒子流体、Shake Lab、CatBar/微信、资产校验、性能和稳定性。GPU 截图脚本除手机页面外，还会输出 `.work/cat_bar_overview.png`、`.work/cat_bar_direct_bartending.png`、`.work/cat_bar_drag_animal.png`、`.work/cat_bar_animal_droppings.png`、`.work/cat_bar_bury_litter.png`、`.work/cat_bar_drag_spirit.png`、`.work/cat_bar_drag_jigger.png`、`.work/cat_bar_drag_lid.png`、`.work/cat_bar_shake.png`、`.work/cat_bar_shake_reverse.png`、`.work/cat_bar_service_handoff.png` 和 `.work/cat_bar_worker_delivery.png`，可并排检查全景直取、场景动物离位、掉落入杯、埋猫砂反馈、目标描边、流体位移与服务阶段。
+在仓库根目录以 Godot 4.7.2 console 执行对应测试脚本。自动门禁包括粒子流体、Shake Lab、CatBar/微信、资产校验、性能和稳定性。GPU 截图脚本除手机页面外，还会输出 `.work/cat_bar_overview.png`、`.work/cat_bar_direct_bartending.png`、`.work/cat_bar_drag_animal.png`、`.work/cat_bar_animal_droppings.png`、`.work/cat_bar_bury_litter.png`、`.work/cat_bar_drag_spirit.png`、`.work/cat_bar_drag_jigger.png`、`.work/cat_bar_drag_lid.png`、`.work/cat_bar_shake.png`、`.work/cat_bar_shake_reverse.png`、`.work/cat_bar_service_handoff.png` 和 `.work/cat_bar_worker_delivery.png`，可并排检查全景直取、场景动物离位、掉落入杯、埋猫砂反馈、目标描边、流体位移与服务阶段。
 
 已知环境提示：Windows 沙箱中可能无法读取根证书或写入 `user://`，生产桌面运行不受该测试沙箱限制。生成式美术目前是开发期素材；音效、四类猫的完整逐帧动画和全量酒具仍需后续替换。

@@ -1,0 +1,122 @@
+[gd_resource type="Resource" script_class="GDLevelSceneRes" format=3]
+
+[ext_resource type="Script" path="res://addons/gdesigner_tools/level_editor/runtime/gd_level_scene_res.gd" id="level"]
+[ext_resource type="Script" path="res://addons/gdesigner_tools/level_editor/runtime/gd_placement_instance_res.gd" id="point"]
+[ext_resource type="Resource" path="res://game_res/level/libraries/cat_bar_service.tres" id="lib"]
+[ext_resource type="Resource" path="res://game_res/level/libraries/PlacementTypes.tres" id="types"]
+
+[sub_resource type="Resource" id="moon_gin"]
+script = ExtResource("point")
+instance_id = 10000
+archetype_stable_id = 1000
+instance_name = "moon_gin"
+display_name = "月光金酒"
+position = Vector3(224, 52, 0)
+
+[sub_resource type="Resource" id="dusk_liqueur"]
+script = ExtResource("point")
+instance_id = 10001
+archetype_stable_id = 1000
+instance_name = "dusk_liqueur"
+display_name = "暮色力娇酒"
+position = Vector3(267, 52, 0)
+
+[sub_resource type="Resource" id="sunset_whiskey"]
+script = ExtResource("point")
+instance_id = 10002
+archetype_stable_id = 1000
+instance_name = "sunset_whiskey"
+display_name = "日落威士忌"
+position = Vector3(310, 52, 0)
+
+[sub_resource type="Resource" id="dawn_vodka"]
+script = ExtResource("point")
+instance_id = 10003
+archetype_stable_id = 1000
+instance_name = "dawn_vodka"
+display_name = "晨曦伏特加"
+position = Vector3(556, 52, 0)
+
+[sub_resource type="Resource" id="daybreak_white_rum"]
+script = ExtResource("point")
+instance_id = 10004
+archetype_stable_id = 1000
+instance_name = "daybreak_white_rum"
+display_name = "破晓白朗姆"
+position = Vector3(599, 52, 0)
+
+[sub_resource type="Resource" id="clear_ice"]
+script = ExtResource("point")
+instance_id = 10005
+archetype_stable_id = 1000
+instance_name = "clear_ice"
+display_name = "冰块"
+position = Vector3(178, 184, 0)
+
+[sub_resource type="Resource" id="catnip_spice"]
+script = ExtResource("point")
+instance_id = 10006
+archetype_stable_id = 1000
+instance_name = "catnip_spice"
+display_name = "猫薄荷"
+position = Vector3(225, 184, 0)
+
+[sub_resource type="Resource" id="premium_fish_oil"]
+script = ExtResource("point")
+instance_id = 10007
+archetype_stable_id = 1000
+instance_name = "premium_fish_oil"
+display_name = "鱼油"
+position = Vector3(274, 178, 0)
+
+[sub_resource type="Resource" id="jigger"]
+script = ExtResource("point")
+instance_id = 10008
+archetype_stable_id = 1000
+instance_name = "jigger"
+display_name = "量酒器"
+position = Vector3(604, 181, 0)
+
+[sub_resource type="Resource" id="shaker"]
+script = ExtResource("point")
+instance_id = 10009
+archetype_stable_id = 1000
+instance_name = "shaker"
+display_name = "Shake 杯"
+position = Vector3(706, 156, 0)
+
+[sub_resource type="Resource" id="bar_spoon"]
+script = ExtResource("point")
+instance_id = 10010
+archetype_stable_id = 1000
+instance_name = "bar_spoon"
+display_name = "长柄勺"
+position = Vector3(734, 205, 0)
+
+[sub_resource type="Resource" id="coupe_glass"]
+script = ExtResource("point")
+instance_id = 10011
+archetype_stable_id = 1000
+instance_name = "coupe_glass"
+display_name = "成品杯"
+position = Vector3(832, 164, 0)
+
+[sub_resource type="Resource" id="shaker_lid"]
+script = ExtResource("point")
+instance_id = 10012
+archetype_stable_id = 1000
+instance_name = "shaker_lid"
+display_name = "杯盖"
+position = Vector3(778, 178, 0)
+
+[resource]
+script = ExtResource("level")
+layout_id = "cat_bar_counter"
+display_name = "CatBar 调酒台"
+scene_path = "res://game_res/level/editing/cat_bar_counter.tscn"
+logic_scene_path = "res://features/cat_bar/bartending/presentation/bartending_station.tscn"
+art_scene_path = "res://features/cat_bar/cat_bar_background.tscn"
+archetype_library = ExtResource("lib")
+placement_archetype_type_keywords = ExtResource("types")
+placements = [SubResource("moon_gin"), SubResource("dusk_liqueur"), SubResource("sunset_whiskey"), SubResource("dawn_vodka"), SubResource("daybreak_white_rum"), SubResource("clear_ice"), SubResource("catnip_spice"), SubResource("premium_fish_oil"), SubResource("jigger"), SubResource("shaker"), SubResource("bar_spoon"), SubResource("coupe_glass"), SubResource("shaker_lid")]
+next_instance_id = 10013

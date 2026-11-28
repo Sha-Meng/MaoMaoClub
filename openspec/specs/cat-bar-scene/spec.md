@@ -5,7 +5,7 @@ TBD - created by archiving change build-cat-bar-bartending-foundation. Update Pu
 ## Requirements
 ### Requirement: CatBar 产品场景
 
-系统 MUST 提供名为 `CatBar` 的可独立运行 2D 酒吧场景，并以轻俯视像素风呈现吧台、卡座、Neko 与必要环境层；场景 MUST 在 Godot 4.6.3 stable 下无需依赖主场景即可启动。
+系统 MUST 提供名为 `CatBar` 的可独立运行 2D 酒吧场景，并以轻俯视像素风呈现吧台、卡座、Neko 与必要环境层；场景 MUST 在 Godot 4.7.2 stable 下无需依赖主场景即可启动。
 
 #### Scenario: 独立启动 CatBar
 

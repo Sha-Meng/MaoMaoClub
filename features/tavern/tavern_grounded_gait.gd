@@ -42,7 +42,7 @@ static func stride_for(id: String) -> float:
 	return float(TavernWalkPose.STRIDES[id])
 
 static func speed_for(id: String) -> float:
-	return float(TavernWalkPose.SPEEDS[id])
+	return float(CastCatalog.profile(id)["speed"])
 
 static func is_supporting(person: TavernPerson, side: int) -> bool:
 	return TavernWalkPose.phase_for(person,side) < TavernWalkPose.STANCE

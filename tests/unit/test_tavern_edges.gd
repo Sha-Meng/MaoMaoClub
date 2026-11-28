@@ -231,7 +231,7 @@ func _test_session_guard(test: SceneTree) -> void:
 func _test_staff_social_preemption(test: SceneTree) -> void:
 	var model: TavernSimulation = _single()
 	var manager: TavernPerson = model.people["manager"] as TavernPerson
-	manager.position = Vector2(455.0, 270.0)
+	manager.position = Vector2(455.0, TavernLayout.GROUND)
 	test.check(model.try_start_chat("manager", "bartender"), "空闲店员可与店长简短闲聊")
 	model.advance(0.1)
 	var person: TavernPerson = model.spawn_guest()

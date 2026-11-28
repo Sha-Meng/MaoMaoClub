@@ -1,0 +1,89 @@
+[gd_resource type="Resource" script_class="GDGameModeConfigRes" format=3]
+
+[ext_resource type="Script" path="res://addons/gdesigner_tools/game_mode_editor/runtime/gd_game_mode_config_res.gd" id="config"]
+[ext_resource type="Script" path="res://addons/gdesigner_tools/game_mode_editor/runtime/gd_game_state_binding_res.gd" id="state"]
+[ext_resource type="Script" path="res://addons/gdesigner_tools/game_mode_editor/runtime/gd_game_module_entry_res.gd" id="module"]
+[ext_resource type="Script" path="res://app/game_flow/mode_scene_params.gd" id="params"]
+[ext_resource type="Script" path="res://app/game_flow/session_module.gd" id="session"]
+[ext_resource type="Script" path="res://app/game_flow/launch_module.gd" id="launch"]
+[ext_resource type="Script" path="res://features/tavern_loop/desktop_tavern_module.gd" id="desktop"]
+[ext_resource type="Script" path="res://features/cat_bar/cat_bar_module.gd" id="cat_bar"]
+[ext_resource type="Script" path="res://features/cat_bar/service/cat_bar_business_module.gd" id="business"]
+[ext_resource type="PackedScene" path="res://features/tavern_loop/tavern_loop.tscn" id="desktop_scene"]
+[ext_resource type="PackedScene" path="res://features/cat_bar/cat_bar.tscn" id="cat_bar_scene"]
+
+[sub_resource type="Resource" id="desktop_params"]
+script = ExtResource("params")
+scene = ExtResource("desktop_scene")
+frame_limit = 30
+
+[sub_resource type="Resource" id="cat_bar_params"]
+script = ExtResource("params")
+scene = ExtResource("cat_bar_scene")
+frame_limit = 60
+
+[sub_resource type="Resource" id="session_entry"]
+script = ExtResource("module")
+module_id = 1
+display_name = "全局存档与窗口"
+module_script = ExtResource("session")
+script_path_hint = "res://app/game_flow/session_module.gd"
+
+[sub_resource type="Resource" id="launch_entry"]
+script = ExtResource("module")
+module_id = 2
+display_name = "启动参数"
+module_script = ExtResource("launch")
+script_path_hint = "res://app/game_flow/launch_module.gd"
+
+[sub_resource type="Resource" id="desktop_entry"]
+script = ExtResource("module")
+module_id = 3
+display_name = "桌面经营"
+module_script = ExtResource("desktop")
+script_path_hint = "res://features/tavern_loop/desktop_tavern_module.gd"
+params = SubResource("desktop_params")
+
+[sub_resource type="Resource" id="cat_bar_entry"]
+script = ExtResource("module")
+module_id = 4
+display_name = "酒吧场景与顾客"
+module_script = ExtResource("cat_bar")
+script_path_hint = "res://features/cat_bar/cat_bar_module.gd"
+params = SubResource("cat_bar_params")
+
+[sub_resource type="Resource" id="business_entry"]
+script = ExtResource("module")
+module_id = 5
+display_name = "订单、经济与微信"
+module_script = ExtResource("business")
+script_path_hint = "res://features/cat_bar/service/cat_bar_business_module.gd"
+
+[sub_resource type="Resource" id="launch_state"]
+script = ExtResource("state")
+key = &"launch"
+display_name = "选择入口"
+modules = Array[ExtResource("module")]([SubResource("launch_entry")])
+graph_position = Vector2(280, 30)
+
+[sub_resource type="Resource" id="desktop_state"]
+script = ExtResource("state")
+key = &"desktop"
+display_name = "桌面酒馆"
+modules = Array[ExtResource("module")]([SubResource("desktop_entry")])
+graph_position = Vector2(560, 30)
+
+[sub_resource type="Resource" id="cat_bar_state"]
+script = ExtResource("state")
+key = &"cat_bar"
+display_name = "猫猫酒吧"
+modules = Array[ExtResource("module")]([SubResource("cat_bar_entry"), SubResource("business_entry")])
+graph_position = Vector2(560, 215)
+
+[resource]
+script = ExtResource("config")
+display_name = "猫猫酒馆"
+default_state_key = &"launch"
+global_modules = Array[ExtResource("module")]([SubResource("session_entry")])
+states = Array[ExtResource("state")]([SubResource("launch_state"), SubResource("desktop_state"), SubResource("cat_bar_state")])
+next_module_id = 6

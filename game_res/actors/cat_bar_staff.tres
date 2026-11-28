@@ -1,0 +1,48 @@
+[gd_resource type="Resource" script_class="GDActorLibraryRes" format=3 uid="uid://dbilbvaj7v374"]
+
+[ext_resource type="Script" uid="uid://bh8u2760114sb" path="res://addons/gdesigner_tools/core/gd_custom_attribute_def.gd" id="2_wo8lv"]
+[ext_resource type="Script" uid="uid://cks41jprqh7dk" path="res://features/actors/portrait_actor_archetype.gd" id="actor"]
+[ext_resource type="Texture2D" uid="uid://cnxsss474js0r" path="res://assets/cat_bar/characters/cat_roles_atlas_generated.png" id="atlas"]
+[ext_resource type="Script" uid="uid://divigxddvekoy" path="res://addons/gdesigner_tools/actor_editor/runtime/gd_actor_library_res.gd" id="library"]
+
+[sub_resource type="AtlasTexture" id="neko_portrait"]
+atlas = ExtResource("atlas")
+region = Rect2(0, 0, 627, 627)
+
+[sub_resource type="Resource" id="neko"]
+script = ExtResource("actor")
+character_texture = SubResource("neko_portrait")
+stable_id = 1000
+display_name = "调酒师猫猫"
+archetype_type_stable_id = 0
+manufactured_prefab_address = "res://features/cat_bar/service/neko.tscn"
+preview_prefab_address = ""
+use_custom_instance_id_range = false
+instance_id_min = 0
+instance_id_max = 0
+custom_attributes = Array[ExtResource("2_wo8lv")]([])
+is_override_archetype = false
+
+[sub_resource type="AtlasTexture" id="worker_portrait"]
+atlas = ExtResource("atlas")
+region = Rect2(627, 0, 627, 627)
+
+[sub_resource type="Resource" id="worker"]
+script = ExtResource("actor")
+character_texture = SubResource("worker_portrait")
+stable_id = 1001
+display_name = "打工猫猫"
+archetype_type_stable_id = 0
+manufactured_prefab_address = "res://features/cat_bar/service/worker_cat.tscn"
+preview_prefab_address = ""
+use_custom_instance_id_range = false
+instance_id_min = 0
+instance_id_max = 0
+custom_attributes = Array[ExtResource("2_wo8lv")]([])
+is_override_archetype = false
+
+[resource]
+script = ExtResource("library")
+display_name = "CatBar 店员"
+archetypes = [SubResource("neko"), SubResource("worker")]
+next_archetype_stable_id = 1002

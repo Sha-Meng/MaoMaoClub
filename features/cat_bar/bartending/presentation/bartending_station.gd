@@ -12,12 +12,6 @@ const ServingGlassViewType = preload("res://features/cat_bar/bartending/presenta
 const SHAKER_LID_TEXTURE: Texture2D = preload("res://assets/cat_bar/tools/shaker_lid_generated.png")
 const SHAKER_OPEN_TEXTURE: Texture2D = preload("res://assets/cat_bar/tools/shaker_open_generated.png")
 const CAT_PAWS_TEXTURE: Texture2D = preload("res://assets/cat_bar/ui/cat_paws_cursor_generated.png")
-const ANIMAL_DROPPINGS_TEXTURE: Texture2D = preload("res://assets/cat_bar/ingredients/animal_droppings_generated.png")
-const BASE_SPIRIT_IDS: Array[StringName] = [
-	&"moon_gin", &"dusk_liqueur", &"sunset_whiskey", &"dawn_vodka", &"daybreak_white_rum",
-]
-const TOOL_IDS: Array[StringName] = [&"shaker", &"jigger", &"bar_spoon"]
-const SUPPORT_IDS: Array[StringName] = [&"clear_ice", &"catnip_spice", &"premium_fish_oil"]
 const SHAKER_LID_ID: StringName = &"shaker_lid"
 const GLASS_ID: StringName = &"coupe_glass"
 const ANIMAL_DROPPINGS_ID: StringName = &"animal_droppings"
@@ -27,6 +21,13 @@ enum DragMode { NONE, ITEM, SHAKE, POUR_SHAKER, STIR }
 
 @export var content_catalog: CatBarContentCatalog = DEFAULT_CATALOG
 @export var auto_start_session: bool = true
+@export var animal_action: GDSkillRes = preload("res://game_res/skill/Skill_AnimalGift_1000.tres")
+@export var serving_action: GDSkillRes = preload("res://game_res/skill/Skill_ServeGlass_1001.tres")
+@export var drag_instructions: GDGuideGraphRes = preload("res://game_res/guide/bartending_drag.tres")
+
+var timeline := BartendingTimeline.new()
+var drag_guide := BartendingDragGuide.new()
+var framework_driven: bool = false
 
 var _content := CatBarContentRegistry.new()
 var _executors := InteractionExecutorRegistry.new()
@@ -48,7 +49,9 @@ var _paw_cursor: TextureRect
 var _paw_open_texture: AtlasTexture
 var _paw_grab_texture: AtlasTexture
 var _pointer_test_override: bool = false
-var _animal_sequence_tween: Tween
+var _animal_animation: AnimalIngredientAnimation
+var _serving_motion: Tween
+var _pending_drink: DrinkResult
 var _animal_sequence_source_id: StringName = &""
 var _active_item: DiegeticDragItem
 var _active_drag_id: StringName = &""
@@ -74,24 +77,39 @@ func _ready() -> void:
 		return
 	_content.build(content_catalog)
 	_build_presentation()
+	_animal_animation = AnimalIngredientAnimation.new()
+	add_child(_animal_animation)
+	_animal_animation.hint_changed.connect(_show_instruction)
+	timeline.open()
+	timeline.cue.connect(_on_action_cue)
+	timeline.completed.connect(_finish_action)
+	drag_guide.hint_changed.connect(_show_instruction)
+	drag_guide.open(drag_instructions)
 	visibility_changed.connect(_on_visibility_changed)
 	set_process(true)
 	if auto_start_session:
-		start_session(&"standalone_session", 1, &"moonlit_meow", &"booth_a")
+		_start_new_order()
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
+	if not framework_driven:
+		timeline.on_update(delta)
+		drag_guide.on_update(delta)
 	if _paw_cursor != null and _paw_cursor.visible and not _pointer_test_override:
 		_paw_cursor.position = get_viewport().get_mouse_position() - _paw_cursor.size * Vector2(0.5, 0.22)
 
 
 func _exit_tree() -> void:
-	_cancel_animal_sequence()
+	_cancel_action()
+	timeline.close()
+	drag_guide.close()
 	_restore_all_scene_sources()
 	Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
 
 
 func _input(event: InputEvent) -> void:
+	if not is_operational():
+		return
 	if visible and event.is_action_pressed(&"ui_cancel"):
 		request_exit()
 		get_viewport().set_input_as_handled()
@@ -119,14 +137,19 @@ func start_session(session_id: StringName, order_id: int, recipe_id: StringName,
 func reset_session() -> void:
 	_cancel_current_session()
 	_session = BartendingSessionState.new()
-	start_session(&"session_%d" % Time.get_ticks_msec(), 1, &"moonlit_meow", &"booth_a")
+	_start_new_order()
 
 
 func prepare_for_entry() -> bool:
 	if _session.state not in [BartendingSessionState.State.IDLE, BartendingSessionState.State.CANCELLED, BartendingSessionState.State.DELIVERED]:
 		return false
 	_session = BartendingSessionState.new()
-	return start_session(&"session_%d" % Time.get_ticks_msec(), 1, &"moonlit_meow", &"booth_a").success
+	return _start_new_order().success
+
+
+func _start_new_order() -> InteractionResult:
+	var key := StringName("session_" + Crypto.new().generate_random_bytes(16).hex_encode())
+	return start_session(key, 1, &"moonlit_meow", &"booth_a")
 
 
 func request_exit(instant: bool = false) -> bool:
@@ -142,7 +165,7 @@ func request_exit_for_test(instant: bool = true) -> bool:
 
 
 func _cancel_current_session() -> void:
-	_cancel_animal_sequence()
+	_cancel_action()
 	if _drag_mode == DragMode.SHAKE:
 		_vessel_adapter.cancel_shake()
 	_clear_drag()
@@ -255,6 +278,10 @@ func finish_active_drag_on_target_for_test() -> bool:
 	return _interaction_locked
 
 
+func is_operational() -> bool:
+	return _input_router != null
+
+
 func is_animal_sequence_playing() -> bool:
 	return not _animal_sequence_source_id.is_empty()
 
@@ -271,11 +298,11 @@ func configure_scene_grab_sources(sources: Dictionary[StringName, Node2D]) -> vo
 		var item := DiegeticDragItem.new()
 		var item_size := Vector2(76.0, 76.0)
 		var canvas_origin := source.get_global_transform_with_canvas().origin
+		_scene_sources[source_id] = source
 		item.configure(source_id, _scene_source_display_name(source_id), texture, item_size, canvas_origin - item_size * Vector2(0.5, 0.82))
 		item.set_name_visible(false)
 		item.set_visual_visible(false)
 		_register_item(item)
-		_scene_sources[source_id] = source
 		_scene_source_items[source_id] = item
 
 
@@ -379,7 +406,11 @@ func get_session() -> BartendingSessionState:
 
 
 func get_content_button_count() -> int:
-	return BASE_SPIRIT_IDS.size() + TOOL_IDS.size() + SUPPORT_IDS.size()
+	var count: int = 0
+	for slot: StationSlotDefinition in content_catalog.station_layout.enabled_slots():
+		if slot.content_kind in [&"ingredient", &"tool"]:
+			count += 1
+	return count
 
 
 func get_zone_count() -> int:
@@ -534,16 +565,21 @@ func _build_diegetic_items() -> void:
 	_add_station_surface(Rect2(548.0, 43.0, 98.0, 84.0), 0.56)
 	_add_station_surface(Rect2(168.0, 176.0, 151.0, 64.0), 0.44)
 	_add_station_surface(Rect2(592.0, 151.0, 305.0, 94.0), 0.44)
-	var bottle_positions: Array[Vector2] = [
-		Vector2(224.0, 52.0), Vector2(267.0, 52.0), Vector2(310.0, 52.0),
-		Vector2(556.0, 52.0), Vector2(599.0, 52.0),
-	]
-	for index: int in range(BASE_SPIRIT_IDS.size()):
-		_add_content_item(BASE_SPIRIT_IDS[index], Vector2(36.0, 70.0), bottle_positions[index])
-	_add_content_item(&"clear_ice", Vector2(44.0, 48.0), Vector2(178.0, 184.0))
-	_add_content_item(&"catnip_spice", Vector2(44.0, 48.0), Vector2(225.0, 184.0))
-	_add_content_item(&"premium_fish_oil", Vector2(40.0, 54.0), Vector2(274.0, 178.0))
-	var jigger := _add_content_item(&"jigger", Vector2(44.0, 58.0), Vector2(604.0, 181.0))
+	var layout := content_catalog.station_layout
+	for slot: StationSlotDefinition in layout.enabled_slots():
+		var item := _add_content_item(slot, layout.position_for(slot.placement_id, slot.anchor_pixels))
+		match slot.content_id:
+			&"jigger":
+				_attach_jigger_fill(item)
+			&"shaker":
+				_attach_shaker(item)
+			GLASS_ID:
+				_attach_serving_glass(item)
+	if _items.has(&"shaker"):
+		_add_lid(layout)
+
+
+func _attach_jigger_fill(jigger: DiegeticDragItem) -> void:
 	_jigger_fill = ColorRect.new()
 	_jigger_fill.name = "Fill"
 	_jigger_fill.position = Vector2(10.0, 54.0)
@@ -551,10 +587,9 @@ func _build_diegetic_items() -> void:
 	_jigger_fill.color = Color(0.92, 0.46, 0.24, 0.58)
 	_jigger_fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	jigger.add_child(_jigger_fill)
-	var shaker := DiegeticDragItem.new()
-	shaker.configure(&"shaker", _display_name(&"shaker"), null, Vector2(62.0, 88.0), Vector2(706.0, 156.0))
-	shaker.set_name_visible(false)
-	_register_item(shaker)
+
+
+func _attach_shaker(shaker: DiegeticDragItem) -> void:
 	_vessel_view = ShakerVesselView.new()
 	_vessel_view.name = "ShakerVesselView"
 	_vessel_view.position = shaker.size * 0.5 + Vector2(0.0, 2.0)
@@ -563,12 +598,18 @@ func _build_diegetic_items() -> void:
 	_vessel_view.lid_texture = SHAKER_LID_TEXTURE
 	shaker.add_child(_vessel_view)
 	_vessel_view.bind(_vessel_adapter)
-	_add_content_item(&"bar_spoon", Vector2(82.0, 38.0), Vector2(734.0, 205.0))
-	var glass_definition := _content.get_glass(GLASS_ID)
-	var glass_item := DiegeticDragItem.new()
-	glass_item.configure(GLASS_ID, glass_definition.display_name, null, Vector2(58.0, 78.0), Vector2(832.0, 164.0), false)
-	glass_item.set_name_visible(false)
-	_register_item(glass_item)
+
+
+func _add_lid(layout: StationLayoutDefinition) -> void:
+	var shaker := _items[&"shaker"]
+	var lid := DiegeticDragItem.new()
+	lid.configure(SHAKER_LID_ID, "Shake 杯盖", SHAKER_LID_TEXTURE, Vector2(48.0, 32.0), layout.position_for(layout.lid_placement_id, shaker.home_position + Vector2(72, 22)))
+	lid.set_name_visible(false)
+	_register_item(lid)
+
+
+func _attach_serving_glass(glass_item: DiegeticDragItem) -> void:
+	var glass_definition := _content.get_glass(glass_item.content_id)
 	_serving_glass_view = ServingGlassViewType.new()
 	_serving_glass_view.name = "ServingGlassView"
 	_serving_glass_view.glass_texture = glass_definition.icon_texture
@@ -576,10 +617,6 @@ func _build_diegetic_items() -> void:
 	_serving_glass_view.glass_size = Vector2(50.0, 70.0)
 	_serving_glass_view.position = glass_item.size * 0.5
 	glass_item.add_child(_serving_glass_view)
-	var lid := DiegeticDragItem.new()
-	lid.configure(SHAKER_LID_ID, "Shake 杯盖", SHAKER_LID_TEXTURE, Vector2(48.0, 32.0), Vector2(778.0, 178.0))
-	lid.set_name_visible(false)
-	_register_item(lid)
 
 
 func _add_station_surface(rect: Rect2, alpha: float) -> void:
@@ -631,10 +668,13 @@ func _build_feedback() -> void:
 	add_child(exit_hint)
 
 
-func _add_content_item(content_id: StringName, item_size: Vector2, item_position: Vector2) -> DiegeticDragItem:
-	var definition := _get_content_definition(content_id)
+func _add_content_item(slot: StationSlotDefinition, item_position: Vector2) -> DiegeticDragItem:
+	var definition := _get_content_definition(slot.content_id)
+	var icon := definition.icon_texture
+	if slot.content_id in [&"shaker", GLASS_ID]:
+		icon = null
 	var item := DiegeticDragItem.new()
-	item.configure(content_id, definition.display_name, definition.icon_texture, item_size, item_position)
+	item.configure(slot.content_id, definition.display_name, icon, slot.item_size, item_position, slot.content_kind != &"glass")
 	item.set_name_visible(false)
 	_register_item(item)
 	return item
@@ -733,7 +773,9 @@ func _on_item_drag_requested(content_id: StringName, global_pointer: Vector2) ->
 	_set_target_highlight(false)
 	if _drag_mode == DragMode.STIR:
 		_begin_spoon_metrics(_viewport_to_local(global_pointer))
-	_instruction_label.text = _instruction_for_drag(content_id)
+	var is_animal := _scene_sources.has(content_id)
+	var item_name := _scene_source_display_name(content_id) if is_animal else _display_name(content_id)
+	drag_guide.begin_drag(&"animal" if is_animal else content_id, item_name, "量酒器" if _active_target_id == &"jigger" else "Shake 杯")
 
 
 func _update_drag(global_pointer: Vector2, relative: Vector2) -> void:
@@ -804,16 +846,8 @@ func _target_for(content_id: StringName) -> StringName:
 	return &""
 
 
-func _instruction_for_drag(content_id: StringName) -> String:
-	if _scene_sources.has(content_id):
-		return "把%s抱到 Shake 杯上方，松手收集神秘馈赠" % _scene_source_display_name(content_id)
-	match content_id:
-		&"jigger": return "把量酒器拖到 Shake 杯，倒入量好的基酒"
-		&"bar_spoon": return "把长柄勺拖入开放的 Shake 杯内来回搅拌"
-		SHAKER_LID_ID: return "把杯盖拖到 Shake 杯完成封盖"
-		&"shaker": return "上下左右摇动，或在完成 Shake 后拖到成品杯"
-	var ingredient := _content.get_ingredient(content_id)
-	return "把%s拖到%s" % [ingredient.display_name, "量酒器" if ingredient != null and ingredient.category == IngredientDefinition.Category.LIQUID else "Shake 杯"]
+func _show_instruction(hint: String) -> void:
+	_instruction_label.text = hint
 
 
 func _set_target_highlight(strong: bool) -> void:
@@ -840,8 +874,7 @@ func _clear_drag(reset_item: bool = true, restore_scene_source: bool = true) -> 
 	if _paw_cursor != null:
 		_paw_cursor.texture = _paw_open_texture
 	_set_target_highlight(false)
-	if _instruction_label != null:
-		_instruction_label.text = "拖拽吧台物件开始调酒"
+	drag_guide.end_drag()
 
 
 func _animate_drop(subject_id: StringName, target_id: StringName, source: DiegeticDragItem, target: DiegeticDragItem) -> void:
@@ -1081,24 +1114,48 @@ func _present_finished_drink(result: DrinkResult, emit_immediately: bool) -> voi
 	var amount := float(result.appearance.get(&"liquid_amount_ml", 0.0))
 	var color: Color = result.appearance.get(&"color", Color(0.72, 0.26, 0.34, 0.82))
 	color.a = 0.84
-	if emit_immediately:
-		_serving_glass_view.set_contents(amount, color)
+	if emit_immediately or _serving_glass_view == null:
+		if _serving_glass_view != null:
+			_serving_glass_view.set_contents(amount, color)
 		drink_ready.emit(result)
 		return
 	_serving_glass_view.set_contents(0.0, color)
-	var tween := create_tween().set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	tween.tween_method(_set_serving_glass_fill.bind(color), 0.0, amount, 0.42)
-	tween.tween_interval(0.38)
-	tween.tween_callback(_finish_drink_presentation.bind(result))
+	_pending_drink = result
+	if not timeline.play(serving_action):
+		_finish_action()
+
+
+func _on_action_cue(action: StringName, seconds: float) -> void:
+	if action == &"finish":
+		_finish_action()
+	elif _pending_drink != null and action == &"fill":
+		var amount := float(_pending_drink.appearance.get(&"liquid_amount_ml", 0.0))
+		var color: Color = _pending_drink.appearance.get(&"color", Color(0.72, 0.26, 0.34))
+		color.a = 0.84
+		if _serving_motion != null:
+			_serving_motion.kill()
+		_serving_motion = create_tween().set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		_serving_motion.tween_method(_set_serving_glass_fill.bind(color), 0.0, amount, seconds)
+	elif not _animal_sequence_source_id.is_empty():
+		_animal_animation.play_cue(action, seconds)
 
 
 func _set_serving_glass_fill(amount: float, color: Color) -> void:
 	_serving_glass_view.set_contents(amount, color)
 
 
-func _finish_drink_presentation(result: DrinkResult) -> void:
-	_interaction_locked = false
-	drink_ready.emit(result)
+func _finish_action() -> void:
+	if _pending_drink != null:
+		var result := _pending_drink
+		_pending_drink = null
+		_interaction_locked = false
+		drink_ready.emit(result)
+	elif not _animal_sequence_source_id.is_empty():
+		_animal_animation.stop()
+		_restore_scene_source(_animal_sequence_source_id)
+		_animal_sequence_source_id = &""
+		_interaction_locked = false
+		_show_instruction("猫猫埋好猫砂，已经回到原位")
 
 
 func _set_feedback(result: InteractionResult) -> void:
@@ -1143,124 +1200,21 @@ func _play_animal_ingredient_sequence(
 		return
 	_interaction_locked = true
 	_animal_sequence_source_id = source_id
-	animal_item.z_index = 46
-	animal_item.set_visual_visible(true)
-	var perch_position := target.position + Vector2(
-		target.size.x * 0.5 - animal_item.size.x * 0.5,
-		-animal_item.size.y * 0.72
-	)
-	var squat_position := perch_position + Vector2(0.0, 7.0)
-	_instruction_label.text = "%s正在贡献神秘原料……" % _scene_source_display_name(source_id)
-	_animal_sequence_tween = create_tween().set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN_OUT)
-	_animal_sequence_tween.tween_property(animal_item, "position", perch_position, 0.18)
-	_animal_sequence_tween.parallel().tween_property(animal_item, "rotation", 0.0, 0.18)
-	_animal_sequence_tween.tween_property(animal_item, "position", squat_position, 0.1)
-	_animal_sequence_tween.parallel().tween_property(animal_item, "scale", Vector2(1.08, 0.86), 0.1)
-	_animal_sequence_tween.tween_callback(_spawn_droppings_fall.bind(animal_item, target))
-	_animal_sequence_tween.tween_interval(0.42)
-	_animal_sequence_tween.tween_callback(_begin_litter_bury_feedback.bind(target))
-	for swipe_index: int in range(3):
-		_animal_sequence_tween.tween_property(animal_item, "position:x", perch_position.x - 9.0, 0.1)
-		_animal_sequence_tween.parallel().tween_property(animal_item, "rotation", -0.11, 0.1)
-		_animal_sequence_tween.tween_callback(_spawn_litter_dust.bind(target, -1.0))
-		_animal_sequence_tween.tween_property(animal_item, "position:x", perch_position.x + 9.0, 0.1)
-		_animal_sequence_tween.parallel().tween_property(animal_item, "rotation", 0.11, 0.1)
-		_animal_sequence_tween.tween_callback(_spawn_litter_dust.bind(target, 1.0))
-	_animal_sequence_tween.tween_property(animal_item, "position", animal_item.home_position, 0.3)
-	_animal_sequence_tween.parallel().tween_property(animal_item, "rotation", 0.0, 0.3)
-	_animal_sequence_tween.parallel().tween_property(animal_item, "scale", Vector2.ONE, 0.3)
-	_animal_sequence_tween.tween_callback(_finish_animal_ingredient_sequence.bind(source_id))
+	_animal_animation.start(animal_item, target, _scene_source_display_name(source_id))
+	if not timeline.play(animal_action):
+		_finish_action()
 
 
-func _spawn_droppings_fall(animal_item: DiegeticDragItem, target: DiegeticDragItem) -> void:
-	var icon := Sprite2D.new()
-	var cropped_droppings := AtlasTexture.new()
-	cropped_droppings.atlas = ANIMAL_DROPPINGS_TEXTURE
-	cropped_droppings.region = Rect2(300.0, 320.0, 440.0, 440.0)
-	icon.texture = cropped_droppings
-	icon.position = animal_item.position + Vector2(animal_item.size.x * 0.5, animal_item.size.y * 0.9)
-	icon.scale = Vector2(0.1, 0.1)
-	icon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	icon.modulate = Color(1.25, 1.15, 0.95, 1.0)
-	icon.z_index = 60
-	add_child(icon)
-	var target_position := target.position + Vector2(target.size.x * 0.5, target.size.y * 0.42)
-	var tween := icon.create_tween().set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-	tween.tween_property(icon, "position", target_position, 0.38)
-	tween.parallel().tween_property(icon, "scale", Vector2(0.065, 0.065), 0.38)
-	tween.parallel().tween_property(icon, "rotation", 0.22, 0.38)
-	tween.tween_callback(_spawn_cup_impact.bind(target))
-	tween.tween_property(icon, "modulate:a", 0.0, 0.12)
-	tween.tween_callback(icon.queue_free)
-
-
-func _spawn_cup_impact(target: DiegeticDragItem) -> void:
-	for index: int in range(8):
-		var mote := ColorRect.new()
-		mote.color = Color("ffe1a1") if index % 2 == 0 else Color("d99b56")
-		mote.size = Vector2(5.0, 5.0)
-		mote.position = target.position + Vector2(target.size.x * 0.5, target.size.y * 0.3)
-		mote.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		mote.z_index = 61
-		add_child(mote)
-		var angle := -2.7 + float(index) * 0.32
-		var destination := mote.position + Vector2(cos(angle), sin(angle)) * (12.0 + float(index % 2) * 5.0)
-		var tween := mote.create_tween().set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-		tween.tween_property(mote, "position", destination, 0.2)
-		tween.parallel().tween_property(mote, "modulate:a", 0.0, 0.2)
-		tween.tween_callback(mote.queue_free)
-
-
-func _begin_litter_bury_feedback(_target: DiegeticDragItem) -> void:
-	_instruction_label.text = "猫猫正在认真埋好不存在的猫砂……"
-
-
-func _spawn_litter_dust(target: DiegeticDragItem, direction: float) -> void:
-	for streak_index: int in range(2):
-		var streak := ColorRect.new()
-		streak.color = Color("ffe0a0")
-		streak.size = Vector2(18.0 - float(streak_index) * 4.0, 3.0)
-		streak.position = target.position + Vector2(
-			target.size.x * 0.5 - streak.size.x * 0.5,
-			target.size.y * 0.04 + float(streak_index) * 8.0
-		)
-		streak.rotation = direction * (0.2 + float(streak_index) * 0.12)
-		streak.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		streak.z_index = 62
-		add_child(streak)
-		var streak_tween := streak.create_tween().set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-		streak_tween.tween_property(streak, "position:x", streak.position.x + direction * 18.0, 0.24)
-		streak_tween.parallel().tween_property(streak, "modulate:a", 0.0, 0.24)
-		streak_tween.tween_callback(streak.queue_free)
-	for index: int in range(7):
-		var grain := ColorRect.new()
-		grain.color = Color("f0d092") if index % 2 == 0 else Color("aa7747")
-		grain.size = Vector2(7.0 + float(index % 3), 7.0 + float(index % 3))
-		grain.position = target.position + Vector2(target.size.x * 0.5, target.size.y * 0.16)
-		grain.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		grain.z_index = 61
-		add_child(grain)
-		var destination := grain.position + Vector2(direction * (14.0 + float(index) * 5.0), -10.0 - float(index % 3) * 8.0)
-		var tween := grain.create_tween().set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-		tween.tween_property(grain, "position", destination, 0.28)
-		tween.parallel().tween_property(grain, "modulate:a", 0.0, 0.28)
-		tween.tween_callback(grain.queue_free)
-
-
-func _finish_animal_ingredient_sequence(source_id: StringName) -> void:
-	_restore_scene_source(source_id)
-	_animal_sequence_tween = null
-	_animal_sequence_source_id = &""
-	_interaction_locked = false
-	_instruction_label.text = "猫猫埋好猫砂，已经回到原位"
-
-
-func _cancel_animal_sequence() -> void:
-	if _animal_sequence_tween != null and _animal_sequence_tween.is_valid():
-		_animal_sequence_tween.kill()
+func _cancel_action() -> void:
+	timeline.cancel()
+	_pending_drink = null
+	if _serving_motion != null:
+		_serving_motion.kill()
+		_serving_motion = null
+	if _animal_animation != null:
+		_animal_animation.stop()
 	if not _animal_sequence_source_id.is_empty():
 		_restore_scene_source(_animal_sequence_source_id)
-	_animal_sequence_tween = null
 	_animal_sequence_source_id = &""
 	_interaction_locked = false
 
@@ -1291,9 +1245,12 @@ func _clear_scene_grab_sources() -> void:
 
 
 func _scene_source_display_name(source_id: StringName) -> String:
-	match source_id:
-		&"bartender_cat": return "调酒师猫猫"
-		&"worker_cat": return "打工猫猫"
+	var patron: PatronAmbienceActor = _scene_sources.get(source_id) as PatronAmbienceActor
+	if patron != null and not patron.display_name.is_empty():
+		return patron.display_name
+	var staff := _scene_sources.get(source_id) as CatBarStaffActor
+	if staff != null and not staff.display_name.is_empty():
+		return staff.display_name
 	return "酒吧动物"
 
 

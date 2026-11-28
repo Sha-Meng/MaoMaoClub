@@ -2,7 +2,13 @@ extends RefCounted
 class_name TavernArt
 
 const SHEETS: Array[Texture2D] = [preload("res://assets/tavern/customers_first.png"), preload("res://assets/tavern/customers_extra.png"), preload("res://assets/tavern/cat_team.png")]
-const SHOP: Texture2D = preload("res://assets/tavern/shop.png")
+const BACK_BAR: Texture2D = preload("res://assets/tavern/outdoor_bar_back.png")
+const FRONT_COUNTER: Texture2D = preload("res://assets/tavern/outdoor_bar_counter.png")
+const SHAKER: Texture2D = preload("res://assets/cat_bar/tools/shaker_generated.png")
+# 两层共用原画坐标，取到车轮接地的第 1010 行为止。
+const BAR_SOURCE_RECT: Rect2 = Rect2(0, 0, 1536, 1011)
+const COUNTER_BACK_Y: float = 615.0 / BAR_SOURCE_RECT.size.y
+const COUNTER_SURFACE_Y: float = 638.0 / BAR_SOURCE_RECT.size.y
 const SUPPORTED_ACTIONS: Array[String] = ["idle", "idle_work", "idle_stand", "idle_sit", "walk", "sit_down", "drink", "chat", "listen", "stand_up", "drag_hold", "land", "pay", "mix_drink", "pour_drink", "place_drink", "take_tray", "carry_tray", "hold_tray", "serve_drink", "collect_glass", "react_click", "story", "loosen_tie", "slow_nod", "quip", "sketch", "phone", "greet", "align_glass", "apron", "order", "receive_drink", "wipe_glass", "wipe_counter", "pickup_bottle", "toast", "adjust_chain", "laugh", "show_sketch", "wipe_table"]
 
 var frames: Dictionary = {}
@@ -122,16 +128,6 @@ func body_bounds(person: TavernPerson) -> Rect2:
 	if person.facing < 0.0:
 		offset.x = -offset.x - dimensions.x
 	return Rect2(offset, dimensions)
-
-
-func uvs_for_body(person: TavernPerson, polygon: PackedVector2Array) -> PackedVector2Array:
-	var origin: Vector2 = pivots[person.profile_id][pose_for(person)] as Vector2
-	var factor: float = float(CastCatalog.profile(person.profile_id)["height"]) / float(source_heights[person.profile_id])
-	var source_size: Vector2 = texture_for(person.profile_id).get_size()
-	var result: PackedVector2Array = PackedVector2Array()
-	for point: Vector2 in polygon:
-		result.append((point / factor + origin) / source_size)
-	return result
 
 
 func pose_for(person: TavernPerson) -> int:

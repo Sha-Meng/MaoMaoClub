@@ -13,7 +13,6 @@ const JOINTS: Dictionary = {
 	"bartender": [[Vector2(-8,-32),Vector2(-9,-19),Vector2(-8,-5)], [Vector2(15,-32),Vector2(14,-19),Vector2(15,-5)]],
 	"server": [[Vector2(-7,-24),Vector2(-8,-14),Vector2(-7,-4)], [Vector2(13,-24),Vector2(12,-14),Vector2(13,-4)]]}
 const STRIDES: Dictionary = {"customer_squirrel":28.0,"customer_dog":44.0,"customer_capybara":28.0,"customer_fox":42.0,"customer_rabbit":26.0,"customer_raccoon":30.0,"manager":28.0,"bartender":38.0,"server":28.0}
-const SPEEDS: Dictionary = {"customer_squirrel":25.0,"customer_dog":40.0,"customer_capybara":24.0,"customer_fox":40.0,"customer_rabbit":24.0,"customer_raccoon":26.0,"manager":24.0,"bartender":35.0,"server":26.0}
 const STANCE: float = 0.6
 
 static func phase_for(person: TavernPerson, side: int) -> float:

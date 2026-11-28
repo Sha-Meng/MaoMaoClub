@@ -60,17 +60,34 @@ func object_position(id: String) -> Vector2:
 	return Vector2.ZERO
 
 
+func counter_surface_position() -> Vector2:
+	var shop: Rect2 = simulation.layout.shop_bounds()
+	return shop.position + shop.size * Vector2(0.5, TavernArt.COUNTER_SURFACE_Y)
+
+
+func _person_draw_position(person: TavernPerson) -> Vector2:
+	if person.id == "bartender":
+		# 调酒员站在车内踏板上，腰部贴近台面，脚落在实心柜板后面。
+		return Vector2(person.position.x, counter_surface_position().y + 41.0)
+	return person.position
+
+
 func object_bounds(id: String) -> Rect2:
 	var person: TavernPerson = simulation.people.get(id) as TavernPerson
 	if person != null:
 		var bounds: Rect2 = art.body_bounds(person)
-		return Rect2(person.position + bounds.position, bounds.size).grow(3.0)
+		bounds = Rect2(_person_draw_position(person) + bounds.position, bounds.size).grow(3.0)
+		if id == "bartender":
+			var shop: Rect2 = simulation.layout.shop_bounds()
+			var opening: Rect2 = Rect2(shop.position, Vector2(shop.size.x, shop.size.y * TavernArt.COUNTER_BACK_Y))
+			return bounds.intersection(opening)
+		return bounds
 	if not simulation.layout.objects.has(id):
 		return Rect2()
 	var item: Dictionary = simulation.layout.objects[id]
 	var point: Vector2 = item["position"] as Vector2
 	match str(item["kind"]):
-		"shop": return Rect2(point - Vector2(TavernLayout.SHOP_SIZE.x * 0.5, TavernLayout.SHOP_SIZE.y), TavernLayout.SHOP_SIZE)
+		"shop": return simulation.layout.shop_bounds()
 		"chair": return Rect2(point - Vector2(17.0, 39.0), Vector2(34.0, 41.0))
 		"table": return Rect2(point - Vector2(27.0, 38.0), Vector2(54.0, 40.0))
 	return Rect2()
@@ -101,11 +118,15 @@ func hit_test(point: Vector2) -> String:
 			continue
 		if object_bounds(person.id).has_point(point):
 			return person.id
-	if object_bounds("bartender").intersection(Rect2(0.0, 0.0, size.x, TavernLayout.GROUND - 55.0)).has_point(point):
-		return "bartender"
 	for id: String in simulation.layout.objects:
 		if id != "shop" and object_bounds(id).has_point(point):
 			return id
+	if object_bounds("bartender").has_point(point):
+		var bartender: TavernPerson = simulation.people["bartender"] as TavernPerson
+		var local_point: Vector2 = point - _person_draw_position(bartender)
+		local_point.x *= bartender.facing
+		if Geometry2D.is_point_in_polygon(local_point, art.body_polygon(bartender)):
+			return "bartender"
 	return "shop" if object_bounds("shop").has_point(point) else ""
 
 
@@ -160,22 +181,22 @@ func cancel_pointer() -> void:
 func _draw() -> void:
 	if simulation == null or art == null:
 		return
-	var shop_rect: Rect2 = object_bounds("shop")
-	draw_texture_rect(TavernArt.SHOP, shop_rect, false)
+	var shop_rect: Rect2 = simulation.layout.shop_bounds()
+	draw_texture_rect_region(TavernArt.BACK_BAR, shop_rect, TavernArt.BAR_SOURCE_RECT)
+	_draw_person(simulation.people["bartender"] as TavernPerson)
+	draw_texture_rect_region(TavernArt.FRONT_COUNTER, shop_rect, TavernArt.BAR_SOURCE_RECT)
+	var ready_count: int = 0
+	for order: TavernOrder in simulation.orders.values():
+		if order.phase in ["ready", "pickup"]:
+			_draw_glass(counter_surface_position() + Vector2(28.0 + 12.0 * ready_count, 0.0), true, 0.85)
+			ready_count += 1
 	for id: String in simulation.layout.objects:
 		var item: Dictionary = simulation.layout.objects[id]
 		if item["kind"] == "chair":
 			_draw_chair(item["position"] as Vector2)
-	var bartender: TavernPerson = simulation.people["bartender"] as TavernPerson
-	var behind_bar: bool = not bartender.dragging and absf(bartender.position.x - simulation.layout.shop_position().x) < 70.0 and absf(bartender.position.y - simulation.layout.shop_position().y) < 20.0
-	if behind_bar:
-		_draw_person(bartender, simulation.layout.shop_position().y - 55.0)
-		var front_rect: Rect2 = Rect2(shop_rect.position + Vector2(0.0, shop_rect.size.y * 0.59), Vector2(shop_rect.size.x, shop_rect.size.y * 0.41))
-		var source_size: Vector2 = TavernArt.SHOP.get_size()
-		draw_texture_rect_region(TavernArt.SHOP, front_rect, Rect2(0.0, source_size.y * 0.59, source_size.x, source_size.y * 0.41))
 	var actors: Array = simulation.people.values()
 	for person: TavernPerson in actors:
-		if not (behind_bar and person.id == "bartender") and not person.dragging:
+		if person.id != "bartender" and not person.dragging:
 			_draw_person(person)
 	for id: String in simulation.layout.objects:
 		var item: Dictionary = simulation.layout.objects[id]
@@ -188,11 +209,6 @@ func _draw() -> void:
 			var occupant: TavernPerson = simulation.people.get(str(item.get("occupant", ""))) as TavernPerson
 			if occupant == null or occupant.action != "drink":
 				_draw_glass(simulation.layout.cup_position(chair_id), cup == "full", 1.0)
-	var ready_count: int = 0
-	for order: TavernOrder in simulation.orders.values():
-		if order.phase in ["ready", "pickup"]:
-			_draw_glass(simulation.layout.shop_position() + Vector2(28.0 + 12.0 * ready_count, -58.0), true, 0.85)
-			ready_count += 1
 	for person: TavernPerson in actors:
 		if person.dragging:
 			_draw_person(person)
@@ -233,7 +249,7 @@ func _wood_style() -> StyleBoxFlat:
 	return style
 
 
-func _draw_person(person: TavernPerson, clip_at_y: float = INF) -> void:
+func _draw_person(person: TavernPerson) -> void:
 	var height: float = float(CastCatalog.profile(person.profile_id)["height"])
 	var shift: Vector2 = Vector2.ZERO
 	var rotation: float = 0.0
@@ -253,19 +269,18 @@ func _draw_person(person: TavernPerson, clip_at_y: float = INF) -> void:
 		shift.y = -absf(sin(person.action_time * 7.0)) * 1.5
 	elif person.action not in ["sit_down", "stand_up", "walk", "carry_tray"]:
 		stretch.y = 1.0 + sin(person.animation_time * 2.0) * 0.004
-	draw_set_transform(person.position + shift, rotation, Vector2(person.facing, 1.0) * stretch)
-	var body: PackedVector2Array = art.body_polygon(person)
-	if art.uses_walk_animation(person) and not is_finite(clip_at_y):
+	var pose_transform := Transform2D(rotation, Vector2(person.facing, 1.0) * stretch, 0.0, _person_draw_position(person) + shift)
+	if person.action == "mix_drink":
+		var grip := Vector2(height * 0.22, -height * 0.66)
+		draw_set_transform_matrix(pose_transform * Transform2D(0.34, grip))
+		draw_texture_rect(TavernArt.SHAKER, Rect2(-11.0, -18.0, 22.0, 32.0), false)
+	draw_set_transform_matrix(pose_transform)
+	if art.uses_walk_animation(person):
 		art.walk_animation.draw_on(self, person)
 	elif art.drinks.supports(person):
 		art.drinks.draw_on(self, person)
-	elif is_finite(clip_at_y):
-		var limit: float = clip_at_y - person.position.y
-		var clip: PackedVector2Array = PackedVector2Array([Vector2(-300.0, -300.0), Vector2(300.0, -300.0), Vector2(300.0, limit), Vector2(-300.0, limit)])
-		for piece: PackedVector2Array in Geometry2D.intersect_polygons(body, clip):
-			draw_polygon(piece, PackedColorArray([Color.WHITE]), art.uvs_for_body(person, piece), art.texture_for(person.profile_id))
 	else:
-		draw_polygon(body, PackedColorArray([Color.WHITE]), art.texture_uvs[person.profile_id][art.pose_for(person)] as PackedVector2Array, art.texture_for(person.profile_id))
+		draw_polygon(art.body_polygon(person), PackedColorArray([Color.WHITE]), art.texture_uvs[person.profile_id][art.pose_for(person)] as PackedVector2Array, art.texture_for(person.profile_id))
 	_draw_person_props(person, height)
 	draw_set_transform(Vector2.ZERO)
 
@@ -286,10 +301,6 @@ func _draw_person_props(person: TavernPerson, height: float) -> void:
 	elif person.profile_id == "manager":
 		# The bent near arm includes its glass and gripping fingers in one cutout.
 		return
-	elif person.action == "mix_drink":
-		var shaker: Vector2 = Vector2(height * 0.22 + sin(person.action_time * 16.0) * 2.0, -height * 0.58)
-		draw_style_box(_metal_style(), Rect2(shaker - Vector2(4.0, 13.0), Vector2(8.0, 15.0)))
-		draw_line(shaker + Vector2(-3.0, -13.0), shaker + Vector2(3.0, -13.0), Color("c9d1cb"), 3.0)
 	elif person.action == "pour_drink":
 		var pour: Vector2 = Vector2(height * 0.07, -height * 0.57)
 		draw_line(pour + Vector2(-6.0, -4.0), pour + Vector2(6.0, -2.0), Color("537456"), 5.0, true)
@@ -328,15 +339,6 @@ func _draw_person_props(person: TavernPerson, height: float) -> void:
 			draw_arc(Vector2(-8.0 + index * 5.0, -height * 0.62 + sin(person.action_time * 5.0) * 1.5), 3.0, 0.0, TAU, 8, Color("e2ad43"), 1.2, true)
 
 
-func _metal_style() -> StyleBoxFlat:
-	var style: StyleBoxFlat = StyleBoxFlat.new()
-	style.bg_color = Color("a9b6b0")
-	style.border_color = Color("475651")
-	style.set_border_width_all(1)
-	style.set_corner_radius_all(2)
-	return style
-
-
 func _draw_glass(point: Vector2, full: bool, factor: float) -> void:
 	var rect: Rect2 = Rect2(point - Vector2(4.0, 9.0) * factor, Vector2(8.0, 10.0) * factor)
 	draw_rect(rect, Color(0.91, 0.97, 0.94, 0.23), true)
@@ -351,7 +353,7 @@ func _draw_bubble(person: TavernPerson) -> void:
 	var text_width: float = font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x
 	var width: float = minf(180.0, text_width + 16.0)
 	var height: float = art.draw_size(person).y
-	var origin: Vector2 = person.position + Vector2(-width * 0.5, -height - 26.0)
+	var origin: Vector2 = _person_draw_position(person) + Vector2(-width * 0.5, -height - 26.0)
 	origin.x = clampf(origin.x, 4.0, size.x - width - 4.0)
 	origin.y = maxf(3.0, origin.y)
 	var style: StyleBoxFlat = StyleBoxFlat.new()

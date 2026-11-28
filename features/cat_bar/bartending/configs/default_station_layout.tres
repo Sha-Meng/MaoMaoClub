@@ -1,8 +1,10 @@
-[gd_resource type="Resource" script_class="StationLayoutDefinition" load_steps=16 format=3]
+[gd_resource type="Resource" script_class="StationLayoutDefinition" format=3]
 
 [ext_resource type="Script" path="res://features/cat_bar/bartending/config/station_layout_definition.gd" id="1_layout"]
 [ext_resource type="Script" path="res://features/cat_bar/bartending/config/station_zone_definition.gd" id="2_zone"]
 [ext_resource type="Script" path="res://features/cat_bar/bartending/config/station_slot_definition.gd" id="3_slot"]
+
+[ext_resource type="Resource" path="res://game_res/level/cat_bar_counter.tres" id="counter"]
 
 [sub_resource type="Resource" id="SlotMoonGin"]
 script = ExtResource("3_slot")
@@ -10,7 +12,8 @@ slot_id = &"moon_gin_slot"
 content_kind = &"ingredient"
 content_id = &"moon_gin"
 allowed_categories = Array[StringName]([&"liquid"])
-anchor_pixels = Vector2i(20, 82)
+placement_id = 10000
+item_size = Vector2i(36, 70)
 sort_order = 0
 
 [sub_resource type="Resource" id="SlotDusk"]
@@ -19,7 +22,8 @@ slot_id = &"dusk_liqueur_slot"
 content_kind = &"ingredient"
 content_id = &"dusk_liqueur"
 allowed_categories = Array[StringName]([&"liquid"])
-anchor_pixels = Vector2i(125, 82)
+placement_id = 10001
+item_size = Vector2i(36, 70)
 sort_order = 1
 
 [sub_resource type="Resource" id="SlotWhiskey"]
@@ -28,7 +32,8 @@ slot_id = &"sunset_whiskey_slot"
 content_kind = &"ingredient"
 content_id = &"sunset_whiskey"
 allowed_categories = Array[StringName]([&"liquid"])
-anchor_pixels = Vector2i(230, 82)
+placement_id = 10002
+item_size = Vector2i(36, 70)
 sort_order = 2
 
 [sub_resource type="Resource" id="SlotVodka"]
@@ -37,7 +42,8 @@ slot_id = &"dawn_vodka_slot"
 content_kind = &"ingredient"
 content_id = &"dawn_vodka"
 allowed_categories = Array[StringName]([&"liquid"])
-anchor_pixels = Vector2i(335, 82)
+placement_id = 10003
+item_size = Vector2i(36, 70)
 sort_order = 3
 
 [sub_resource type="Resource" id="SlotRum"]
@@ -46,7 +52,8 @@ slot_id = &"daybreak_white_rum_slot"
 content_kind = &"ingredient"
 content_id = &"daybreak_white_rum"
 allowed_categories = Array[StringName]([&"liquid"])
-anchor_pixels = Vector2i(440, 82)
+placement_id = 10004
+item_size = Vector2i(36, 70)
 sort_order = 4
 
 [sub_resource type="Resource" id="ZoneLiquids"]
@@ -63,7 +70,8 @@ slot_id = &"clear_ice_slot"
 content_kind = &"ingredient"
 content_id = &"clear_ice"
 allowed_categories = Array[StringName]([&"ice"])
-anchor_pixels = Vector2i(230, 82)
+placement_id = 10005
+item_size = Vector2i(44, 48)
 
 [sub_resource type="Resource" id="ZoneIce"]
 script = ExtResource("2_zone")
@@ -79,7 +87,8 @@ slot_id = &"catnip_spice_slot"
 content_kind = &"ingredient"
 content_id = &"catnip_spice"
 allowed_categories = Array[StringName]([&"spice"])
-anchor_pixels = Vector2i(335, 82)
+placement_id = 10006
+item_size = Vector2i(44, 48)
 
 [sub_resource type="Resource" id="SlotFishOil"]
 script = ExtResource("3_slot")
@@ -87,7 +96,8 @@ slot_id = &"premium_fish_oil_slot"
 content_kind = &"ingredient"
 content_id = &"premium_fish_oil"
 allowed_categories = Array[StringName]([&"spice"])
-anchor_pixels = Vector2i(440, 82)
+placement_id = 10007
+item_size = Vector2i(40, 54)
 sort_order = 1
 
 [sub_resource type="Resource" id="ZoneSpices"]
@@ -104,7 +114,8 @@ slot_id = &"shaker_slot"
 content_kind = &"tool"
 content_id = &"shaker"
 allowed_categories = Array[StringName]([&"tool"])
-anchor_pixels = Vector2i(20, 154)
+placement_id = 10009
+item_size = Vector2i(62, 88)
 sort_order = 0
 
 [sub_resource type="Resource" id="SlotJigger"]
@@ -113,7 +124,8 @@ slot_id = &"jigger_slot"
 content_kind = &"tool"
 content_id = &"jigger"
 allowed_categories = Array[StringName]([&"tool"])
-anchor_pixels = Vector2i(125, 154)
+placement_id = 10008
+item_size = Vector2i(44, 58)
 sort_order = 1
 
 [sub_resource type="Resource" id="SlotSpoon"]
@@ -122,7 +134,8 @@ slot_id = &"bar_spoon_slot"
 content_kind = &"tool"
 content_id = &"bar_spoon"
 allowed_categories = Array[StringName]([&"tool"])
-anchor_pixels = Vector2i(230, 154)
+placement_id = 10010
+item_size = Vector2i(82, 38)
 sort_order = 2
 
 [sub_resource type="Resource" id="ZoneTools"]
@@ -139,7 +152,8 @@ slot_id = &"coupe_glass_slot"
 content_kind = &"glass"
 content_id = &"coupe_glass"
 allowed_categories = Array[StringName]([&"glass"])
-anchor_pixels = Vector2i(335, 154)
+placement_id = 10011
+item_size = Vector2i(58, 78)
 
 [sub_resource type="Resource" id="ZoneGlasses"]
 script = ExtResource("2_zone")
@@ -152,4 +166,6 @@ slots = Array[ExtResource("3_slot")]([SubResource("SlotGlass")])
 [resource]
 script = ExtResource("1_layout")
 layout_id = &"default_bar_station"
+counter_level = ExtResource("counter")
+lid_placement_id = 10012
 zones = Array[ExtResource("2_zone")]([SubResource("ZoneLiquids"), SubResource("ZoneIce"), SubResource("ZoneSpices"), SubResource("ZoneTools"), SubResource("ZoneGlasses")])

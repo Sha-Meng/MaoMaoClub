@@ -85,7 +85,7 @@ static func from_data(data: Dictionary) -> TavernPerson:
 	var person: TavernPerson = TavernPerson.new()
 	person.id = str(data.get("id", ""))
 	person.profile_id = str(data.get("profile", ""))
-	person.position = safe_vector(data.get("position"), Vector2(480.0, 270.0))
+	person.position = safe_vector(data.get("position"), Vector2(480.0, TavernLayout.GROUND))
 	person.home = safe_vector(data.get("home"), person.position)
 	person.target = person.position
 	person.state = str(data.get("state", "idle"))

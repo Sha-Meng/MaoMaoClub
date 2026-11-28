@@ -1,0 +1,45 @@
+[gd_resource type="Resource" script_class="GDLevelLibraryRes" format=3]
+
+[ext_resource type="Script" path="res://addons/gdesigner_tools/level_editor/runtime/gd_level_library_res.gd" id="lib"]
+[ext_resource type="Script" path="res://features/tavern/layout/tavern_placement_archetype.gd" id="archetype"]
+
+[sub_resource type="Resource" id="shop"]
+script = ExtResource("archetype")
+stable_id = 1000
+display_name = "酒摊"
+role = "shop"
+manufactured_prefab_address = "res://features/tavern/layout/tavern_layout_marker.tscn"
+
+[sub_resource type="Resource" id="chair"]
+script = ExtResource("archetype")
+stable_id = 1001
+display_name = "座椅"
+role = "chair"
+manufactured_prefab_address = "res://features/tavern/layout/tavern_layout_marker.tscn"
+
+[sub_resource type="Resource" id="table"]
+script = ExtResource("archetype")
+stable_id = 1002
+display_name = "桌子"
+role = "table"
+manufactured_prefab_address = "res://features/tavern/layout/tavern_layout_marker.tscn"
+
+[sub_resource type="Resource" id="manager"]
+script = ExtResource("archetype")
+stable_id = 1003
+display_name = "店长岗位"
+role = "manager"
+manufactured_prefab_address = "res://features/tavern/layout/tavern_layout_marker.tscn"
+
+[sub_resource type="Resource" id="server"]
+script = ExtResource("archetype")
+stable_id = 1004
+display_name = "服务员岗位"
+role = "server"
+manufactured_prefab_address = "res://features/tavern/layout/tavern_layout_marker.tscn"
+
+[resource]
+script = ExtResource("lib")
+display_name = "桌面家具与岗位"
+archetypes = [SubResource("shop"), SubResource("chair"), SubResource("table"), SubResource("manager"), SubResource("server")]
+next_archetype_stable_id = 1005

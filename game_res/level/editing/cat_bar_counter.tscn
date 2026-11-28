@@ -1,0 +1,13 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://addons/gdesigner_tools/level_editor/editor/gd_level_preview.gd" id="preview"]
+
+[node name="CatBarCounterEditing" type="Node2D"]
+metadata/gdesigner_edit_layout_id = "cat_bar_counter"
+
+[node name="Placements" type="Node2D" parent="."]
+metadata/gdesigner_layout_id = "cat_bar_counter"
+
+[node name="GDesignerPreview" type="Node" parent="."]
+script = ExtResource("preview")
+layout_path = "res://game_res/level/cat_bar_counter.tres"

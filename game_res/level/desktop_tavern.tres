@@ -1,0 +1,89 @@
+[gd_resource type="Resource" script_class="GDLevelSceneRes" format=3]
+
+[ext_resource type="Script" path="res://addons/gdesigner_tools/level_editor/runtime/gd_level_scene_res.gd" id="level"]
+[ext_resource type="Script" path="res://addons/gdesigner_tools/level_editor/runtime/gd_placement_instance_res.gd" id="point"]
+[ext_resource type="Resource" path="res://game_res/level/libraries/desktop_tavern.tres" id="lib"]
+[ext_resource type="Resource" path="res://game_res/level/libraries/PlacementTypes.tres" id="types"]
+
+[sub_resource type="Resource" id="shop"]
+script = ExtResource("point")
+instance_id = 10000
+archetype_stable_id = 1000
+instance_name = "shop"
+display_name = "酒摊"
+position = Vector3(520, 280, 0)
+
+[sub_resource type="Resource" id="chair_0"]
+script = ExtResource("point")
+instance_id = 10001
+archetype_stable_id = 1001
+instance_name = "chair_0"
+display_name = "座椅 A"
+position = Vector3(145, 280, 0)
+
+[sub_resource type="Resource" id="chair_1"]
+script = ExtResource("point")
+instance_id = 10002
+archetype_stable_id = 1001
+instance_name = "chair_1"
+display_name = "座椅 B"
+position = Vector3(270, 280, 0)
+
+[sub_resource type="Resource" id="chair_2"]
+script = ExtResource("point")
+instance_id = 10003
+archetype_stable_id = 1001
+instance_name = "chair_2"
+display_name = "座椅 C"
+position = Vector3(755, 280, 0)
+
+[sub_resource type="Resource" id="chair_3"]
+script = ExtResource("point")
+instance_id = 10004
+archetype_stable_id = 1001
+instance_name = "chair_3"
+display_name = "座椅 D"
+position = Vector3(880, 280, 0)
+
+[sub_resource type="Resource" id="table_0"]
+script = ExtResource("point")
+instance_id = 10005
+archetype_stable_id = 1002
+instance_name = "table_0"
+display_name = "桌子 A"
+position = Vector3(206, 280, 0)
+
+[sub_resource type="Resource" id="table_1"]
+script = ExtResource("point")
+instance_id = 10006
+archetype_stable_id = 1002
+instance_name = "table_1"
+display_name = "桌子 B"
+position = Vector3(817, 280, 0)
+
+[sub_resource type="Resource" id="manager"]
+script = ExtResource("point")
+instance_id = 10007
+archetype_stable_id = 1003
+instance_name = "manager"
+display_name = "店长岗位"
+position = Vector3(378, 280, 0)
+
+[sub_resource type="Resource" id="server"]
+script = ExtResource("point")
+instance_id = 10008
+archetype_stable_id = 1004
+instance_name = "server"
+display_name = "服务员岗位"
+position = Vector3(650, 280, 0)
+
+[resource]
+script = ExtResource("level")
+layout_id = "desktop_tavern"
+display_name = "桌面酒馆初始布局"
+scene_path = "res://game_res/level/editing/desktop_tavern.tscn"
+logic_scene_path = "res://features/tavern_loop/tavern_loop.tscn"
+archetype_library = ExtResource("lib")
+placement_archetype_type_keywords = ExtResource("types")
+placements = [SubResource("shop"), SubResource("chair_0"), SubResource("chair_1"), SubResource("chair_2"), SubResource("chair_3"), SubResource("table_0"), SubResource("table_1"), SubResource("manager"), SubResource("server")]
+next_instance_id = 10009

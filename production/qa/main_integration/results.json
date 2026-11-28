@@ -1,5 +1,5 @@
 {
-  "engine": "4.6.3.stable.official.7d41c59c4",
+  "engine": "4.7.2.stable.official.ed1daf0bf",
   "results": [
     {
       "suite": "desktop",
@@ -20,26 +20,20 @@
       "success": true
     },
     {
-      "suite": "particle_fluid",
-      "script": "tests/particle_fluid_2d/run_particle_fluid_tests.gd",
-      "exit_code": 0,
-      "success": true
-    },
-    {
-      "suite": "stability",
-      "script": "tests/cat_bar/run_cat_bar_stability.gd",
-      "exit_code": 0,
-      "success": true
-    },
-    {
-      "suite": "performance",
-      "script": "tests/cat_bar/run_cat_bar_performance.gd",
+      "suite": "gdesigner_runtime",
+      "script": "tests/integration/test_gdesigner_runtime.gd",
       "exit_code": 0,
       "success": true
     },
     {
       "suite": "cat_bar",
       "script": "tests/cat_bar/run_cat_bar_tests.gd",
+      "exit_code": 0,
+      "success": true
+    },
+    {
+      "suite": "particle_fluid",
+      "script": "tests/particle_fluid_2d/run_particle_fluid_tests.gd",
       "exit_code": 0,
       "success": true
     },
@@ -52,6 +46,18 @@
     {
       "suite": "assets",
       "script": "tests/cat_bar/run_asset_validation.gd",
+      "exit_code": 0,
+      "success": true
+    },
+    {
+      "suite": "stability",
+      "script": "tests/cat_bar/run_cat_bar_stability.gd",
+      "exit_code": 0,
+      "success": true
+    },
+    {
+      "suite": "performance",
+      "script": "tests/cat_bar/run_cat_bar_performance.gd",
       "exit_code": 0,
       "success": true
     }

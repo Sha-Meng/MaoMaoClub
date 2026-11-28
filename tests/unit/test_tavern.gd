@@ -2,7 +2,7 @@ extends RefCounted
 
 
 func run(test: SceneTree) -> void:
-	var checks: Array[Callable] = [_test_catalog, _test_layout, _test_cycle, _test_reward_once, _test_drag_worker, _test_drag_customer, _test_move_occupied_chair, _test_move_shop, _test_remove_chair, _test_social, _test_checkpoint, _test_legacy_save, _test_soak]
+	var checks: Array[Callable] = [_test_catalog, _test_designer_cast, _test_layout, _test_cycle, _test_reward_once, _test_drag_worker, _test_drag_customer, _test_move_occupied_chair, _test_move_shop, _test_remove_chair, _test_social, _test_checkpoint, _test_legacy_save, _test_soak]
 	for method: Callable in checks:
 		var before: int = test.failures.size()
 		method.call(test)
@@ -34,6 +34,61 @@ func _test_catalog(test: SceneTree) -> void:
 		builds.append(str(profile["body"]))
 	test.check(traits.size() == 9 and builds.size() == 9, "角色个性资料齐全")
 	test.check(float(CastCatalog.profile("customer_dog")["height"]) > float(CastCatalog.profile("customer_squirrel")["height"]), "领带狗比松鼠瘦高")
+
+
+func _test_designer_cast(test: SceneTree) -> void:
+	var library: GDActorLibraryRes = CastCatalog.LIBRARY
+	var roster: Array[String] = CastCatalog.all_ids()
+	test.check(CastCatalog.validation_errors.is_empty(), "正式演员库通过运行时校验")
+	test.check(library.archetypes.size() == roster.size() and CastCatalog.PROFILES.size() == roster.size(), "演员库完整覆盖轮转顾客和岗位")
+	for actor: TavernCastActor in library.archetypes:
+		test.check(actor.profile_id in roster and actor.stable_id == 1000 + roster.find(actor.profile_id), "演员编号与存档键配对：" + actor.profile_id)
+		var data: Dictionary = CastCatalog.profile(actor.profile_id)
+		test.check(data["name"] == actor.display_name and data["portrait"] == actor.character_texture, "游戏使用演员库的显示名和站姿")
+		test.check(data.sheet in [0, 1, 2] and data.row in [0, 1, 2] and data.height > 0.0, "角色图集区域与身高有效")
+		var preview: Sprite2D = actor.editor_get_catalog_thumbnail_prefab().instantiate() as Sprite2D
+		test.check(preview != null and preview.texture == data["portrait"], "演员页预览引用游戏中的同一站姿")
+		preview.free()
+
+	# 编辑器可以重排和改名。用独立的资源副本模拟保存后的下一次加载。
+	var registry: GDArchetypeRes.ArchetypeRegistry = GDArchetypeRes.ArchetypeRegistry.new(library.archetypes)
+	var source: TavernCastActor = registry.find_by_stable_id(1008) as TavernCastActor
+	var edited: TavernCastActor = source.duplicate(true) as TavernCastActor
+	var original_name: String = CastCatalog.profile(edited.profile_id)["name"]
+	edited.editor_set_display_name("演员改名回归")
+	var replacement: Texture2D = (library.archetypes.front() as TavernCastActor).character_texture
+	edited.character_texture = replacement
+	for attribute: GDCustomAttributeDef in edited.custom_attributes:
+		if attribute.tag == "reply":
+			attribute.default_string = "新的回应"
+		elif attribute.tag == "speed":
+			attribute.default_float = 117.0
+	var edited_library: GDActorLibraryRes = GDActorLibraryRes.new()
+	edited_library.archetypes = library.archetypes.duplicate()
+	edited_library.archetypes.erase(source)
+	edited_library.archetypes.push_front(edited)
+	var errors: PackedStringArray = []
+	var profiles: Dictionary[String, Dictionary] = CastCatalog.profiles_from_library(edited_library, errors)
+	test.check(errors.is_empty(), "编辑器重排和改名后仍是有效营业资料")
+	test.check(profiles[edited.profile_id]["name"] == edited.display_name and profiles[edited.profile_id]["reply"] == "新的回应", "策划修改的资料按旧存档键读取")
+	var edited_preview: Sprite2D = edited.editor_get_catalog_thumbnail_prefab().instantiate() as Sprite2D
+	test.check(profiles[edited.profile_id]["portrait"] == replacement and edited_preview.texture == replacement, "编辑站姿纹理同步到游戏与演员预览")
+	edited_preview.free()
+	var loaded_profiles: Dictionary[String, Dictionary] = CastCatalog.PROFILES
+	CastCatalog.PROFILES = profiles
+	var server: TavernPerson = TavernPerson.new()
+	server.profile_id = "server"
+	server.carrying = true
+	server.walk_to(Vector2(200.0, TavernLayout.GROUND), 0.5)
+	CastCatalog.PROFILES = loaded_profiles
+	test.check(is_equal_approx(server.position.x, 58.5) and server.action == "carry_tray", "服务员持盘的实际位移使用重新读取的行走速度")
+	test.check(CastCatalog.profile(edited.profile_id)["name"] == original_name and CastCatalog.profile(edited.profile_id)["reply"] != "新的回应", "编辑副本不会修改已加载的正式演员库")
+	test.check(CastCatalog.profile("无效标识") == CastCatalog.profile("customer_dog"), "保留未知人物的资料查询回退")
+	edited.custom_attributes.clear()
+	edited_library.archetypes = [edited, edited]
+	CastCatalog.profiles_from_library(edited_library, errors)
+	var report: String = "\n".join(errors)
+	test.check(report.contains("重复的演员编号") and report.contains("缺少营业角色 customer_dog") and report.contains("属性 height 缺失"), "在营业前报告重复编号、缺失角色与缺失属性")
 
 
 func _test_layout(test: SceneTree) -> void:
@@ -210,6 +265,12 @@ func _test_legacy_save(test: SceneTree) -> void:
 	model.restore({"coins": 123, "business_xp": 9, "served_customers_total": 8})
 	test.check(model.coins == 123 and model.business_xp == 9 and model.served_total == 8, "旧版经济迁移保留")
 	test.check(model.people.size() == 3 and model.layout.chair_ids().size() == 4, "旧档补齐新场景")
+	model.restore({"tavern": {"roster": 5, "people": [
+		{"id": "guest_67", "profile": "customer_fox", "state": "entering"},
+		{"id": "guest_68", "profile": "unknown_guest", "state": "entering"},
+	]}})
+	test.check(model.people.has("guest_67") and (model.people["guest_67"] as TavernPerson).profile_id == "customer_fox", "旧检查点按原有文本键恢复狐狸顾客")
+	test.check(not model.people.has("guest_68") and model.spawn_guest().profile_id == "customer_raccoon", "剔除未知角色后继续旧检查点的轮转顺序")
 
 
 func _test_soak(test: SceneTree) -> void:

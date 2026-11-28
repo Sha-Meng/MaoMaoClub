@@ -1,0 +1,108 @@
+[gd_resource type="Resource" script_class="GDLevelSceneRes" format=3 uid="uid://g3eoy0e3ktok"]
+
+[ext_resource type="Script" uid="uid://dkgt08sbyaf0q" path="res://addons/gdesigner_tools/level_editor/runtime/gd_level_scene_res.gd" id="1_level"]
+[ext_resource type="Resource" path="res://game_res/level/libraries/cat_bar_service.tres" id="2_library"]
+[ext_resource type="Script" uid="uid://wkj2yrjl0ix4" path="res://addons/gdesigner_tools/level_editor/runtime/gd_placement_instance_res.gd" id="3_placement"]
+[ext_resource type="Resource" path="res://game_res/level/libraries/PlacementTypes.tres" id="4_types"]
+[ext_resource type="Script" uid="uid://b0ml5weordmax" path="res://addons/gdesigner_tools/actor_editor/runtime/gd_actor_reference_res.gd" id="5_ref"]
+[ext_resource type="Resource" uid="uid://dbilbvaj7v374" path="res://game_res/actors/cat_bar_staff.tres" id="6_staff"]
+
+[sub_resource type="Resource" id="Pickup"]
+script = ExtResource("3_placement")
+instance_id = 10000
+archetype_stable_id = 1000
+instance_name = "drink_pickup"
+display_name = "吧台交接点"
+position = Vector3(575, 203, 0)
+euler_angles = Vector3(0, 0, 0)
+scale = Vector3(1, 1, 1)
+initial_level = 1
+attribute_overrides = []
+extras = []
+actor_spawn_on_ready = true
+
+[sub_resource type="Resource" id="BoothA"]
+script = ExtResource("3_placement")
+instance_id = 10001
+archetype_stable_id = 1000
+instance_name = "booth_a"
+display_name = "卡座 A"
+position = Vector3(710, 392, 0)
+euler_angles = Vector3(0, 0, 0)
+scale = Vector3(1, 1, 1)
+initial_level = 1
+attribute_overrides = []
+extras = []
+actor_spawn_on_ready = true
+
+[sub_resource type="Resource" id="BoothB"]
+script = ExtResource("3_placement")
+instance_id = 10002
+archetype_stable_id = 1000
+instance_name = "booth_b"
+display_name = "卡座 B"
+position = Vector3(240, 398, 0)
+euler_angles = Vector3(0, 0, 0)
+scale = Vector3(1, 1, 1)
+initial_level = 1
+attribute_overrides = []
+extras = []
+actor_spawn_on_ready = true
+
+[sub_resource type="Resource" id="neko_ref"]
+resource_local_to_scene = true
+script = ExtResource("5_ref")
+library = ExtResource("6_staff")
+stable_id = 1000
+
+[sub_resource type="Resource" id="neko_spawn"]
+script = ExtResource("3_placement")
+instance_id = 10003
+archetype_stable_id = 1
+instance_name = "neko"
+display_name = "调酒师"
+position = Vector3(480, 166, 0)
+euler_angles = Vector3(0, 0, 0)
+scale = Vector3(1, 1, 1)
+initial_level = 1
+attribute_overrides = []
+extras = []
+actor_reference = SubResource("neko_ref")
+actor_spawn_on_ready = true
+
+[sub_resource type="Resource" id="worker_ref"]
+resource_local_to_scene = true
+script = ExtResource("5_ref")
+library = ExtResource("6_staff")
+stable_id = 1001
+
+[sub_resource type="Resource" id="worker_spawn"]
+script = ExtResource("3_placement")
+instance_id = 10004
+archetype_stable_id = 1
+instance_name = "worker"
+display_name = "服务员"
+position = Vector3(645, 167, 0)
+euler_angles = Vector3(0, 0, 0)
+scale = Vector3(1, 1, 1)
+initial_level = 1
+attribute_overrides = []
+extras = []
+actor_reference = SubResource("worker_ref")
+actor_spawn_on_ready = true
+
+[resource]
+script = ExtResource("1_level")
+layout_id = "cat_bar_hall"
+display_name = "猫猫酒吧大厅"
+scene_path = "res://game_res/level/editing/cat_bar_hall.tscn"
+logic_scene_path = "res://features/cat_bar/cat_bar.tscn"
+art_scene_path = "res://features/cat_bar/cat_bar_background.tscn"
+placements = [SubResource("Pickup"), SubResource("BoothA"), SubResource("BoothB"), SubResource("neko_spawn"), SubResource("worker_spawn")]
+archetype_library = ExtResource("2_library")
+placement_archetype_type_keywords = ExtResource("4_types")
+next_instance_id = 10005
+codec_data = {
+"camera_poses": [],
+"paths": []
+}
