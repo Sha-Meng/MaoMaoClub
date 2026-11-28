@@ -23,10 +23,10 @@ func _run() -> void:
 	actor.request_motion(1, false)
 	check(actor.clip == "start", "移动先进入起步")
 	actor.advance(float(actor.current_clip()["duration"]))
-	check(actor.clip == "walk" and is_equal_approx(actor.position_x, 7.4), "起步完成衔接步行并累计源动画位移")
+	check(actor.clip == "walk" and is_equal_approx(actor.position_x, 20.8), "起步完成衔接步行并累计源动画位移")
 	var start_x: float = actor.position_x
 	actor.advance(2.0)
-	check(is_equal_approx(actor.position_x - start_x, 44.0), "两个前后交替周期实际移动 44 逻辑像素")
+	check(is_equal_approx(actor.position_x - start_x, 108.0), "两个前后交替周期实际移动 108 逻辑像素")
 	actor.request_motion(0, true)
 	check(not actor.held, "行走中换杯先等待停步，避免手臂瞬间换姿")
 	actor.advance(2.0)
@@ -70,7 +70,7 @@ func _test_interrupted_start() -> void:
 	actor.request_motion(0, false)
 	actor.advance(1.5)
 	check(actor.clip == "idle", "起步中取消移动直接衔接停步，不强制再走完整周期")
-	check(is_equal_approx(actor.position_x, 17.0), "取消起步只包含起步和停步的必要位移")
+	check(is_equal_approx(actor.position_x, 47.0), "取消起步只包含起步和停步的必要位移")
 
 
 func _test_controls() -> void:
@@ -140,19 +140,19 @@ func _test_authored_contacts(data: Dictionary) -> void:
 				var a: float = float(frames[index]["feet"][0][0]) - float(frames[index]["feet"][1][0])
 				var next: int = (index + 1) % frames.size()
 				var b: float = float(frames[next]["feet"][0][0]) - float(frames[next]["feet"][1][0])
-				near_ahead = near_ahead or a > 2.0
-				far_ahead = far_ahead or a < -2.0
+				near_ahead = near_ahead or a > 20.0
+				far_ahead = far_ahead or a < -20.0
 				if a * b < 0.0:
 					cross_count += 1
-			check(near_ahead and far_ahead and cross_count == 2, "正常步行每周期两次经过，双腿前后交替 %s" % key)
+			check(near_ahead and far_ahead and cross_count == 2, "每周期两次交叉，前后脚距均能展开超过 20 px %s" % key)
 		for index: int in range(1, frames.size()):
 			for foot: int in range(2):
 				var previous: Dictionary = frames[index - 1]
 				var current: Dictionary = frames[index]
 				if bool(previous["feet"][foot][3]) and bool(current["feet"][foot][3]):
-					var a: float = float(previous["root_x"]) + float(previous["feet"][foot][0])
-					var b: float = float(current["root_x"]) + float(current["feet"][foot][0])
-					check(absf(a - b) < 0.00001, "制作数据中的支撑脚锁地 %s/%d/%d" % [key, index, foot])
+					var a: float = float(previous["root_x"]) + float(previous["support_points"][foot][0])
+					var b: float = float(current["root_x"]) + float(current["support_points"][foot][0])
+					check(absf(a - b) < 0.00001 and absf(float(current["support_points"][foot][1])) < 0.00001, "支撑接触点锁地，允许绕脚掌抬跟 %s/%d/%d" % [key, index, foot])
 	for suffix: String in ["", "_cup"]:
 		for pair: Array in [["start", "walk"], ["stop", "idle"]]:
 			var from: Array = data["clips"][str(pair[0]) + suffix]["frames"]

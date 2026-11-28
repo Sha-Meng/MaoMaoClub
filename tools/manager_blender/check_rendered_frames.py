@@ -37,8 +37,8 @@ def main():
             # 允许少量孤立胡须/抗锯齿，不允许分离成四肢大小的岛。
             if second>20: failures.append(f'{key}/{i}: 分离 alpha 区域 {second} px')
     for suffix in ('','_cup'):
-        for before,after in [('idle','start'),('start','walk'),('stop','idle')]:
-            i=0 if before=='idle' else data['clips'][before+suffix]['count']-1
+        for before,after in [('idle','start'),('start','walk'),('walk','stop'),('stop','idle')]:
+            i=0 if before in ('idle','walk') else data['clips'][before+suffix]['count']-1
             a=np.asarray(Image.open(FRAMES/f'{before+suffix}_{i:03d}.png')).astype(float)
             b=np.asarray(Image.open(FRAMES/f'{after+suffix}_000.png')).astype(float)
             # 比较预乘颜色，排除全透明背景 RGB 噪声。

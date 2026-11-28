@@ -6,26 +6,52 @@
   "crossing_cycles": {
     "walk": {
       "crossings": 2,
-      "min_far_minus_near": -7.000009298324585,
-      "max_far_minus_near": 15.000009059906006
+      "min_far_minus_near": -23.10146141052246,
+      "max_far_minus_near": 29.101460456848145
     },
     "walk_cup": {
       "crossings": 2,
-      "min_far_minus_near": -7.000009298324585,
-      "max_far_minus_near": 15.000009059906006
+      "min_far_minus_near": -23.10146141052246,
+      "max_far_minus_near": 29.101460456848145
     }
   },
   "max_folded_visible_body_faces": 0,
   "worst_fold": null,
   "signed_foot_spacing_range": [
-    -7.000009298324585,
-    15.000009059906006
+    -23.10146141052246,
+    29.101460456848145
   ],
   "max_pelvis_rotation": 0.0,
-  "max_target_error": 8.16102116314982e-06,
-  "max_support_drift": 2.1616617837949548e-06,
-  "max_cup_attachment_error": 7.62939453125e-06,
-  "max_bone_length_error": 9.5367431640625e-06,
+  "max_target_error": 5.439522886671746e-05,
+  "max_support_drift": 9.346008301491793e-06,
+  "max_cup_attachment_error": 6.67572021484375e-06,
+  "max_bone_length_error": 4.1961669921875e-05,
   "failures": [],
-  "success": true
+  "success": true,
+  "contact_knee_flex_degrees": [
+    {
+      "clip": "walk",
+      "frame": 0,
+      "side": "near",
+      "degrees": 19.42857554693882
+    },
+    {
+      "clip": "walk",
+      "frame": 15,
+      "side": "far",
+      "degrees": 19.42857554693882
+    },
+    {
+      "clip": "walk_cup",
+      "frame": 0,
+      "side": "near",
+      "degrees": 19.42857554693882
+    },
+    {
+      "clip": "walk_cup",
+      "frame": 15,
+      "side": "far",
+      "degrees": 19.42857554693882
+    }
+  ]
 }

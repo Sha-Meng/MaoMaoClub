@@ -92,7 +92,8 @@ func _draw() -> void:
 	draw_rect(Rect2(28, 286, 1064, 350), card)
 	draw_string(font, Vector2(48, 126), "常驻大小 · 约 88 px", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, ink)
 	draw_string(font, Vector2(48, 316), "2.5 倍观察 · 关节连接 / 脚步交替 / 酒杯跟手", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, ink)
-	var x: float = fposmod(player.position_x + 80.0, 200.0) - 80.0
+	# 自动走停行程约 209 px；回绕区间应足够宽，避免在一次演示中瞬移。
+	var x: float = fposmod(player.position_x + 90.0, 320.0) - 90.0
 	_draw_actor(Vector2(430 + x, 246), 1.0)
 	_draw_actor(Vector2(430 + x * 2.5, 609), 2.5)
 	draw_line(Vector2(48, 246), Vector2(1072, 246), muted, 1.0)
