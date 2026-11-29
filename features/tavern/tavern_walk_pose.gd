@@ -1,7 +1,7 @@
 extends RefCounted
 class_name TavernWalkPose
 
-# Bind landmarks on the unchanged complete portraits: near/far hip, knee, ankle.
+# 像素立绘的近侧与远侧髋、膝、踝绑定点。
 const JOINTS: Dictionary = {
 	"customer_squirrel": [[Vector2(-7,-24),Vector2(-8,-13),Vector2(-7,-4)], [Vector2(7,-24),Vector2(6,-13),Vector2(7,-4)]],
 	"customer_dog": [[Vector2(-5,-39),Vector2(-6,-22),Vector2(-5,-5)], [Vector2(17,-39),Vector2(17,-22),Vector2(17,-5)]],
@@ -34,13 +34,12 @@ static func foot_offset(person: TavernPerson, side: int) -> Vector2:
 	var phase: float = phase_for(person,side)
 	var stride: float = float(STRIDES[person.profile_id])
 	var track: float = track_shift(person,side)
-	var ground: float = 0.0 if side == 0 else (1.5 if person.profile_id == "server" and person.carrying else float(TavernGroundedGait.SOLE_DROP[person.profile_id]))
 	if phase < STANCE:
-		return Vector2(track+stride*(0.3-phase),ground)
+		return Vector2(track+stride*(0.3-phase),0.0)
 	var u: float = (phase-STANCE)/(1.0-STANCE)
 	var lift: float = 3.5 if person.profile_id in ["customer_dog","customer_fox","bartender"] else 2.5
 	var x: float = stride*(-0.3-0.4*u+3.0*u*u-2.0*u*u*u)
-	return Vector2(track+x,ground-lift*pow(sin(PI*u),2.0)*person.gait_lift)
+	return Vector2(track+x,-lift*pow(sin(PI*u),2.0)*person.gait_lift)
 
 static func foot_angle(person: TavernPerson, side: int) -> float:
 	var phase: float = phase_for(person,side)
@@ -76,7 +75,7 @@ static func evaluate(person: TavernPerson) -> Dictionary:
 	for side: int in range(2):
 		var hip: Vector2 = bindings[side][0]
 		hip_shifts.append(Vector2((center+(-2.0 if side==0 else 2.0)-hip.x)*alignment,0.0))
-	var down: float = 3.1 if person.profile_id=="customer_dog" else 2.6
+	var down: float = 3.1 if person.profile_id in ["customer_dog", "customer_fox", "bartender"] else 2.6
 	# Weight is accepted just AFTER contact; passing/up is the high point.
 	var body: Vector2 = Vector2(0.0,((down+1.0)*0.5+(down-1.0)*0.5*cos((person.walk_phase-0.30)*TAU*2.0))*person.gait_lift)
 	# Lower the pelvis enough to keep both feet reachable without stretching.
@@ -100,32 +99,32 @@ static func evaluate(person: TavernPerson) -> Dictionary:
 		var knee: Vector2 = solve_knee(hip,ankle,(bind[0] as Vector2).distance_to(bind[1]),(bind[1] as Vector2).distance_to(bind[2]))
 		legs.append({"bind":bind,"hip":hip,"knee":knee,"ankle":ankle,
 			"foot_top":float(TavernGroundedGait.ANATOMY[person.profile_id][1]),
-			"upper_angle":((bind[1] as Vector2)-(bind[0] as Vector2)).angle_to(knee-hip),
-			"lower_angle":((bind[2] as Vector2)-(bind[1] as Vector2)).angle_to(ankle-knee),
 			"foot_angle":foot_angle(person,side)})
 	return {"body":body,"legs":legs}
 
-static func row_transform(y: float, leg: Dictionary, body: Vector2) -> Transform2D:
+static func row_transform(y: float, leg: Dictionary, body: Vector2, hem: float) -> Transform2D:
 	var bind: Array = leg.bind
-	var joint: Vector2
-	var target: Vector2
-	var angle: float
-	if y < (bind[0] as Vector2).y+3.0:
-		joint = bind[0]
-		var blend: float = smoothstep(joint.y-5.0,joint.y+3.0,y)
-		target = joint+body+((leg.hip as Vector2)-joint-body)*blend
-		angle = float(leg.upper_angle)*blend
-	elif y < (bind[1] as Vector2).y+3.0:
-		joint = bind[1]
-		target = leg.knee
-		angle = lerp_angle(float(leg.upper_angle),float(leg.lower_angle),smoothstep(joint.y-3.0,joint.y+3.0,y))
-	else:
-		joint = bind[2]
-		target = leg.ankle
-		var start: float = maxf((bind[1] as Vector2).y+3.0,float(leg.foot_top)-5.0)
-		angle = lerp_angle(float(leg.lower_angle),float(leg.foot_angle),smoothstep(start,float(leg.foot_top),y))
-	var transform: Transform2D = Transform2D(angle,Vector2.ZERO)
-	transform.origin = target-transform.basis_xform(joint)
-	if y < (bind[0] as Vector2).y-5.0:
-		return Transform2D(0.0,body)
+	var hip: Vector2 = bind[0]
+	var knee: Vector2 = bind[1]
+	var ankle: Vector2 = bind[2]
+	var foot := Transform2D(float(leg.foot_angle), Vector2.ZERO)
+	foot.origin = (leg.ankle as Vector2) - foot.basis_xform(ankle)
+	var shoe_top := float(leg.foot_top)
+	if y >= shoe_top:
+		return foot
+	# 从原画中的髋部连续过渡到鞋口。腿根仍藏在衣摆后，三分之四视角只投影部分屈膝量。
+	var root_y := minf(hem - 4.0, hip.y)
+	var t := clampf(inverse_lerp(root_y, shoe_top, y), 0.0, 1.0)
+	var bend: Vector2 = leg.knee - (leg.hip as Vector2).lerp(leg.ankle, inverse_lerp(hip.y, ankle.y, knee.y))
+	var hip_shift := (leg.hip as Vector2) - hip - body
+	var root_offset := body + hip_shift * 0.45
+	var axis := Vector2(ankle.x, y)
+	var offset := root_offset.lerp(foot * axis - axis, t)
+	var knee_forward := bend.x * 0.42
+	offset.x += 4.0 * t * (1.0 - t) * knee_forward
+	# 裤纹随腿的倾角转动。鞋口和髋部逐渐收角，避免斜步把裤管切成平行四边形。
+	var slope := (foot.origin.x - root_offset.x + 4.0 * (1.0 - 2.0*t) * knee_forward) / (shoe_top - root_y)
+	var angle := float(leg.foot_angle) * t - clampf(atan(slope), -0.35, 0.35) * sin(PI*t)
+	var transform := Transform2D(angle, Vector2.ZERO)
+	transform.origin = axis + offset - transform.basis_xform(axis)
 	return transform

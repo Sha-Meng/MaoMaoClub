@@ -1,0 +1,6 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://features/tavern/tavern_paint.gdshader" id="paint"]
+
+[resource]
+shader = ExtResource("paint")

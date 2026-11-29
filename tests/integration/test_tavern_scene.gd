@@ -19,6 +19,19 @@ func run(test: SceneTree) -> void:
 	for id: String in CastCatalog.all_ids():
 		var regions: Array = scene.world.art.frames[id]
 		test.check(regions.size() == 6, "每位人物六种基础姿势: " + id)
+	# 上岗的是抽取到的任意体型，三只猫都要从站姿切换为持物工作姿势。
+	for body: String in CastCatalog.STAFF_IDS:
+		var worker := TavernPerson.new()
+		worker.profile_id = body
+		worker.state = "working"
+		worker.action = "mix_drink"
+		var shake := scene.world.art.pose_for(worker)
+		test.check(not scene.world.art.uses_walk_animation(worker), "调酒手势进入工作图集: " + body)
+		worker.action = "pour_drink"
+		test.check(not scene.world.art.uses_walk_animation(worker) and scene.world.art.pose_for(worker) != shake, "倒酒独立于摇壶: " + body)
+	var neon := TavernArt.NEON.get_image()
+	test.check(neon.get_size() == Vector2i(TavernLayout.SHOP_SIZE) and neon.get_used_rect().has_area(), "灯管与立面像素一一对应")
+	test.check(neon.get_pixel(220, 100).a == 0.0 and neon.get_pixel(220, 155).a == 0.0, "服务窗口与柜面保持独立遮挡")
 	# 开张：摆桌 + 上岗，再推进营业。
 	while scene.simulation.stored_table_sets() > 0 and not scene.simulation.place_table_set().is_empty():
 		pass

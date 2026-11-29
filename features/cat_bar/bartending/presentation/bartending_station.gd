@@ -1,6 +1,13 @@
 extends Control
 class_name BartendingStation
 
+const FEEDBACK_TEXT := {
+	&"session_started": "已备好调酒台", &"liquid_poured": "已量取基酒", &"measure_transferred": "基酒已入杯",
+	&"ice_dropped": "已加冰", &"spice_sprinkled": "已加入配料", &"stirred": "搅拌完成",
+	&"seal_toggled": "杯盖已切换", &"shake_started": "开始摇匀", &"shake_completed": "已摇匀",
+	&"pour_started": "正在倒杯", &"drink_poured": "成品已装杯"
+}
+
 signal drink_ready(result: DrinkResult)
 signal interaction_feedback(success: bool, reason: String, feedback_id: StringName)
 signal session_cancelled
@@ -501,6 +508,7 @@ func _build_paw_cursor() -> void:
 	_paw_grab_texture.region = Rect2(frame_width, 0.0, frame_width, CAT_PAWS_TEXTURE.get_height())
 	_paw_cursor = TextureRect.new()
 	_paw_cursor.name = "CatPawCursor"
+	_paw_cursor.material = preload("res://features/tavern/tavern_paint.tres")
 	_paw_cursor.size = Vector2(126.0, 82.0)
 	_paw_cursor.pivot_offset = _paw_cursor.size * 0.5
 	_paw_cursor.rotation = PI
@@ -517,35 +525,38 @@ func _build_paw_cursor() -> void:
 func _build_recipe_note() -> void:
 	var note := PanelContainer.new()
 	note.name = "RecipeNote"
-	note.position = Vector2(302.0, 4.0)
-	note.size = Vector2(356.0, 48.0)
+	note.position = Vector2(266, 4)
+	note.size = Vector2(428, 42)
 	note.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.12, 0.065, 0.07, 0.84)
-	style.border_color = Color(0.95, 0.64, 0.28, 0.72)
-	style.set_border_width_all(2)
-	style.set_corner_radius_all(9)
+	var style := TavernTheme.frame(TavernTheme.PAPER, TavernTheme.BRASS)
 	note.add_theme_stylebox_override("panel", style)
 	add_child(note)
+	var row := HBoxContainer.new()
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_theme_constant_override("separation", 9)
+	note.add_child(row)
+	var nameplate := Label.new()
+	nameplate.text = "月夜猫语"
+	nameplate.add_theme_stylebox_override("normal", TavernTheme.frame(TavernTheme.PANEL_RAISED, TavernTheme.INK))
+	nameplate.add_theme_color_override("font_color", TavernTheme.TEXT)
+	nameplate.add_theme_font_size_override("font_size", 16)
+	row.add_child(nameplate)
 	var label := Label.new()
-	label.text = "月夜猫语｜月光金酒 30 · 暮色甜酒 30 · 冰×2 · 猫薄荷×1\n量取 → 封盖 → Shake → 倒杯"
+	label.text = "月光金酒 30 ml · 暮色甜酒 30 ml · 冰×2 · 猫薄荷×1\n量取 → 搅拌 → 封盖 → 摇匀 → 倒杯"
 	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	label.add_theme_font_size_override("font_size", 13)
-	label.add_theme_color_override("font_color", Color("ffe0a3"))
-	note.add_child(label)
+	label.add_theme_color_override("font_color", TavernTheme.INK)
+	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(label)
 
 
 func _build_context_panel() -> void:
 	_context_panel = PanelContainer.new()
 	_context_panel.name = "ContextCard"
-	_context_panel.position = Vector2(22.0, 24.0)
+	_context_panel.position = Vector2(18, 302)
 	_context_panel.size = Vector2(275.0, 108.0)
 	_context_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.055, 0.035, 0.045, 0.92)
-	style.border_color = Color(0.82, 0.57, 0.3, 0.9)
-	style.set_border_width_all(2)
-	style.set_corner_radius_all(10)
+	var style := TavernTheme.frame(TavernTheme.PANEL, TavernTheme.BRASS, 2)
 	style.content_margin_left = 12.0
 	style.content_margin_right = 12.0
 	style.content_margin_top = 8.0
@@ -555,16 +566,16 @@ func _build_context_panel() -> void:
 	_context_label = Label.new()
 	_context_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_context_label.add_theme_font_size_override("font_size", 14)
-	_context_label.add_theme_color_override("font_color", Color("fff0cf"))
+	_context_label.add_theme_color_override("font_color", TavernTheme.TEXT)
 	_context_panel.add_child(_context_label)
 	_context_panel.visible = false
 
 
 func _build_diegetic_items() -> void:
-	_add_station_surface(Rect2(215.0, 43.0, 139.0, 84.0), 0.56)
-	_add_station_surface(Rect2(548.0, 43.0, 98.0, 84.0), 0.56)
-	_add_station_surface(Rect2(168.0, 176.0, 151.0, 64.0), 0.44)
-	_add_station_surface(Rect2(592.0, 151.0, 305.0, 94.0), 0.44)
+	_add_station_surface(Rect2(217, 112, 132, 5), TavernTheme.BRASS)
+	_add_station_surface(Rect2(551, 112, 91, 5), TavernTheme.BRASS)
+	_add_station_surface(Rect2(168, 220, 145, 12), TavernTheme.PANEL_RAISED)
+	_add_station_surface(Rect2(594, 222, 293, 14), TavernTheme.PANEL_RAISED)
 	var layout := content_catalog.station_layout
 	for slot: StationSlotDefinition in layout.enabled_slots():
 		var item := _add_content_item(slot, layout.position_for(slot.placement_id, slot.anchor_pixels))
@@ -592,6 +603,7 @@ func _attach_jigger_fill(jigger: DiegeticDragItem) -> void:
 func _attach_shaker(shaker: DiegeticDragItem) -> void:
 	_vessel_view = ShakerVesselView.new()
 	_vessel_view.name = "ShakerVesselView"
+	_vessel_view.material = preload("res://features/tavern/tavern_paint.tres")
 	_vessel_view.position = shaker.size * 0.5 + Vector2(0.0, 2.0)
 	_vessel_view.vessel_size = Vector2(48.0, 72.0)
 	_vessel_view.body_texture = SHAKER_OPEN_TEXTURE
@@ -612,6 +624,7 @@ func _attach_serving_glass(glass_item: DiegeticDragItem) -> void:
 	var glass_definition := _content.get_glass(glass_item.content_id)
 	_serving_glass_view = ServingGlassViewType.new()
 	_serving_glass_view.name = "ServingGlassView"
+	_serving_glass_view.material = preload("res://features/tavern/tavern_paint.tres")
 	_serving_glass_view.glass_texture = glass_definition.icon_texture
 	_serving_glass_view.capacity_ml = glass_definition.capacity_ml
 	_serving_glass_view.glass_size = Vector2(50.0, 70.0)
@@ -619,19 +632,14 @@ func _attach_serving_glass(glass_item: DiegeticDragItem) -> void:
 	glass_item.add_child(_serving_glass_view)
 
 
-func _add_station_surface(rect: Rect2, alpha: float) -> void:
+func _add_station_surface(rect: Rect2, fill: Color) -> void:
 	var surface := Panel.new()
 	surface.position = rect.position
 	surface.size = rect.size
 	surface.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	surface.z_index = -5
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.22, 0.075, 0.025, alpha)
-	style.border_color = Color(0.64, 0.36, 0.15, minf(alpha + 0.12, 0.82))
-	style.set_border_width_all(1)
-	style.set_corner_radius_all(3)
-	style.shadow_color = Color(0.015, 0.008, 0.006, 0.34)
-	style.shadow_size = 2
+	var style := TavernTheme.frame(fill, TavernTheme.INK, 1, 1)
+	style.border_width_bottom = 2
 	surface.add_theme_stylebox_override("panel", style)
 	add_child(surface)
 
@@ -639,31 +647,31 @@ func _add_station_surface(rect: Rect2, alpha: float) -> void:
 func _build_feedback() -> void:
 	_instruction_label = Label.new()
 	_instruction_label.name = "Instruction"
-	_instruction_label.position = Vector2(270.0, 485.0)
-	_instruction_label.size = Vector2(500.0, 24.0)
+	_instruction_label.position = Vector2(240, 486)
+	_instruction_label.size = Vector2(480, 24)
 	_instruction_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_instruction_label.add_theme_font_size_override("font_size", 15)
-	_instruction_label.add_theme_color_override("font_color", Color("ffe2a4"))
-	_instruction_label.add_theme_color_override("font_outline_color", Color(0.04, 0.02, 0.025, 0.96))
+	_instruction_label.add_theme_color_override("font_color", TavernTheme.PAPER)
+	_instruction_label.add_theme_color_override("font_outline_color", TavernTheme.INK)
 	_instruction_label.add_theme_constant_override("outline_size", 5)
 	_instruction_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_instruction_label)
 	_status_label = Label.new()
 	_status_label.name = "Feedback"
-	_status_label.position = Vector2(210.0, 510.0)
+	_status_label.position = Vector2(170, 510)
 	_status_label.size = Vector2(620.0, 25.0)
 	_status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_status_label.add_theme_font_size_override("font_size", 13)
-	_status_label.add_theme_color_override("font_outline_color", Color(0.04, 0.02, 0.025, 0.98))
+	_status_label.add_theme_color_override("font_outline_color", TavernTheme.INK)
 	_status_label.add_theme_constant_override("outline_size", 5)
 	_status_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_status_label)
 	var exit_hint := Label.new()
 	exit_hint.position = Vector2(22.0, 505.0)
 	exit_hint.text = "Esc  清空本杯"
-	exit_hint.add_theme_color_override("font_color", Color("d9b77c"))
-	exit_hint.add_theme_color_override("font_outline_color", Color(0.04, 0.02, 0.025, 0.98))
-	exit_hint.add_theme_constant_override("outline_size", 4)
+	exit_hint.add_theme_color_override("font_color", TavernTheme.TEXT)
+	exit_hint.add_theme_color_override("font_outline_color", TavernTheme.INK)
+	exit_hint.add_theme_stylebox_override("normal", TavernTheme.frame(TavernTheme.INK, TavernTheme.BRASS))
 	exit_hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(exit_hint)
 
@@ -1160,8 +1168,9 @@ func _finish_action() -> void:
 
 func _set_feedback(result: InteractionResult) -> void:
 	if _status_label != null:
-		_status_label.text = "✓ %s" % result.feedback_id if result.success else "× %s" % result.reason
-		_status_label.add_theme_color_override("font_color", Color("aef3bd") if result.success else Color("ffaaa2"))
+		_status_label.text = "✓ %s" % FEEDBACK_TEXT.get(result.feedback_id, "操作完成") if result.success else "× %s" % result.reason
+		_status_label.visible = result.feedback_id != &"session_started" or not result.success
+		_status_label.add_theme_color_override("font_color", TavernTheme.SAGE if result.success else TavernTheme.CORAL)
 	interaction_feedback.emit(result.success, result.reason, result.feedback_id)
 
 

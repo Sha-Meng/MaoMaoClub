@@ -2,6 +2,15 @@ extends SceneTree
 
 const FOLDER: String = "res://production/qa/grounded_walk"
 
+# 每种立绘各选一块原来容易被拖扯的尾毛、衣料或手持物，坐标相对脚底。
+const STABLE_PATCHES: Dictionary[String, Rect2i] = {
+	"customer_squirrel": Rect2i(-33,-23,7,6), "customer_dog": Rect2i(1,-48,6,6),
+	"customer_capybara": Rect2i(-5,-32,8,8), "customer_fox": Rect2i(-29,-22,9,6),
+	"customer_rabbit": Rect2i(-4,-18,17,7), "customer_raccoon": Rect2i(-28,-22,8,9),
+	"manager": Rect2i(28,-53,11,11), "bartender": Rect2i(-31,-20,6,6),
+	"server": Rect2i(-3,-20,14,7), "server_carry": Rect2i(16,-38,18,8),
+}
+
 class Actor:
 	extends Node2D
 	var art: TavernWalkArt = TavernWalkArt.new()
@@ -90,8 +99,12 @@ func _run() -> void:
 		var head_rect: Rect2i = Rect2i(80, head_top, 440, floori(448.0+head_end*4.0)-head_top)
 		var first_head: PackedByteArray = PackedByteArray()
 		var head_changes: int = 0
-		for phase: int in range(32):
-			person.walk_phase = float(phase)/32.0
+		var patch := STABLE_PATCHES[key]
+		var patch_rect := Rect2i(Vector2i(300, 448) + patch.position * 4, patch.size * 4)
+		var first_patch := PackedByteArray()
+		var patch_changes := 0
+		for phase: int in range(TavernGroundedGait.PHASE_STEPS):
+			person.walk_phase = float(phase) / TavernGroundedGait.PHASE_STEPS
 			person.action = "idle_stand" if phase % 2 else "walk"
 			# Register the deliberate weight shift; the head must retain its pixels,
 			# not remain frozen in world space as the previous stiff walk required.
@@ -99,7 +112,16 @@ func _run() -> void:
 			actor.queue_redraw()
 			await process_frame
 			await RenderingServer.frame_post_draw
-			var head: PackedByteArray = viewport.get_texture().get_image().get_region(head_rect).get_data()
+			var frame := viewport.get_texture().get_image()
+			var head := frame.get_region(head_rect).get_data()
+			var sample := frame.get_region(patch_rect)
+			var pixels := sample.get_data()
+			if phase == 0:
+				first_patch = pixels
+				if not sample.get_used_rect().has_area():
+					errors.append("检视区域未覆盖角色: " + key)
+			elif pixels != first_patch:
+				patch_changes += 1
 			if phase == 0:
 				first_head = head
 			else:
@@ -110,7 +132,9 @@ func _run() -> void:
 			report.samples += 1
 		if head_changes != 0:
 			errors.append("站走/完整循环头部像素改变: %s/%d" % [key,head_changes])
-		report.variants[key] = {"maximum_raster_foot_drift": worst_drift, "head_region_changes": head_changes,"drift_details":drift_details}
+		if patch_changes != 0:
+			errors.append("尾部、衣料或持物纹理改变: %s/%d" % [key,patch_changes])
+		report.variants[key] = {"stable_patch_changes":patch_changes, "maximum_raster_foot_drift": worst_drift, "head_region_changes": head_changes,"drift_details":drift_details}
 	report.errors = errors
 	report.success = errors.is_empty()
 	var output: FileAccess = FileAccess.open(FOLDER + "/pixel_contact.json", FileAccess.WRITE)

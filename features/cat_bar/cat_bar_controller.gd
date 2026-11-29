@@ -391,7 +391,10 @@ func _update_mode_label() -> void:
 		if not _service_layout_ready:
 			_mode_label.text = "调酒暂停：请检查大厅和工作台配置"
 			return
-		_mode_label.text = "模式：场景调酒" if _mode_controller.mode == CatBarModeController.Mode.OVERVIEW else "模式：%s" % CatBarModeController.Mode.keys()[_mode_controller.mode]
+		match _mode_controller.mode:
+			CatBarModeController.Mode.SERVING: _mode_label.text = "正在送酒"
+			CatBarModeController.Mode.PHONE_OPEN: _mode_label.text = "查看手机"
+			_: _mode_label.text = "大厅调酒"
 
 
 func _on_wechat_state_changed() -> void:
@@ -414,9 +417,10 @@ func _style_world_controls() -> void:
 	_bar_hotspot.add_theme_color_override("font_color", Color(0.95, 0.78, 0.54, 0.72))
 	_bar_hotspot.add_theme_color_override("font_hover_color", Color("ffe0a0"))
 	_bar_hotspot.add_theme_font_size_override("font_size", 17)
-	_mode_label.add_theme_color_override("font_color", Color("f6d8a2"))
-	_mode_label.add_theme_color_override("font_outline_color", Color(0.04, 0.02, 0.025, 0.95))
-	_mode_label.add_theme_constant_override("outline_size", 5)
+	_mode_label.add_theme_color_override("font_color", TavernTheme.TEXT)
+	_mode_label.add_theme_stylebox_override("normal", TavernTheme.frame(TavernTheme.PANEL, TavernTheme.BRASS))
+	_mode_label.add_theme_font_size_override("font_size", 14)
+	_mode_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 
 
 func _sync_scene_grab_sources() -> void:

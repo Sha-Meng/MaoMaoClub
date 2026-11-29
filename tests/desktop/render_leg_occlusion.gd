@@ -30,7 +30,7 @@ func _run() -> void:
 		actor.position.x = panel*CELL.x
 		viewport.add_child(actor)
 		actors.append(actor)
-	var art: TavernWalkArt = TavernWalkArt.new()
+
 	var report: Dictionary = {"variants":{},"samples":0,"overlap_pixels":0,"wrong_order_pixels":0,"errors":[]}
 	for key: String in TavernWalkArt.SHEETS:
 		var person: TavernPerson = TavernPerson.new()
@@ -41,6 +41,7 @@ func _run() -> void:
 		person.walk_cycles = 2.0
 		person.action = "walk"
 		var source: Image = (load("res://assets/tavern/grounded/"+key+".png") as Texture2D).get_image()
+		var cut := TavernGroundedGait.CUTS[key]
 		var split: int = roundi(160.0+float(TavernGroundedGait.ANATOMY[person.profile_id][2])*2.0)
 		# Source-left is camera-near in all ten reviewed three-quarter portraits.
 		# Preserve actual portrait alpha; label near red / far blue for visibility.
@@ -49,12 +50,16 @@ func _run() -> void:
 			for y: int in range(source.get_height()):
 				for x: int in range(source.get_width()):
 					var near: bool = x < split
+					# 仅给腿脚染标记；衣摆在两条腿前方，尾巴在腿后方。
+					var local := (Vector2(x + 0.5, y + 0.5) - Vector2(160, 224)) / 2.0
+					if local.y < cut.x or (local.x < cut.y and local.y < cut.z):
+						continue
 					var alpha: float = source.get_pixel(x,y).a
 					if (panel == 0 and not near) or (panel == 1 and near):
 						alpha = 0.0
 					marked.set_pixel(x,y,Color(1.0 if near else 0.0,0.0,0.0 if near else 1.0,alpha))
 			actors[panel].person = person
-			actors[panel].bounds = art.frames[key][TavernWalkArt.IDLE_FRAME].bounds
+			actors[panel].bounds = Rect2((Vector2(source.get_used_rect().position) - Vector2(160, 224)) / 2.0, Vector2(source.get_used_rect().size) / 2.0)
 			actors[panel].texture = ImageTexture.create_from_image(marked)
 		var overlap: int = 0
 		var incorrect: int = 0

@@ -12,11 +12,11 @@ signal interaction_changed
 
 const TABS: Array[String] = ["酒单", "研发", "猫猫", "建造", "经营"]
 const PANEL_SIZE := Vector2(436.0, 268.0)
-const TEXT: Color = Color("f1dfbd")
-const DIM: Color = Color("b9a583")
-const GOOD: Color = Color("bfe3a2")
-const WARN: Color = Color("f0a67c")
-const GOLD: Color = Color("ffd978")
+const TEXT: Color = TavernTheme.TEXT
+const DIM: Color = TavernTheme.MUTED
+const GOOD: Color = TavernTheme.SAGE
+const WARN: Color = TavernTheme.CORAL
+const GOLD: Color = TavernTheme.GOLD
 const SCALES: Array[float] = [0.8, 1.0, 1.2]
 const BOTTLENECK_NAMES: Dictionary = {"none": "数据还不够", "closed": "没有开张", "traffic": "客流吸引", "efficiency": "调酒效率", "seat": "座位"}
 
@@ -62,12 +62,12 @@ func configure(model: TavernSimulation, world_view: TavernWorldView) -> void:
 	simulation = model
 	world = world_view
 	size = Vector2(simulation.layout.width, TavernLayout.HEIGHT)
-	_plate = _make_strip("AssetPlate", Color(0.16, 0.12, 0.09, 0.9))
+	_plate = _make_strip("AssetPlate", TavernTheme.INK)
 	_plate_label = _plate.get_child(0) as Label
-	_banner = _make_strip("TutorialBanner", Color(0.33, 0.23, 0.1, 0.94))
+	_banner = _make_strip("TutorialBanner", TavernTheme.PANEL_RAISED)
 	_banner_label = _banner.get_child(0) as Label
-	_banner_label.add_theme_color_override("font_color", Color("ffe9b0"))
-	_toast = _make_strip("Toast", Color(0.2, 0.27, 0.2, 0.94))
+	_banner_label.add_theme_color_override("font_color", TavernTheme.TEXT)
+	_toast = _make_strip("Toast", TavernTheme.PANEL)
 	_toast_label = _toast.get_child(0) as Label
 	_build_panel()
 	simulation.progress.changed.connect(func() -> void: _dirty = true)
@@ -107,10 +107,10 @@ func _make_strip(id: String, fill: Color) -> PanelContainer:
 	var strip := PanelContainer.new()
 	strip.name = id
 	strip.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	strip.add_theme_stylebox_override("panel", _style(fill))
+	strip.add_theme_stylebox_override("panel", TavernTheme.frame(fill, TavernTheme.BRASS))
 	var label := Label.new()
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	label.add_theme_color_override("font_color", Color("f4deb0"))
+	label.add_theme_color_override("font_color", TavernTheme.TEXT)
 	strip.add_child(label)
 	add_child(strip)
 	return strip
@@ -188,7 +188,7 @@ func refresh() -> void:
 	_panel.position = Vector2(clampf(shop.position.x - PANEL_SIZE.x - 10.0, 6.0, maxf(6.0, size.x - PANEL_SIZE.x - 6.0)), 6.0)
 	if not panel_open:
 		return
-	_title.text = "猫猫营地 · %d 级" % simulation.progress.level()
+	_title.text = "猫猫酒馆 · %d 级" % simulation.progress.level()
 	_wallet.text = "金币 %d" % simulation.progress.coins
 	var signature: String = _tab + "|" + _tab_signature()
 	if signature != _signature:
@@ -217,27 +217,33 @@ func _build_panel() -> void:
 	_panel.name = "TavernPanel"
 	_panel.custom_minimum_size = PANEL_SIZE
 	_panel.size = PANEL_SIZE
-	_panel.add_theme_stylebox_override("panel", _style(Color(0.14, 0.11, 0.09, 0.97)))
+	_panel.add_theme_stylebox_override("panel", TavernTheme.frame(TavernTheme.PANEL, TavernTheme.BRASS, 2, 3))
 	add_child(_panel)
 	var column := VBoxContainer.new()
 	column.add_theme_constant_override("separation", 4)
 	_panel.add_child(column)
+	var header_plate := PanelContainer.new()
+	header_plate.add_theme_stylebox_override("panel", TavernTheme.frame(TavernTheme.PAPER, TavernTheme.BRASS))
+	column.add_child(header_plate)
 	var header := HBoxContainer.new()
-	column.add_child(header)
-	_title = _label("", header, GOLD)
+	header_plate.add_child(header)
+	_title = _label("", header, TavernTheme.INK, 14)
 	_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_wallet = _label("", header, GOLD)
+	_wallet = _label("", header, TavernTheme.INK)
 	_button("PanelClose", "×", header).pressed.connect(func() -> void: set_panel_open(false))
 	var tabs := HBoxContainer.new()
 	tabs.add_theme_constant_override("separation", 3)
 	column.add_child(tabs)
 	for title_text: String in TABS:
 		var tab_button: Button = _button("Tab" + title_text, title_text, tabs)
+		tab_button.icon = TavernTheme.icon(TABS.find(title_text) as TavernTheme.Symbol)
+		tab_button.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 		tab_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		tab_button.pressed.connect(_select_tab.bind(title_text))
 		_tab_buttons[title_text] = tab_button
 	var scroll := ScrollContainer.new()
 	scroll.name = "Scroll"
+	TavernTheme.style_scroll(scroll)
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	column.add_child(scroll)
@@ -261,7 +267,9 @@ func _select_tab(title_text: String) -> void:
 	world.edit_mode = title_text == "建造" and panel_open
 	for key: String in _tab_buttons:
 		var button: Button = _tab_buttons[key] as Button
-		button.add_theme_color_override("font_color", GOLD if key == _tab else Color("d8c7a4"))
+		var active := key == _tab
+		button.add_theme_stylebox_override("normal", TavernTheme.button_face(TavernTheme.INK if active else TavernTheme.PANEL_RAISED, TavernTheme.BRASS if active else TavernTheme.RIM))
+		button.add_theme_color_override("font_color", GOLD if active else TEXT)
 	_signature = ""
 	refresh()
 	interaction_changed.emit()
@@ -450,6 +458,9 @@ func _build_cats_tab() -> void:
 	_label("把猫拖到吧台或保洁区也能上岗。调酒越高出杯越快，保洁越高收杯越快。", _content, DIM, 10)
 	for cat: TavernCat in progress.cats:
 		var row: HBoxContainer = _row()
+		var portrait := TavernIcon.make("cat", cat.body, 26.0)
+		portrait.self_modulate = cat.tint_color()
+		row.add_child(portrait)
 		var text: VBoxContainer = _column(row)
 		var name_row: HBoxContainer = HBoxContainer.new()
 		name_row.add_theme_constant_override("separation", 5)
@@ -466,7 +477,7 @@ func _build_cats_tab() -> void:
 			var choice: Button = _button("Cat%d_%s" % [cat.uid, station if not station.is_empty() else "idle"], str(option[1]), row)
 			choice.custom_minimum_size.x = 34.0
 			var active: bool = cat.station == station
-			choice.add_theme_color_override("font_color", GOLD if active else Color("d8c7a4"))
+			choice.add_theme_color_override("font_color", GOLD if active else TEXT)
 			choice.disabled = not station.is_empty() and not simulation.station_unlocked(station)
 			choice.pressed.connect(func() -> void:
 				if station.is_empty():
@@ -609,7 +620,7 @@ func _build_stats_tab() -> void:
 	_label("显示比例", system, DIM)
 	for index: int in range(SCALES.size()):
 		var choice: Button = _button("Scale%d" % index, "%d%%" % roundi(SCALES[index] * 100.0), system)
-		choice.add_theme_color_override("font_color", GOLD if is_equal_approx(simulation.display_scale, SCALES[index]) else Color("d8c7a4"))
+		choice.add_theme_color_override("font_color", GOLD if is_equal_approx(simulation.display_scale, SCALES[index]) else TEXT)
 		choice.pressed.connect(func() -> void:
 			simulation.display_scale = SCALES[index]
 			scale_requested.emit(simulation.display_scale)
@@ -646,11 +657,14 @@ func _button(id: String, text: String, parent: Node) -> Button:
 	result.custom_minimum_size.y = 22.0
 	result.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	result.add_theme_font_size_override("font_size", 11)
-	result.add_theme_color_override("font_color", Color("f6e3be"))
-	result.add_theme_color_override("font_disabled_color", Color("7d7163"))
+	result.add_theme_color_override("font_color", TEXT)
+	result.add_theme_color_override("font_disabled_color", Color("a2afa3"))
 	for state_name: String in ["normal", "hover", "pressed", "disabled"]:
-		var fill: Color = {"normal": Color("493a2c"), "hover": Color("65533b"), "pressed": Color("7a6444"), "disabled": Color("332a22")}[state_name]
-		result.add_theme_stylebox_override(state_name, _style(fill))
+		var fill: Color = {"normal": TavernTheme.PANEL_RAISED, "hover": Color("496b66"), "pressed": TavernTheme.INK, "disabled": TavernTheme.PANEL}[state_name]
+		var edge := TavernTheme.BRASS if state_name in ["hover", "pressed"] else TavernTheme.RIM
+		result.add_theme_stylebox_override(state_name, TavernTheme.button_face(fill, edge))
+	result.add_theme_color_override("font_hover_color", TEXT)
+	result.add_theme_color_override("font_pressed_color", GOLD)
 	parent.add_child(result)
 	return result
 
@@ -665,17 +679,4 @@ func _label(text: String, parent: Node, color: Color = TEXT, font_size: int = 12
 	result.add_theme_color_override("font_color", color)
 	result.add_theme_font_size_override("font_size", font_size)
 	parent.add_child(result)
-	return result
-
-
-func _style(color: Color) -> StyleBoxFlat:
-	var result: StyleBoxFlat = StyleBoxFlat.new()
-	result.bg_color = color
-	result.border_color = Color(0.65, 0.51, 0.32, 0.7)
-	result.set_border_width_all(1)
-	result.set_corner_radius_all(6)
-	result.content_margin_left = 6.0
-	result.content_margin_right = 6.0
-	result.content_margin_top = 3.0
-	result.content_margin_bottom = 3.0
 	return result

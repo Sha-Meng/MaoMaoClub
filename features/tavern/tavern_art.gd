@@ -5,11 +5,11 @@ const SHEETS: Array[Texture2D] = [preload("res://assets/tavern/customers_first.p
 const FACADE: Texture2D = preload("res://assets/tavern/outdoor_frontage.png")
 const TERRACE_CHAIR: Texture2D = preload("res://assets/tavern/terrace_chair.png")
 const TERRACE_TABLE: Texture2D = preload("res://assets/tavern/terrace_table.png")
-const SHAKER: Texture2D = preload("res://assets/cat_bar/tools/shaker_generated.png")
+const NEON: Texture2D = preload("res://assets/tavern/street_props/frontage_lights.png")
 # 以下坐标相对立面左上角，单位为桌面逻辑像素。
-const DOOR_RECT := Rect2(35, 35, 66, 135)
-const COUNTER_FRONT := Rect2(114, 117, 220, 59)
-const COUNTER_SURFACE_Y := 120.0
+const DOOR_RECT := Rect2(40, 37, 56, 136)
+const COUNTER_FRONT := Rect2(104, 123, 229, 53)
+const COUNTER_SURFACE_Y := 125.0
 const SUPPORTED_ACTIONS: Array[String] = ["idle", "idle_work", "idle_stand", "idle_sit", "walk", "sit_down", "drink", "chat", "listen", "stand_up", "drag_hold", "land", "pay", "mix_drink", "pour_drink", "place_drink", "take_tray", "carry_tray", "hold_tray", "serve_drink", "collect_glass", "react_click", "story", "loosen_tie", "slow_nod", "quip", "sketch", "phone", "greet", "align_glass", "apron", "order", "receive_drink", "wipe_glass", "wipe_counter", "pickup_bottle", "toast", "adjust_chain", "laugh", "show_sketch", "wipe_table", "nap", "play", "pounce"]
 ## 顾客落座后的状态：坐姿绘制，不参与行走动画。
 const SEATED_STATES: Array[String] = ["seating", "drinking", "standing"]
@@ -31,8 +31,6 @@ func _init() -> void:
 		var texture: Texture2D = SHEETS[sheet_index]
 		var source_image: Image = texture.get_image()
 		var image_size: Vector2i = source_image.get_size()
-		# These row divisions follow the supplied art, avoiding clipping the manager's feet.
-		var row_fractions: PackedFloat32Array = PackedFloat32Array([0.0, 0.335, 0.692, 1.0] if sheet_index == 0 else ([0.0, 0.345, 0.687, 1.0] if sheet_index == 1 else [0.0, 0.344, 0.688, 1.0]))
 		var regions: Array[Rect2] = []
 		var row_polygons: Array[PackedVector2Array] = []
 		var row_uvs: Array[PackedVector2Array] = []
@@ -42,8 +40,8 @@ func _init() -> void:
 		for column: int in range(6):
 			var x0: int = roundi(float(column) * image_size.x / 6.0)
 			var x1: int = roundi(float(column + 1) * image_size.x / 6.0)
-			var y0: int = roundi(row_fractions[row] * image_size.y)
-			var y1: int = roundi(row_fractions[row + 1] * image_size.y)
+			var y0: int = row * image_size.y / 3
+			var y1: int = (row + 1) * image_size.y / 3
 			var cell: Rect2i = Rect2i(x0, y0, x1 - x0, y1 - y0)
 			var contours: Array[PackedVector2Array] = bitmap.opaque_to_polygons(cell, 1.0)
 			var largest: PackedVector2Array = PackedVector2Array()
@@ -134,29 +132,22 @@ func body_bounds(person: TavernPerson) -> Rect2:
 
 
 func pose_for(person: TavernPerson) -> int:
-	var seated: bool = CastCatalog.is_customer(person.profile_id) and person.state in SEATED_STATES
+	var seated: bool = person.state in SEATED_STATES
+	if CastCatalog.is_customer(person.profile_id):
+		if person.action in ["idle_sit", "sit_down", "stand_up"]:
+			return 3
+		if person.action in ["chat", "story", "quip", "greet", "order", "phone", "loosen_tie", "slow_nod", "sketch", "show_sketch", "react_click"]:
+			return 5 if seated else 1
+		return 3 if seated else 0
 	match person.action:
-		"walk": return 0
-		"carry_tray", "hold_tray": return 0
 		"mix_drink": return 3
-		"pour_drink": return 4
-		"place_drink", "serve_drink", "collect_glass": return 5
-		"take_tray": return 3
-		"drink": return 4 if person.action_time > 0.15 and person.action_time < 1.2 else 3
-		"chat", "story", "quip": return 3 if person.profile_id == "manager" else 5
-		"listen": return 4 if person.profile_id == "manager" else 3
-		"react_click", "greet", "toast": return 5 if person.profile_id == "manager" else 0
-		"idle_sit", "sit_down", "stand_up", "pay", "loosen_tie", "slow_nod", "sketch": return 3
-		"phone": return 5 if person.action_time > 0.9 else 3
-		"drag_hold": return 0
-		"align_glass": return 5
-		"apron": return 0
-		"order", "receive_drink", "show_sketch": return 5
-		"wipe_glass", "pickup_bottle": return 3
-		"wipe_counter", "wipe_table": return 5
-		"adjust_chain": return 4
-		"laugh": return 3
-	return 3 if seated else 0
+		"pour_drink", "pickup_bottle": return 4
+		"place_drink", "serve_drink", "align_glass": return 5
+		"collect_glass", "wipe_counter", "wipe_table": return 2
+		"wipe_glass": return 1 if person.profile_id == "bartender" else 2
+		"take_tray", "hold_tray", "carry_tray": return 1 if person.profile_id == "server" else 5
+		"greet", "story", "chat", "quip", "laugh": return 1 if person.profile_id == "manager" else 0
+	return 0
 
 
 func is_walking(person: TavernPerson) -> bool:

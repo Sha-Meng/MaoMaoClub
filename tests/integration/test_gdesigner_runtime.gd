@@ -28,18 +28,23 @@ func _run() -> void:
 
 func _test_desktop_layout() -> void:
 	var level := TavernLayout.DEFAULT_LEVEL.duplicate(true) as GDLevelSceneRes
-	var chair := level.editor_try_get_placement(10001)["inst"] as GDPlacementInstanceRes
-	chair.position = Vector3(230, 70, 0)
-	chair.display_name = "改名后的座椅"
+	var table_set := level.editor_try_get_placement(10001)["inst"] as GDPlacementInstanceRes
+	table_set.position = Vector3(1227, 70, 0)
+	table_set.display_name = "改名后的桌椅落位"
 	var model := TavernSimulation.new(12, level)
-	_check(model.layout.objects["chair_0"].position == Vector2(230, TavernLayout.GROUND), "关卡坐标、单基线和旧座椅身份")
-	model.layout.objects["chair_0"].position.x = 271
+	var id := model.place_table_set()
+	var x := model.layout.shop_left + 670.0
+	_check(not id.is_empty() and is_equal_approx(model.layout.sets[id]["x"], x), "首套桌椅跟随关卡落位")
+	model.begin_drag(id, true)
+	model.drag_to(Vector2(x + 40, TavernLayout.GROUND))
+	model.end_drag()
 	var saved := model.to_snapshot()
-	model.reset_layout()
-	_check(model.layout.objects["chair_0"].position.x == 230, "重置使用当前关卡")
-	model.restore(saved)
-	_check(model.layout.objects["chair_0"].position.x == 271, "玩家布局优先")
-	level.placements.append(chair)
+	var fresh := TavernSimulation.new(12, level)
+	var fresh_id := fresh.place_table_set()
+	_check(is_equal_approx(fresh.layout.sets[fresh_id]["x"], x), "新营业使用当前关卡")
+	fresh.restore(saved)
+	_check(is_equal_approx(fresh.layout.sets[id]["x"], x + 40), "玩家布局优先")
+	level.placements.append(table_set)
 	_check(not TavernLayout.validate_level(level).is_empty(), "拒绝重复的关卡实例编号")
 
 
@@ -94,8 +99,8 @@ func _test_mode_lifecycle() -> void:
 	_check(tavern.simulation.clock == before, "树暂停时停止营业")
 	paused = false
 
-	var coins := tavern.simulation.coins + 37
-	tavern.simulation.coins = coins
+	var coins := tavern.simulation.progress.coins + 37
+	tavern.simulation.progress.coins = coins
 	var original_save := app.save_service
 	var blocked_temp := app.save_path + ".tmp"
 	DirAccess.make_dir_absolute(blocked_temp)
@@ -139,7 +144,7 @@ func _test_mode_lifecycle() -> void:
 	_check(mode.current_state_key == &"cat_bar" and bar.get_economy().coins == earned and bar.get_economy().served_customers_total == 1, "应用后恢复当前模式且不重复发奖")
 	_check(mode.switch_state(&"desktop"), "返回桌面")
 	tavern = app.get_node("TavernLoop") as TavernLoopController
-	_check(root.content_scale_size == Vector2i(960, 280) and Engine.max_fps == 30 and tavern.simulation.coins == earned, "桌面恢复画布、帧率和共享经济")
+	_check(root.content_scale_size == Vector2i(tavern.world.size) and Engine.max_fps == 30 and tavern.simulation.progress.coins == earned, "桌面恢复画布、帧率和共享经济")
 	_check_native_window(true)
 	_check(not locator.has_service(MaoGameServices.CAT_BAR_BUSINESS), "离开酒吧后清除状态服务")
 	app.free()

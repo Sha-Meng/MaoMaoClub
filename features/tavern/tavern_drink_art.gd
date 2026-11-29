@@ -16,14 +16,13 @@ func _init(seated_heights: Dictionary) -> void:
 		var image_size: Vector2i = texture.get_size()
 		var bitmap: BitMap = BitMap.new()
 		bitmap.create_from_image_alpha(texture.get_image(), 0.15)
-		var fractions: PackedFloat32Array = PackedFloat32Array([0.0, 0.335, 0.687, 1.0] if sheet_index == 0 else [0.0, 0.35, 0.69, 1.0])
 		var poses: Array[Dictionary] = []
 		var factor: float = 1.0
 		for column: int in range(6):
 			var x0: int = roundi(float(column) * image_size.x / 6.0)
 			var x1: int = roundi(float(column + 1) * image_size.x / 6.0)
-			var y0: int = maxi(0, roundi(fractions[row] * image_size.y) - 8)
-			var y1: int = mini(image_size.y, roundi(fractions[row + 1] * image_size.y) + 8)
+			var y0: int = row * image_size.y / 3
+			var y1: int = (row + 1) * image_size.y / 3
 			var cell: Rect2i = Rect2i(x0, y0, x1 - x0, y1 - y0)
 			var contour: PackedVector2Array = PackedVector2Array()
 			var largest: float = 0.0

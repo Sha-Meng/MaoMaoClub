@@ -12,7 +12,7 @@ const SHOP := "shop"
 const CLEANING := "cleaning"
 const DRAG_THRESHOLD := 5.0
 const EDGE: Color = Color("463428")
-const HIGHLIGHT: Color = Color(0.97, 0.79, 0.36)
+const HIGHLIGHT: Color = TavernTheme.GOLD
 const HINT_SIZE := Vector2(88.0, 34.0)
 const FLOAT_TIME: float = 1.8
 
@@ -43,27 +43,18 @@ var _hint_active_style: StyleBoxFlat
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	size = Vector2(simulation.layout.width if simulation != null else TavernLayout.DEFAULT_WIDTH, TavernLayout.HEIGHT)
-	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	var system_font: SystemFont = SystemFont.new()
 	system_font.font_names = PackedStringArray(["Microsoft YaHei UI", "Microsoft YaHei", "SimHei"])
 	font = system_font
 	art = TavernArt.new()
-	_bubble_style = _make_style(Color(0.99, 0.96, 0.86, 0.96), Color("ad8b62"), 6)
-	_tag_style = _make_style(Color(0.16, 0.12, 0.09, 0.86), Color(0.65, 0.51, 0.32, 0.8), 5)
-	_hint_style = _make_style(Color(0.16, 0.12, 0.09, 0.9), Color(0.65, 0.51, 0.32, 0.9), 6)
-	_hint_active_style = _make_style(Color(0.32, 0.24, 0.12, 0.96), HIGHLIGHT, 6)
+	_bubble_style = TavernTheme.frame(TavernTheme.PAPER, TavernTheme.BRASS)
+	_tag_style = TavernTheme.frame(TavernTheme.INK, TavernTheme.BRASS)
+	_hint_style = TavernTheme.frame(TavernTheme.PANEL, TavernTheme.RIM)
+	_hint_active_style = TavernTheme.frame(TavernTheme.PANEL_RAISED, HIGHLIGHT)
 	_hint_active_style.set_border_width_all(2)
 	if simulation != null:
 		_night = 1.0 if simulation.is_night() else 0.0
-
-
-func _make_style(fill: Color, border: Color, radius: int) -> StyleBoxFlat:
-	var style := StyleBoxFlat.new()
-	style.bg_color = fill
-	style.border_color = border
-	style.set_border_width_all(1)
-	style.set_corner_radius_all(radius)
-	return style
 
 
 func set_canvas_width(width: float) -> void:
@@ -155,7 +146,7 @@ func counter_surface_y() -> float:
 func _feet(person: TavernPerson) -> Vector2:
 	if _behind_counter(person):
 		var height: float = float(CastCatalog.profile(person.profile_id)["height"])
-		return Vector2(person.position.x, counter_surface_y() + height - clampf(height * 0.52, 40.0, 54.0))
+		return Vector2(person.position.x, counter_surface_y() + height - clampf(height * 0.62, 45.0, 65.0))
 	return person.position - Vector2(0.0, person.lift)
 
 
@@ -422,8 +413,9 @@ func _draw_world() -> void:
 		TavernPropArt.draw_decor(self, id, float(layout.decor[id]["x"]), time, _night)
 	TavernPropArt.draw_cleaning(self, layout.clean_x())
 	var shop_rect: Rect2 = layout.shop_bounds()
-	draw_texture_rect(TavernArt.FACADE, shop_rect, false)
-	_draw_shop_lights(shop_rect.position)
+	var wall_light := Color.WHITE.lerp(Color("99b1be"), _night)
+	draw_texture_rect(TavernArt.FACADE, shop_rect, false, wall_light)
+	draw_texture_rect(TavernArt.NEON, shop_rect, false, Color(1, 1, 1, _night))
 	_draw_door_sign(shop_rect.position)
 	var walkers: Array[TavernPerson] = []
 	var seated: Array[TavernPerson] = []
@@ -440,7 +432,7 @@ func _draw_world() -> void:
 	var front := TavernArt.COUNTER_FRONT
 	var texture_scale := TavernArt.FACADE.get_size() / shop_rect.size
 	draw_texture_rect_region(TavernArt.FACADE, Rect2(shop_rect.position + front.position, front.size),
-		Rect2(front.position * texture_scale, front.size * texture_scale))
+		Rect2(front.position * texture_scale, front.size * texture_scale), wall_light)
 	_draw_counter_orders()
 	# 客人先画、猫后画，猫总在路人前面。
 	for cats: bool in [false, true]:
@@ -452,7 +444,8 @@ func _draw_world() -> void:
 		var look: int = int(item["look"])
 		var tints: Array = TavernPropArt.LOOK_TINTS[clampi(look, 0, TavernPropArt.LOOK_TINTS.size() - 1)]
 		for index: int in range(2):
-			var seat_point: Vector2 = layout.seat_position("%s:%d" % [id, index])
+			var seat_id := "%s:%d" % [id, index]
+			var seat_point := layout.seat_position(seat_id) + Vector2(layout.seat_side(seat_id) * 6.0, 0)
 			draw_texture_rect(TavernArt.TERRACE_CHAIR, Rect2(seat_point - Vector2(17.0, 50.0), Vector2(34.0, 50.0)), false, tints[0] as Color)
 			TavernPropArt.draw_chair_trim(self, seat_point.x, look)
 	for person: TavernPerson in seated:
@@ -462,7 +455,7 @@ func _draw_world() -> void:
 		var look: int = int(item["look"])
 		var tints: Array = TavernPropArt.LOOK_TINTS[clampi(look, 0, TavernPropArt.LOOK_TINTS.size() - 1)]
 		var x: float = float(item["x"])
-		draw_texture_rect(TavernArt.TERRACE_TABLE, Rect2(x - 27.0, TavernLayout.GROUND - 38.0, 54.0, 38.0), false, tints[1] as Color)
+		draw_texture_rect(TavernArt.TERRACE_TABLE, Rect2(x - 37.0, TavernLayout.GROUND - 38.0, 74.0, 38.0), false, tints[1] as Color)
 		TavernPropArt.draw_table_trim(self, x, look, time, _night)
 		for index: int in range(2):
 			var seat_id: String = "%s:%d" % [id, index]
@@ -505,24 +498,16 @@ func _drink_color(drink_id: String) -> Color:
 	return TavernCatalog.drink(drink_id)["color"] as Color
 
 
-func _draw_shop_lights(origin: Vector2) -> void:
-	if _night <= 0.01:
-		return
-	# 门边壁灯和吧台窗口在夜里透出暖光。
-	var lamp: Vector2 = origin + Vector2(109.0, 68.0)
-	for ring: int in range(3):
-		draw_circle(lamp, 30.0 - float(ring) * 8.0, Color(1.0, 0.8, 0.4, 0.05 * _night * float(ring + 1)), true, -1.0, true)
-	draw_rect(Rect2(origin + Vector2(129.0, 58.0), Vector2(203.0, 59.0)), Color(1.0, 0.78, 0.4, 0.07 * _night))
-
-
 func _draw_door_sign(origin: Vector2) -> void:
-	var inviting := hovered_id == INTERIOR_DOOR and not edit_mode
-	if inviting:
-		var lamp := origin + Vector2(109, 71)
-		draw_circle(lamp, 13.0, Color(1.0, 0.78, 0.35, 0.11), true, -1.0, true)
-		draw_circle(lamp, 7.0, Color(1.0, 0.88, 0.55, 0.23), true, -1.0, true)
-	draw_string(font, origin + Vector2(44, 48), "进门调酒" if inviting else "猫猫营地",
-		HORIZONTAL_ALIGNMENT_CENTER, 51.0, 11, Color("46301d"))
+	if hovered_id != INTERIOR_DOOR or edit_mode:
+		return
+	var lamp := origin + Vector2(102, 55)
+	draw_circle(lamp, 8.0, Color(1.0, 0.76, 0.40, 0.14))
+	draw_rect(Rect2(lamp - Vector2(2, 4), Vector2(4, 9)), Color(1, 0.92, 0.68, 0.40))
+	var plaque := Rect2(origin + Vector2(43, 137), Vector2(50, 17))
+	draw_rect(plaque, Color("264449"))
+	draw_rect(plaque, Color("d39b72"), false, 1.0)
+	draw_string(font, plaque.position + Vector2(0, 13), "进门调酒", HORIZONTAL_ALIGNMENT_CENTER, 50.0, 11, Color("ffedcc"))
 
 
 ## 柜面上正在制作的酒：杯中酒液随制作进度升高。
@@ -637,10 +622,6 @@ func _draw_person(person: TavernPerson) -> void:
 		_:
 			stretch.y = 1.0 + sin(person.animation_time * 2.0) * 0.004
 	var pose_transform := Transform2D(rotation, Vector2(person.facing, 1.0) * stretch, 0.0, _feet(person) + shift)
-	if person.action == "mix_drink":
-		var grip := Vector2(height * 0.22, -height * 0.66)
-		draw_set_transform_matrix(pose_transform * Transform2D(0.34, grip))
-		draw_texture_rect(TavernArt.SHAKER, Rect2(-11.0, -18.0, 22.0, 32.0), false)
 	draw_set_transform_matrix(pose_transform)
 	if art.uses_walk_animation(person):
 		art.walk_animation.draw_on(self, person)
@@ -648,69 +629,18 @@ func _draw_person(person: TavernPerson) -> void:
 		art.drinks.draw_on(self, person)
 	else:
 		draw_polygon(art.body_polygon(person), PackedColorArray([person.tint]), art.texture_uvs[person.profile_id][art.pose_for(person)] as PackedVector2Array, art.texture_for(person.profile_id))
-	_draw_person_props(person, height)
+	if person.profile_id == "customer_dog" and not art.uses_walk_animation(person) and art.pose_for(person) != 5 and art.pose_for(person) != 1:
+		var bag := Rect2(-29, -21, 22, 21) if person.state in TavernArt.SEATED_STATES else Rect2(-20, -35, 21, 20)
+		draw_texture_rect(TavernWalkArt.BRIEFCASE, bag, false, person.tint)
+	if person.holding_drink and not art.drinks.supports(person):
+		TavernPropArt.draw_glass(self, Vector2(height * 0.20, -height * 0.42), _drink_color(person.drink_id), 1.0, 0.9)
 	draw_set_transform(Vector2.ZERO)
-
-
-func _draw_person_props(person: TavernPerson, height: float) -> void:
-	if person.holding_drink:
-		TavernPropArt.draw_glass(self, Vector2(height * 0.2, -height * 0.4), _drink_color(person.drink_id), 1.0, 0.9)
-	if art.uses_walk_animation(person):
-		# 站姿立绘里手持的杯子和托盘已经画在人物上。
-		return
-	var hand: Vector2 = Vector2(height * 0.22, -height * 0.51)
-	if person.profile_id == "customer_dog":
-		var bag_point: Vector2 = Vector2(-height * 0.26, -2.0)
-		draw_rect(Rect2(bag_point + Vector2(-6.0, -8.0), Vector2(12.0, 8.0)), Color("65432e"))
-		draw_rect(Rect2(bag_point + Vector2(-6.0, -8.0), Vector2(12.0, 8.0)), Color("35291e"), false, 1.0)
-		draw_arc(bag_point + Vector2(0.0, -8.0), 3.0, PI, TAU, 10, Color("b68b50"), 1.0, true)
-	match person.action:
-		"drink":
-			# 六帧饮用动作里手指、手腕和杯子是一个整体。
-			pass
-		"pour_drink":
-			var pour: Vector2 = Vector2(height * 0.07, -height * 0.57)
-			draw_line(pour + Vector2(-6.0, -4.0), pour + Vector2(6.0, -2.0), Color("537456"), 5.0, true)
-			draw_line(pour + Vector2(6.0, -2.0), pour + Vector2(9.0, 11.0), Color(0.96, 0.67, 0.25, 0.8), 1.5, true)
-		"place_drink", "align_glass":
-			_draw_glass(hand + Vector2(9.0 * minf(person.action_time, 0.8), 1.0), true, 0.9)
-		"collect_glass":
-			_draw_glass(hand, false, 0.9)
-			var cloth: Vector2 = hand + Vector2(sin(person.action_time * 9.0) * 6.0, 8.0)
-			draw_rect(Rect2(cloth, Vector2(8.0, 3.0)), Color("e4ce9e"))
-		"wipe_glass":
-			_draw_glass(hand, false, 0.9)
-			draw_circle(hand + Vector2(sin(person.action_time * 8.0) * 3.0, -3.0), 3.0, Color("e4ce9e"))
-		"pickup_bottle":
-			draw_line(hand + Vector2(0.0, -11.0), hand, Color("69805a"), 4.0, true)
-		"wipe_counter", "wipe_table":
-			var cloth: Vector2 = hand + Vector2(sin(person.action_time * 7.0) * 7.0, 0.0)
-			draw_rect(Rect2(cloth, Vector2(8.0, 3.0)), Color("e4ce9e"))
-		"sketch":
-			var pencil: Vector2 = Vector2(height * 0.1, -height * 0.3 + sin(person.action_time * 10.0) * 1.0)
-			draw_line(pencil, pencil + Vector2(6.0, -8.0), Color("c69850"), 1.5, true)
-		"show_sketch":
-			var page: Vector2 = Vector2(height * 0.08, -height * 0.34)
-			draw_rect(Rect2(page, Vector2(10.0, 9.0)), Color("f1e2b5"))
-			draw_arc(page + Vector2(5.0, 4.0), 2.0, 0.0, TAU, 8, Color("8d7554"), 0.7, true)
-		"loosen_tie":
-			var tie: Vector2 = Vector2(0.0, -height * 0.56 + minf(person.action_time, 1.0) * 3.0)
-			draw_line(tie, tie + Vector2(3.0, 8.0), Color("8f4146"), 3.0, true)
-		"apron":
-			draw_line(Vector2(-5.0, -height * 0.35), Vector2(5.0 + sin(person.action_time * 5.0), -height * 0.35), Color("e1b775"), 1.2, true)
-		"adjust_chain":
-			for index: int in range(4):
-				draw_arc(Vector2(-8.0 + index * 5.0, -height * 0.62 + sin(person.action_time * 5.0) * 1.5), 3.0, 0.0, TAU, 8, Color("e2ad43"), 1.2, true)
-
-
-func _draw_glass(point: Vector2, full: bool, factor: float) -> void:
-	TavernPropArt.draw_glass(self, point + Vector2(0.0, 1.0), Color(0.94, 0.57, 0.13), 1.0 if full else 0.0, factor)
 
 
 func _draw_bubble(person: TavernPerson) -> void:
 	var rect: Rect2 = _bubble_rect(person)
 	draw_style_box(_bubble_style, rect)
-	draw_string(font, rect.position + Vector2(8.0, 15.0), person.speech, HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - 12.0, 11, Color("4b3629"))
+	draw_string(font, rect.position + Vector2(8.0, 15.0), person.speech, HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - 12.0, 11, TavernTheme.INK)
 
 
 func _draw_text(text: String, point: Vector2, color: Color, font_size: int) -> void:

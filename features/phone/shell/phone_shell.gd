@@ -88,13 +88,14 @@ func get_status_text() -> String:
 func _build_ui() -> void:
 	_entry_button = Button.new()
 	_entry_button.name = "PhoneEntry"
-	_entry_button.text = "CAT\nPHONE"
+	_entry_button.text = "手机"
+	_entry_button.icon = TavernTheme.icon(TavernTheme.Symbol.PHONE)
 	_entry_button.anchor_left = 1.0
 	_entry_button.anchor_top = 1.0
 	_entry_button.anchor_right = 1.0
 	_entry_button.anchor_bottom = 1.0
 	_entry_button.offset_left = -92.0
-	_entry_button.offset_top = -76.0
+	_entry_button.offset_top = -52.0
 	_entry_button.offset_right = -16.0
 	_entry_button.offset_bottom = -16.0
 	PIXEL_THEME.style_button(_entry_button, PIXEL_THEME.GOLD)
@@ -102,7 +103,8 @@ func _build_ui() -> void:
 	_entry_button.pressed.connect(open_requested.emit)
 	add_child(_entry_button)
 	_unread_badge = Label.new()
-	_unread_badge.position = Vector2(54, -8)
+	_unread_badge.position = Vector2(61, -10)
+	_unread_badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_unread_badge.add_theme_color_override("font_color", Color.WHITE)
 	_unread_badge.add_theme_color_override("font_outline_color", PIXEL_THEME.DANGER)
 	_unread_badge.add_theme_constant_override("outline_size", 5)
@@ -115,7 +117,7 @@ func _build_ui() -> void:
 	add_child(_overlay)
 	var dim := ColorRect.new()
 	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	dim.color = Color(0.035, 0.018, 0.024, 0.82)
+	dim.color = Color(0.08, 0.16, 0.17, 0.66)
 	dim.mouse_filter = Control.MOUSE_FILTER_STOP
 	_overlay.add_child(dim)
 	_phone_panel = PanelContainer.new()
@@ -127,7 +129,7 @@ func _build_ui() -> void:
 	_phone_panel.offset_top = -250.0
 	_phone_panel.offset_right = -20.0
 	_phone_panel.offset_bottom = 250.0
-	_phone_panel.add_theme_stylebox_override("panel", PIXEL_THEME.panel(PIXEL_THEME.INK, PIXEL_THEME.GOLD, 4, 8))
+	_phone_panel.add_theme_stylebox_override("panel", PIXEL_THEME.panel(PIXEL_THEME.INK, PIXEL_THEME.COPPER, 3, 6))
 	_overlay.add_child(_phone_panel)
 	var margin := MarginContainer.new()
 	margin.add_theme_constant_override("margin_left", 10)
@@ -147,12 +149,12 @@ func _build_ui() -> void:
 	back_button.pressed.connect(back)
 	top.add_child(back_button)
 	var title := Label.new()
-	title.text = "CAT PHONE  ·  22:30"
+	title.text = "猫猫通讯"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	title.add_theme_color_override("font_color", PIXEL_THEME.GOLD)
 	title.add_theme_color_override("font_outline_color", PIXEL_THEME.INK)
-	title.add_theme_constant_override("outline_size", 4)
+	title.add_theme_constant_override("outline_size", 0)
 	title.add_theme_font_size_override("font_size", 17)
 	top.add_child(title)
 	var close_button := Button.new()
@@ -163,6 +165,14 @@ func _build_ui() -> void:
 	_home = VBoxContainer.new()
 	_home.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	outer.add_child(_home)
+	var postcard := TextureRect.new()
+	postcard.texture = preload("res://assets/cat_bar/ui/station_postcard.png")
+	postcard.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	postcard.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	postcard.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	postcard.custom_minimum_size.y = 124
+	postcard.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_home.add_child(postcard)
 	var app_grid := GridContainer.new()
 	app_grid.columns = 2
 	app_grid.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -191,8 +201,16 @@ func _build_ui() -> void:
 func _add_app_button(parent: GridContainer, label_text: String, callback: Callable) -> void:
 	var button := Button.new()
 	var available := label_text == "微信"
-	button.text = ("●  " if available else "◇  ") + label_text + ("" if available else "\n即将开放")
-	button.custom_minimum_size = Vector2(150, 86)
+	button.text = label_text + ("" if available else "\n即将开放")
+	var symbols := {"微信": TavernTheme.Symbol.WECHAT, "打车": TavernTheme.Symbol.TAXI, "小红书": TavernTheme.Symbol.BOOK, "拍照": TavernTheme.Symbol.CAMERA}
+	button.icon = TavernTheme.icon(symbols[label_text])
+	button.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
+	button.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	button.add_theme_constant_override("icon_max_width", 32)
+	button.expand_icon = true
+	button.custom_minimum_size = Vector2(140, 85)
+	button.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	PIXEL_THEME.style_button(button, PIXEL_THEME.WECHAT_GREEN if available else PIXEL_THEME.WOOD, not available)
 	button.pressed.connect(callback)
 	parent.add_child(button)

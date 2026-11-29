@@ -12,6 +12,7 @@ const SHEETS: Dictionary = {
 	"bartender": preload("res://assets/tavern/walk_complete/bartender.png"),
 	"server": preload("res://assets/tavern/walk_complete/server.png"),
 	"server_carry": preload("res://assets/tavern/walk_complete/server_carry.png")}
+const BRIEFCASE: Texture2D = preload("res://assets/tavern/street_props/briefcase.png")
 const WALK_FRAMES: int = 8
 const IDLE_FRAME: int = 8
 const GREET_FRAME: int = 9
@@ -24,19 +25,24 @@ const SMOOTH_FOLDER: String = "res://assets/tavern/walk_smooth/"
 
 static var _catalog: Dictionary = {}
 static var _base_textures: Dictionary = {}
-var frames: Dictionary = {}
+static var _portrait_bounds: Dictionary[String, Rect2] = {}
+var frames: Dictionary:
+	get:
+		if _catalog.is_empty():
+			for key: String in SHEETS:
+				_catalog[key] = _register_sheet(key)
+		return _catalog
 var gait: TavernGroundedGait = TavernGroundedGait.new()
 
 
 func _init() -> void:
-	if _catalog.is_empty():
-		for key: String in SHEETS:
-			_catalog[key] = _register_sheet(key)
-	frames = _catalog
 	if _base_textures.is_empty():
 		for key: String in CastCatalog.all_ids():
 			_base_textures[key] = CastCatalog.profile(key)["portrait"]
 		_base_textures["server_carry"] = preload("res://assets/tavern/grounded/server_carry.png")
+		for key: String in _base_textures:
+			var rect := Rect2((_base_textures[key] as Texture2D).get_image().get_used_rect())
+			_portrait_bounds[key] = Rect2((rect.position - SMOOTH_ORIGIN) / SMOOTH_SCALE, rect.size / SMOOTH_SCALE)
 
 
 func _register_sheet(key: String) -> Array[Dictionary]:
@@ -131,7 +137,7 @@ func _area(points: PackedVector2Array) -> float:
 
 
 func supports(person: TavernPerson) -> bool:
-	if person.profile_id == "manager":
+	if person.profile_id == "manager" and person.action in ["idle", "toast"]:
 		return true
 	if person.dragging:
 		return true
@@ -156,13 +162,12 @@ func pose_for(person: TavernPerson) -> Dictionary:
 
 
 func draw_on(canvas: CanvasItem, person: TavernPerson) -> void:
-	var key: String = key_for(person)
-	if _base_textures.has(key):
-		gait.draw_on(canvas, person, _base_textures[key] as Texture2D, frames[key][IDLE_FRAME].bounds)
-		return
-	var pose: Dictionary = pose_for(person)
-	# One complete character, sampled without limb scaling, mesh folds or stitched caps.
-	canvas.draw_polygon(pose["points"] as PackedVector2Array, PackedColorArray([person.tint]), pose["uvs"] as PackedVector2Array, SHEETS[key_for(person)] as Texture2D)
+	var key := key_for(person)
+	gait.draw_on(canvas, person, _base_textures[key] as Texture2D, _portrait_bounds[key])
+	if key == "customer_dog":
+		var hand := Vector2(-8, -34)
+		var grip := hand + gait.displacement(hand, person)
+		canvas.draw_texture_rect(BRIEFCASE, Rect2(grip + Vector2(-12, -1), Vector2(21, 20)), false, person.tint)
 
 
 func smooth_frame_for(person: TavernPerson) -> int:
@@ -170,7 +175,7 @@ func smooth_frame_for(person: TavernPerson) -> int:
 
 
 func bounds_for(person: TavernPerson) -> Rect2:
-	var bounds: Rect2 = pose_for(person)["bounds"] as Rect2
+	var bounds: Rect2 = _portrait_bounds[key_for(person)]
 	bounds.position.x -= person.stride_length() * 0.3
 	bounds.size.x += person.stride_length() * 0.6
 	if person.facing < 0.0:

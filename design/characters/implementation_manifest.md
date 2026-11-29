@@ -6,10 +6,9 @@
 
 | 设定 | 当前来源 | 运行资源 / 实现 |
 | --- | --- | --- |
-| 常驻整体比例 | `design/art/desktop_tavern_v2/desktop_idle_selected_v2.png` | 960×280 逻辑画布、约 146 高店铺；随屏幕缩放；80%/100%/120% 设置 |
-| 店长身份与自然比例 | `manager_proportions_v2.png` 与 `tavern_cast_v2/tavern_team_personalities_v1.png` | 奶油猫、金链、背心、圆腹、卷尾、酒杯；游走、聊天和点击回应 |
-| 六位差异化顾客 | `design/art/tavern_cast_v2/customer_personalities_v2.png` | `assets/tavern/customers_first.png`、`customers_extra.png`，六位轮换来店 |
-| 团队分工 | `design/art/tavern_cast_v2/tavern_team_personalities_v1.png` | `assets/tavern/cat_team.png`，店长、调酒员、服务员分工 |
+| 常驻整体比例 | [香港霓虹街边酒馆](../../production/qa/neon_street/day-night.png) | 280 高透明画布，352×176 立面，按工作区宽度和设置缩放 |
+| 店长与两位员工 | [当前全员造型](../../production/qa/neon_street/cast.png) | 奶油店长的电子单片镜、灰猫调酒员的耳机、橘猫服务员的围裙搭扣；站姿与工位动作使用同一版服装 |
+| 六种顾客 | [外场资源说明](../../assets/tavern/README.md) | 室内像素比例，保留汗衫、领带、格衫、围巾、画册与连帽衫，以及六帧举杯动作 |
 | 人物性格与边界 | `tavern_personality_v1.md` | `features/tavern/cast_catalog.gd` 与 `tavern_simulation.gd` |
 | 横向单基线摆放 | `design/art/desktop_tavern_v2/horizontal_interaction_rules.md` | X 轴阈值拖动、Y 固定、无纵深；调酒员不可单独拖动；家具增删、已入座椅子带人、动态挂点与存档 |
 

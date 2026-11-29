@@ -36,7 +36,8 @@ func _capture_mode(cat_bar_enabled: bool) -> void:
 	for frame: int in range(5):
 		await process_frame
 	var native_topmost: bool = DisplayServer.window_get_flag(DisplayServer.WINDOW_FLAG_ALWAYS_ON_TOP)
-	var expected_size: Vector2i = Vector2i(960, 540) if cat_bar_enabled else Vector2i(960, 280)
+	var window_controller := main.get_node("DesktopWindowController") as DesktopWindowController
+	var expected_size := Vector2i(960, 540) if cat_bar_enabled else Vector2i(window_controller.canvas_size)
 	_check(root.content_scale_size == expected_size, "画布尺寸符合模式")
 	_check(root.transparent == not cat_bar_enabled and root.transparent_bg == not cat_bar_enabled, "原生窗口和视口透明策略正确")
 	_check(root.borderless == not cat_bar_enabled, "窗口边框符合模式")
@@ -46,8 +47,7 @@ func _capture_mode(cat_bar_enabled: bool) -> void:
 		_check(cat_bar.open_phone(), "GPU 运行时可打开手机")
 		cat_bar.close_phone()
 	else:
-		var controller: DesktopWindowController = main.get_node("DesktopWindowController") as DesktopWindowController
-		controller.restore_desktop_layer()
+		window_controller.restore_desktop_layer()
 		_check(DisplayServer.window_get_flag(DisplayServer.WINDOW_FLAG_ALWAYS_ON_TOP), "桌面层重申后仍置顶")
 	await RenderingServer.frame_post_draw
 	var frame_image: Image = root.get_texture().get_image()

@@ -65,12 +65,12 @@ const DRINK_ORDER: Array[String] = ["camp_ale", "pine_lager", "goji_tonic", "pep
 
 ## 十种装饰，由简到繁。half 为占地半宽（逻辑像素）。
 const DECOR: Dictionary = {
-	"camp_flags": {"name": "营地小旗", "cost": 30, "prosperity": 6, "level": 1, "half": 34.0},
+	"camp_flags": {"name": "街角彩旗", "cost": 30, "prosperity": 6, "level": 1, "half": 34.0},
 	"barrel": {"name": "橡木酒桶", "cost": 50, "prosperity": 9, "level": 1, "half": 20.0},
-	"lantern": {"name": "煤油提灯", "cost": 80, "prosperity": 13, "level": 1, "half": 14.0},
+	"lantern": {"name": "红纱街灯", "cost": 80, "prosperity": 13, "level": 1, "half": 14.0},
 	"fern": {"name": "盆栽蕨草", "cost": 120, "prosperity": 18, "level": 2, "half": 20.0},
 	"chalkboard": {"name": "手写黑板", "cost": 170, "prosperity": 24, "level": 2, "half": 22.0},
-	"brazier": {"name": "篝火盆", "cost": 230, "prosperity": 30, "level": 3, "half": 24.0},
+	"brazier": {"name": "炭火铜炉", "cost": 230, "prosperity": 30, "level": 3, "half": 24.0},
 	"string_lights": {"name": "串灯杆", "cost": 300, "prosperity": 38, "level": 3, "half": 46.0},
 	"gramophone": {"name": "黄铜留声机", "cost": 380, "prosperity": 46, "level": 4, "half": 24.0},
 	"steam_boiler": {"name": "蒸汽铜炉", "cost": 480, "prosperity": 56, "level": 4, "half": 30.0},
@@ -88,8 +88,8 @@ const PROSPERITY_APPEAL_CAP: float = 0.25
 const TABLE_SETS_BY_LEVEL: Array[int] = [2, 2, 3, 3, 4]
 const TABLE_SET_COST: Array[int] = [0, 0, 250, 600]
 const TABLE_LOOKS: Array[Dictionary] = [
-	{"name": "露台绿椅", "tip": 0.0},
-	{"name": "胡桃暖木", "tip": 0.06},
+	{"name": "搪瓷绿椅", "tip": 0.0},
+	{"name": "盆栽茶座", "tip": 0.06},
 	{"name": "黄铜铆钉", "tip": 0.12},
 	{"name": "丝绒雅座", "tip": 0.18},
 ]

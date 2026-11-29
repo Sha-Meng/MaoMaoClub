@@ -90,7 +90,7 @@ func _test_main_modes() -> void:
 	_check(main.save_before_quit() == OK, "桌面入口保存成功")
 	var service: SaveService = main.get_node("SaveService") as SaveService
 	var checkpoint: Dictionary = service.load_game()["tavern"]
-	_check(Engine.max_fps == 30 and root.content_scale_size == Vector2i(960, 280), "桌面保持 30 FPS 与紧凑画布")
+	_check(Engine.max_fps == 30 and root.content_scale_size == Vector2i(loop.world.size), "桌面保持 30 FPS 与紧凑画布")
 	main.free()
 	main = MAIN_SCENE.instantiate()
 	main.save_path = SAVE_PATH
@@ -128,7 +128,7 @@ func _test_guest_door() -> void:
 	app.session_port = 0
 	# 原生窗口仍由应用切换。独立视口接收测试指针，不依赖系统光标位置。
 	_door_viewport = SubViewport.new()
-	_door_viewport.size = Vector2i(TavernLayout.SIZE)
+	_door_viewport.size = Vector2i(TavernLayout.DEFAULT_WIDTH, TavernLayout.HEIGHT)
 	root.add_child(_door_viewport)
 	_door_viewport.notify_mouse_entered()
 	_door_viewport.add_child(app)
@@ -137,7 +137,7 @@ func _test_guest_door() -> void:
 	var world := loop.world
 	var door := world.object_bounds(TavernWorldView.INTERIOR_DOOR)
 	var sign := door.position + Vector2(door.size.x * 0.5, 8)
-	_tap(world.counter_surface_position() + Vector2(0, 10))
+	_tap(loop.simulation.layout.shop_bounds().position + TavernArt.COUNTER_FRONT.get_center())
 	_check(loop.hud.panel_open, "点击窗下柜面打开经营面板")
 	loop.hud.set_panel_open(false)
 	_button(sign, true)
@@ -155,19 +155,15 @@ func _test_guest_door() -> void:
 	_door_viewport.push_input(motion, true)
 	_button(motion.position, false)
 	world.edit_mode = false
-	_check(world.object_bounds(TavernWorldView.INTERIOR_DOOR).position == door.position + Vector2(18, 0), "摆放模式可从门牌拖动建筑")
-	sign += Vector2(18, 0)
-	var placement := loop.simulation.layout.shop_position()
-	loop.simulation.auto_spawn = false
-	var guest := loop.simulation.spawn_guest("customer_fox")
-	loop.simulation.advance(8.0)
-	var order_id := guest.order_id
-	_check(order_id > 0 and loop.simulation.orders.has(order_id), "进门前外场已有顾客订单")
-	loop.simulation.coins = 39
+	_check(world.object_bounds(TavernWorldView.INTERIOR_DOOR) == door, "建造模式固定酒摊与门牌")
+	var placement := loop.simulation.layout.shop_bounds()
+	var set_id := loop.simulation.place_table_set()
+	_check(not set_id.is_empty(), "进门前摆放一套桌椅")
+	loop.simulation.progress.coins = 39
 	app.save_service.save_path = "user://missing_integration_directory/door.cfg"
 	_tap(sign)
 	await process_frame
-	_check(app.get_node_or_null("TavernLoop") == loop and loop.hud.panel_open, "进门保存失败时提示并保留外场")
+	_check(app.get_node_or_null("TavernLoop") == loop and app.save_service.last_error != OK, "进门保存失败时提示并保留外场")
 
 	app.save_service.save_path = SAVE_PATH
 	loop.hud.set_panel_open(false)
@@ -193,8 +189,8 @@ func _test_guest_door() -> void:
 	_check(loop != null and not app.has_node("CatBar") and Engine.max_fps == 30, "点击回外场恢复桌面营业窗口")
 	if loop != null:
 		_door_viewport.size = root.content_scale_size
-		_check(root.content_scale_size == Vector2i(960, 280) and loop.simulation.layout.shop_position() == placement, "恢复外场画布和移动后的店铺")
-		_check(loop.simulation.orders.has(order_id) and loop.simulation.coins == 39, "恢复原顾客订单且往返没有重复发奖")
+		_check(root.content_scale_size == Vector2i(loop.world.size) and loop.simulation.layout.shop_bounds() == placement, "恢复外场画布和固定店铺")
+		_check(loop.simulation.layout.sets.has(set_id) and loop.simulation.progress.coins == 39, "恢复桌椅与经营进度且往返没有重复发奖")
 		_tap(sign)
 		await process_frame
 		bar = app.get_node_or_null("CatBar") as CatBarController

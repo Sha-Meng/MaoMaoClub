@@ -3,6 +3,20 @@ class_name WechatView
 
 const PIXEL_THEME = preload("res://features/phone/presentation/phone_pixel_theme.gd")
 
+const ILLUSTRATIONS: Dictionary[StringName, Texture2D] = {
+	&"avatar_manager_cat": preload("res://assets/cat_bar/wechat/avatar_manager_cat.svg"),
+	&"avatar_worker_cat": preload("res://assets/cat_bar/wechat/avatar_worker_cat.svg"),
+	&"avatar_regular_mingcai": preload("res://assets/cat_bar/wechat/avatar_regular_mingcai.svg"),
+	&"avatar_traveler_cat": preload("res://assets/cat_bar/wechat/avatar_traveler_cat.svg"),
+	&"moment_bar_glass": preload("res://assets/cat_bar/wechat/moment_bar_glass.svg"),
+	&"moment_bar_neon": preload("res://assets/cat_bar/wechat/moment_bar_neon.svg"),
+	&"moment_daily_window": preload("res://assets/cat_bar/wechat/moment_daily_window.svg"),
+	&"moment_travel_sea": preload("res://assets/cat_bar/wechat/moment_travel_sea.svg"),
+	&"moment_travel_sunset": preload("res://assets/cat_bar/wechat/moment_travel_sunset.svg"),
+	&"moment_travel_train": preload("res://assets/cat_bar/wechat/moment_travel_train.svg"),
+	&"moment_work_shaker": preload("res://assets/cat_bar/wechat/moment_work_shaker.svg"),
+}
+
 enum Tab { MESSAGES, CONTACTS, MOMENTS }
 
 var _service: WechatService
@@ -98,7 +112,7 @@ func _build_ui() -> void:
 	_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_title.add_theme_color_override("font_color", PIXEL_THEME.GOLD)
 	_title.add_theme_color_override("font_outline_color", PIXEL_THEME.INK)
-	_title.add_theme_constant_override("outline_size", 4)
+	_title.add_theme_constant_override("outline_size", 0)
 	_title.add_theme_font_size_override("font_size", 18)
 	root.add_child(_title)
 	var tab_bar := HBoxContainer.new()
@@ -114,11 +128,12 @@ func _build_ui() -> void:
 		tab_bar.add_child(button)
 		_tabs.append(button)
 	_scroll = ScrollContainer.new()
+	TavernTheme.style_scroll(_scroll)
 	_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	root.add_child(_scroll)
 	_list = VBoxContainer.new()
-	_list.custom_minimum_size = Vector2(300, 0)
+	_list.custom_minimum_size = Vector2(0, 0)
 	_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_list.add_theme_constant_override("separation", 7)
 	_scroll.add_child(_list)
@@ -160,8 +175,11 @@ func _render_messages() -> void:
 		if contact == null:
 			continue
 		var button := Button.new()
+		button.icon = _illustration(contact.avatar_id)
+		button.add_theme_constant_override("icon_max_width", 32)
+		button.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		button.text = "%s  %s\n%s" % [contact.display_name, "(%d)" % summary["unread"] if int(summary["unread"]) > 0 else "", summary["latest_text"]]
-		button.custom_minimum_size = Vector2(300, 58)
+		button.custom_minimum_size = Vector2(0, 58)
 		button.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		PIXEL_THEME.style_button(button, PIXEL_THEME.WECHAT_GREEN)
 		button.pressed.connect(open_conversation.bind(contact.contact_id))
@@ -178,12 +196,12 @@ func _render_conversation() -> void:
 	_list.add_child(back)
 	if contact != null:
 		var profile_panel := PanelContainer.new()
-		profile_panel.add_theme_stylebox_override("panel", PIXEL_THEME.panel(Color("17161a"), PIXEL_THEME.WOOD, 1, 2))
+		profile_panel.add_theme_stylebox_override("panel", PIXEL_THEME.panel(PIXEL_THEME.INK, PIXEL_THEME.WOOD, 1, 2))
 		var profile := Label.new()
 		profile.text = "%s｜%s" % [contact.relationship_label, contact.reply_style]
 		profile.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		profile.add_theme_color_override("font_color", PIXEL_THEME.MUTED)
-		profile.custom_minimum_size = Vector2(290, 38)
+		profile.custom_minimum_size = Vector2(0, 38)
 		profile_panel.add_child(profile)
 		_list.add_child(profile_panel)
 	var count := 0
@@ -191,27 +209,27 @@ func _render_conversation() -> void:
 		if message.author_id != _selected_contact_id:
 			continue
 		var bubble := PanelContainer.new()
-		bubble.custom_minimum_size = Vector2(290, 52)
+		bubble.custom_minimum_size = Vector2(0, 52)
 		bubble.add_theme_stylebox_override(
 			"panel",
-			PIXEL_THEME.panel(Color("183020"), PIXEL_THEME.WECHAT_GREEN.darkened(0.18), 2, 3)
+			PIXEL_THEME.panel(Color("3a5b4e"), PIXEL_THEME.WECHAT_GREEN.darkened(0.18), 2, 3)
 			if message.from_player
-			else PIXEL_THEME.panel(Color("2a1a1d"), PIXEL_THEME.WOOD, 2, 3)
+			else PIXEL_THEME.panel(PIXEL_THEME.PANEL_RAISED, PIXEL_THEME.WOOD, 2, 3)
 		)
 		var label := Label.new()
 		var speaker := "我" if message.from_player else (contact.display_name if contact != null else "好友")
 		label.text = "%s · %s\n%s" % [speaker, message.time_label, message.text]
 		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		label.custom_minimum_size = Vector2(290, 48)
+		label.custom_minimum_size = Vector2(0, 48)
 		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT if message.from_player else HORIZONTAL_ALIGNMENT_LEFT
-		label.add_theme_color_override("font_color", Color("c8f4ce") if message.from_player else PIXEL_THEME.CREAM)
+		label.add_theme_color_override("font_color", PIXEL_THEME.CREAM if message.from_player else PIXEL_THEME.CREAM)
 		bubble.add_child(label)
 		_list.add_child(bubble)
 		count += 1
 	if count == 0:
 		_add_empty("还没有聊天记录")
 	var composer := HBoxContainer.new()
-	composer.custom_minimum_size = Vector2(300, 42)
+	composer.custom_minimum_size = Vector2(0, 42)
 	_chat_input = LineEdit.new()
 	_chat_input.placeholder_text = "输入消息（好友会立即回复）"
 	_chat_input.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -235,11 +253,13 @@ func _render_contacts() -> void:
 	for contact: WechatContactDefinition in contacts:
 		var button := Button.new()
 		button.name = "Contact_%s" % contact.contact_id
-		button.text = "●  %s\n    %s · 双击聊天" % [contact.display_name, contact.relationship_label]
+		button.icon = _illustration(contact.avatar_id)
+		button.add_theme_constant_override("icon_max_width", 32)
+		button.text = "%s\n%s · 双击聊天" % [contact.display_name, contact.relationship_label]
 		button.tooltip_text = "%s\n兴趣：%s\n爱好：%s" % [contact.profile_summary, "、".join(contact.interests), "、".join(contact.hobbies)]
-		button.custom_minimum_size = Vector2(300, 58)
+		button.custom_minimum_size = Vector2(0, 58)
 		button.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		PIXEL_THEME.style_button(button, _avatar_color(contact.contact_id))
+		PIXEL_THEME.style_button(button, PIXEL_THEME.WOOD)
 		button.gui_input.connect(_on_contact_gui_input.bind(contact.contact_id))
 		_list.add_child(button)
 
@@ -254,31 +274,36 @@ func _render_moments() -> void:
 		if contact == null:
 			continue
 		var card_panel := PanelContainer.new()
-		card_panel.add_theme_stylebox_override("panel", PIXEL_THEME.panel(Color("23171b"), PIXEL_THEME.WOOD, 2, 3))
+		card_panel.add_theme_stylebox_override("panel", PIXEL_THEME.panel(PIXEL_THEME.PANEL_RAISED, PIXEL_THEME.WOOD, 2, 3))
 		var card := VBoxContainer.new()
-		card.custom_minimum_size = Vector2(300, 0)
+		card.custom_minimum_size = Vector2(0, 0)
 		card.add_theme_constant_override("separation", 5)
 		card_panel.add_child(card)
+		var byline := HBoxContainer.new()
+		card.add_child(byline)
+		var avatar := _picture(contact.avatar_id, Vector2(32, 32))
+		if avatar != null:
+			byline.add_child(avatar)
 		var header := Label.new()
 		header.text = "%s · %s\n%s" % [contact.display_name, _category_name(moment.category), moment.time_label]
 		header.add_theme_color_override("font_color", PIXEL_THEME.GOLD)
-		card.add_child(header)
+		byline.add_child(header)
 		var text_label := Label.new()
 		text_label.text = moment.text
 		text_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		text_label.custom_minimum_size = Vector2(290, 42)
+		text_label.custom_minimum_size = Vector2(0, 42)
 		text_label.add_theme_color_override("font_color", PIXEL_THEME.CREAM)
 		card.add_child(text_label)
 		if not moment.image_ids.is_empty():
 			var images := HBoxContainer.new()
 			for image_id: StringName in moment.image_ids.slice(0, 3):
-				var placeholder := ColorRect.new()
-				placeholder.custom_minimum_size = Vector2(82, 56)
-				placeholder.color = _avatar_color(image_id)
-				placeholder.tooltip_text = String(image_id)
-				placeholder.mouse_filter = Control.MOUSE_FILTER_IGNORE
-				images.add_child(placeholder)
-			card.add_child(images)
+				var illustration := _picture(image_id, Vector2(80, 54))
+				if illustration != null:
+					images.add_child(illustration)
+			if images.get_child_count() > 0:
+				card.add_child(images)
+			else:
+				images.free()
 		_list.add_child(card_panel)
 
 
@@ -286,14 +311,27 @@ func _add_empty(text: String) -> void:
 	var label := Label.new()
 	label.text = text
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	label.custom_minimum_size = Vector2(300, 80)
+	label.custom_minimum_size = Vector2(0, 80)
 	label.add_theme_color_override("font_color", PIXEL_THEME.MUTED)
 	_list.add_child(label)
 
 
-func _avatar_color(id: StringName) -> Color:
-	var hue := float(abs(String(id).hash()) % 1000) / 1000.0
-	return Color.from_hsv(hue, 0.38, 0.78)
+func _picture(id: StringName, dimensions: Vector2) -> TextureRect:
+	var art := _illustration(id)
+	if art == null:
+		return null
+	var picture := TextureRect.new()
+	picture.texture = art
+	picture.custom_minimum_size = dimensions
+	picture.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	picture.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	picture.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	picture.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return picture
+
+
+func _illustration(id: StringName) -> Texture2D:
+	return ILLUSTRATIONS.get(id) as Texture2D
 
 
 func _category_name(category: StringName) -> String:

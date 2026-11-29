@@ -37,6 +37,7 @@ func configure(
 
 	_icon = TextureRect.new()
 	_icon.name = "Icon"
+	_icon.material = preload("res://features/tavern/tavern_paint.tres")
 	_icon.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -52,8 +53,8 @@ func configure(
 	_name_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_name_label.text = display_name
 	_name_label.add_theme_font_size_override("font_size", 12)
-	_name_label.add_theme_color_override("font_color", Color("ffe2a8"))
-	_name_label.add_theme_color_override("font_outline_color", Color(0.04, 0.02, 0.025, 0.96))
+	_name_label.add_theme_color_override("font_color", TavernTheme.PAPER)
+	_name_label.add_theme_color_override("font_outline_color", TavernTheme.INK)
 	_name_label.add_theme_constant_override("outline_size", 5)
 	_name_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_name_label)
@@ -113,14 +114,14 @@ func _draw() -> void:
 	if not _visual_visible and not _highlighted:
 		return
 	if _ready_hint:
-		draw_rect(Rect2(Vector2(-5.0, -5.0), size + Vector2(10.0, 10.0)), Color(1.0, 0.73, 0.28, 0.13), true)
-		draw_rect(Rect2(Vector2(-4.0, -4.0), size + Vector2(8.0, 8.0)), Color(1.0, 0.74, 0.3, 0.72), false, 2.0)
+		draw_rect(Rect2(Vector2(-5.0, -5.0), size + Vector2(10.0, 10.0)), Color(TavernTheme.GOLD, 0.13), true)
+		draw_rect(Rect2(Vector2(-4.0, -4.0), size + Vector2(8.0, 8.0)), TavernTheme.GOLD, false, 2.0)
 	if not _highlighted:
 		return
 	var alpha := 0.34 if _highlight_strong else 0.2
 	var width := 4.0 if _highlight_strong else 3.0
-	draw_rect(Rect2(Vector2(-8.0, -8.0), size + Vector2(16.0, 16.0)), Color(0.38, 1.0, 0.65, alpha), true)
-	draw_rect(Rect2(Vector2(-6.0, -6.0), size + Vector2(12.0, 12.0)), Color(0.55, 1.0, 0.72, 0.98), false, width)
+	draw_rect(Rect2(Vector2(-8.0, -8.0), size + Vector2(16.0, 16.0)), Color(TavernTheme.SAGE, alpha), true)
+	draw_rect(Rect2(Vector2(-6.0, -6.0), size + Vector2(12.0, 12.0)), TavernTheme.SAGE, false, width)
 
 
 func _on_mouse_entered() -> void:
