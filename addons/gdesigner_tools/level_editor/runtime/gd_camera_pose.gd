@@ -195,7 +195,3 @@ class CameraPose extends Resource:
 		copy.raw_bound_bottom = raw_bound_bottom
 		copy.raw_bound_top = raw_bound_top
 		return copy
-
-
-class CameraPoseMarker extends Node3D:
-	@export var pose_index: int = 0

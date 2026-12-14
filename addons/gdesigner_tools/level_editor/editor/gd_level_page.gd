@@ -41,6 +41,11 @@ var _last_library: GDLevelLibraryRes = null
 var _history_doc: GDDocument = null
 var _preview_poll_elapsed := 0.0
 var _preview_known_poses: Array = []
+var _archetype_index: Dictionary = {}
+## 由外壳注入：返回演员页已打开的演员库文档（没有则 null）。
+var actor_document_provider: Callable = Callable()
+var _archetype_index_valid: bool = false
+var _archetype_usage: Dictionary = {}
 
 var library: GDLevelLibraryRes:
 	get:
@@ -182,11 +187,22 @@ static func _quiet_empty_state(title: String, action_text: String, on_action: Ca
 	return state
 
 
+## 切回工具窗口：只拉取视口里的位姿变化（有变化才提交并刷新）。
+func on_window_focus() -> void:
+	if doc != null:
+		_pull_scene(doc)
+
+
+## 仅自动打开已有编辑场景的默认关卡，避免进入空页时创建场景或示例。
 func activate() -> void:
 	if not _opened_default and doc == null:
 		_opened_default = true
 		var path := str(ProjectSettings.get_setting("gdesigner_tools/defaults/level", ""))
-		set_layout(GDSampleFactory.load_level_scene() if path.is_empty() else load(path) as GDLevelSceneRes)
+		if not path.is_empty() and ResourceLoader.exists(path):
+			var target := load(path) as GDLevelSceneRes
+			if target != null and not target.scene_path.is_empty() and FileAccess.file_exists(target.scene_path):
+				set_layout(target)
+				return
 	if doc != null:
 		_pull_scene(doc)
 	_refresh()
@@ -236,6 +252,12 @@ func set_layout(new_layout: GDLevelSceneRes) -> void:
 	_plan.fit_all()
 	if new_layout != null and Engine.is_editor_hint():
 		_open_layout_scene.call_deferred(new_layout)
+
+
+## 生成（已存在则直接打开）插件自带的示例关卡。这是唯一会写入示例资产的入口。
+func open_sample_level() -> void:
+	set_layout(GDSampleFactory.load_level_scene())
+	say("已打开示例关卡：%s" % GDSampleFactory.LEVEL_SCENE_PATH, &"ok")
 
 
 ## 关卡数据可以浏览；场景对象只允许在本关卡的编辑场景中修改。
@@ -404,10 +426,10 @@ func _pull_scene(target: GDDocument, scene_root: Node = null) -> void:
 	if target == doc and _placement_pose_state() != _preview_known_poses:
 		if scene_root == null or scene_root == GDLevelSceneDrop.edited_root():
 			GDLevelSceneDrop.reconcile_scene(layout)
-		target.commit("同步资源位姿")
+		target.commit("修改实例位姿")
 		return
 	if GDLevelSceneDrop.pull_transforms_from_scene(target.resource as GDLevelSceneRes, scene_root):
-		target.commit("同步场景位姿")
+		target.commit("在视口中移动实例")
 
 
 func _shared_document(resource: Resource) -> GDDocument:
@@ -543,8 +565,12 @@ func _save_shared() -> Error:
 			if actor_library == null or saved_actors.has(actor_library):
 				continue
 			var err := GDLevelLibraries.save_external_children(actor_library)
+			# 演员库已在演员页打开时用同一个文档保存，演员页的未保存标记随之更新。
+			var actor_doc: GDDocument = actor_document_provider.call(actor_library) if actor_document_provider.is_valid() else null
+			if actor_doc != null and actor_doc.dirty:
+				say("保存关卡时一并保存了演员库：%s" % actor_library.display_name, &"warn")
 			if err == OK:
-				err = GDDocument.new(actor_library).save()
+				err = (actor_doc if actor_doc != null else GDDocument.new(actor_library)).save()
 			if err != OK:
 				say("请先保存生成点引用的演员库：%s" % actor_library.display_name, &"danger")
 				return err
@@ -605,7 +631,27 @@ func find_pose(index: int) -> GDCameraPoseSystem.CameraPose:
 func placement_title(inst: GDPlacementData.PlacementInstance) -> String:
 	if inst == null:
 		return ""
-	return GDPlacementData.PlacementInstanceIdRangeLogic.resolve_display_name(inst, layout.find_archetype_by_stable_id(inst.archetype_stable_id))
+	return GDPlacementData.PlacementInstanceIdRangeLogic.resolve_display_name(inst, _find_archetype(inst.archetype_stable_id))
+
+
+## 刷新期间按 ID 建一次原型索引，避免每个实例线性查找（大关卡 O(实例×原型)）。
+func _find_archetype(stable_id: int) -> GDArchetypeRes:
+	if _archetype_index_valid:
+		return _archetype_index.get(stable_id) if _archetype_index.has(stable_id) else layout.find_archetype_by_stable_id(stable_id)
+	return layout.find_archetype_by_stable_id(stable_id) if layout != null else null
+
+
+func _build_archetype_index() -> void:
+	_archetype_index.clear()
+	_archetype_usage.clear()
+	if layout != null:
+		for archetype: GDArchetypeRes in layout.archetypes:
+			if archetype != null and not _archetype_index.has(archetype.stable_id):
+				_archetype_index[archetype.stable_id] = archetype
+		for inst in layout.placements:
+			if inst != null:
+				_archetype_usage[inst.archetype_stable_id] = int(_archetype_usage.get(inst.archetype_stable_id, 0)) + 1
+	_archetype_index_valid = layout != null
 
 
 static func path_title(path: GDPathSystem.PathInstance) -> String:
@@ -616,7 +662,7 @@ static func path_title(path: GDPathSystem.PathInstance) -> String:
 
 ## 原型和实例均跟随全局类型颜色，不受原型 ID 或编辑器主题影响。
 func archetype_color(stable_id: int) -> Color:
-	var archetype := layout.find_archetype_by_stable_id(stable_id) if layout != null else null
+	var archetype := _find_archetype(stable_id) if layout != null else null
 	var catalog: Resource = layout.placement_archetype_type_keywords if layout != null else null
 	return GDEditorUi.type_color(catalog, archetype.archetype_type_stable_id if archetype != null else 0)
 
@@ -657,6 +703,7 @@ func _placement_ids() -> Array[int]:
 # ── 刷新 ──
 
 func _refresh() -> void:
+	_build_archetype_index()
 	_validate_selection()
 	var editable := can_edit_scene()
 	if editable:
@@ -674,6 +721,7 @@ func _refresh() -> void:
 	_refresh_lists()
 	_refresh_selection()
 	_sync_chrome()
+	_archetype_index_valid = false
 
 
 func _validate_selection() -> void:
@@ -723,7 +771,10 @@ func _refresh_selection() -> void:
 
 func _refresh_archetypes() -> void:
 	if layout == null:
-		_archetype_list.set_empty_state(GDEditorUi.empty_state("没有打开关卡", "", "打开关卡", commands.open_level))
+		var state := GDEditorUi.empty_state("没有打开关卡", "打开已有关卡，或新建一个。", "打开关卡…", commands.open_level)
+		GDEditorUi.add_empty_action(state, "新建关卡…", commands.new_level)
+		GDEditorUi.add_empty_action(state, "生成示例关卡", open_sample_level)
+		_archetype_list.set_empty_state(state)
 		_archetype_list.set_items([])
 		return
 	_archetype_list.set_empty_state(GDEditorUi.empty_state("还没有原型", "原型是可以反复摆放的建筑或物件。", "新建原型", commands.new_archetype))
@@ -742,7 +793,7 @@ func _refresh_archetypes() -> void:
 
 
 func _archetype_row(archetype: GDArchetypeRes) -> Dictionary:
-	var uses := layout.editor_count_placements_by_archetype_stable_id(archetype.stable_id)
+	var uses: int = int(_archetype_usage.get(archetype.stable_id, 0)) if _archetype_index_valid else layout.editor_count_placements_by_archetype_stable_id(archetype.stable_id)
 	var row := {
 		"key": archetype,
 		"text": archetype.display_name if not archetype.display_name.is_empty() else archetype.resource_name,
@@ -763,7 +814,7 @@ func _refresh_lists() -> void:
 	if layout != null:
 		for inst in layout.placements:
 			if inst != null:
-				var archetype := layout.find_archetype_by_stable_id(inst.archetype_stable_id)
+				var archetype := _find_archetype(inst.archetype_stable_id)
 				var title := placement_title(inst)
 				# 默认显示名已经带着 ID，就不在右边重复一遍。
 				var row := {"key": inst.instance_id, "text": title, "detail": "" if title.contains(str(inst.instance_id)) else "#%d" % inst.instance_id,
@@ -785,6 +836,9 @@ func _refresh_lists() -> void:
 
 
 func _refresh_plan() -> void:
+	var own_index := not _archetype_index_valid
+	if own_index:
+		_build_archetype_index()
 	var marks: Array[GDPlanView.Mark] = []
 	var lines: Array[GDPlanView.PathLine] = []
 	var cameras: Array[GDPlanView.CameraMark] = []
@@ -800,6 +854,8 @@ func _refresh_plan() -> void:
 			cameras.append(_camera_mark(i, layout.camera_poses[i]))
 	_plan.probe = _probe
 	_plan.set_data(marks, lines, cameras)
+	if own_index:
+		_archetype_index_valid = false
 
 
 func _path_line(path: GDPathSystem.PathInstance) -> GDPlanView.PathLine:
@@ -942,3 +998,13 @@ func _sync_to_scene() -> void:
 			var result := GDLevelSceneDrop.sync_layout_to_scene(target)
 			say(str(result.get("message", "")), &"ok" if bool(result.get("ok", false)) else &"warn")
 		)
+
+
+func help_lines() -> PackedStringArray:
+	return PackedStringArray([
+		"把左侧原型拖进 3D / 2D 视口或平面图摆放；双击原型放到视口中心。",
+		"只有在该关卡的编辑场景里才能选中和修改实例；不在时点“进入编辑场景”。",
+		"平面图：拖动圆点改位置，滚轮缩放，右键菜单。",
+		"撤销对象跟随当前选中：选中原型撤销原型库，选中实例撤销关卡，编辑全局类型后撤销类型目录。",
+		"原型库可以被多个关卡共用，在“原型库”菜单里选择、新建或打开。",
+	])

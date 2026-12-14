@@ -16,9 +16,7 @@ func mount_scene(host: Node, saved: Dictionary, ctx: GDGameFramework.GameModeCon
 	var patrons := bar.get_patron_ambience()
 	patrons.set_process(false)
 	systems.add(patrons.activity)
-	var station := bar.get_bartending_station()
-	station.framework_driven = true
-	systems.add(station.timeline)
-	systems.add(station.drag_guide)
+	bar.set_process(false)
+	systems.add(bar.operations)
 	bind_checkpoint(bar.save_now)
 	return ""

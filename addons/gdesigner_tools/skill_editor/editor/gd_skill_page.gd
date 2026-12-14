@@ -696,3 +696,11 @@ func _next_id() -> int:
 	for item in _skills:
 		highest = maxi(highest, item.skill_id)
 	return highest + 1
+
+
+func help_lines() -> PackedStringArray:
+	return PackedStringArray([
+		"时间轴：拖片段移动，拖边缘改时长，双击轨道添加片段。",
+		"Space 播放 / 暂停，用于核对片段时序。",
+		"右侧问题列表会标出缺失引用和不合法的时间范围。",
+	])

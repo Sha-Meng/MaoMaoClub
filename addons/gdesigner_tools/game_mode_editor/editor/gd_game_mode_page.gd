@@ -974,3 +974,11 @@ func _open_sample() -> void:
 	load_config(GDSampleFactory.load_game_mode_config())
 	if Engine.is_editor_hint():
 		EditorInterface.open_scene_from_path(GDSampleFactory.GAME_MODE_SCENE_PATH)
+
+
+func help_lines() -> PackedStringArray:
+	return PackedStringArray([
+		"在全局模块或状态节点上右键：新建模块或添加已有模块。",
+		"运行游戏后自动连接运行监控；调试切换会跳过业务前置条件，只用于调试。",
+		"“应用配置并重启 GameMode”只对本工程编辑器启动的游戏生效。",
+	])

@@ -61,7 +61,11 @@ func _draw() -> void:
 	if state == State.INACTIVE:
 		return
 	if character_texture != null:
-		draw_texture_rect(character_texture, Rect2(Vector2(-31.0, -49.0), Vector2(62.0, 62.0)), false)
+		var phase: float = elapsed_seconds + float(visitor_id % 7) * 0.4
+		var bob: float = -2.0 if int(floor(phase * 2.0)) % 2 == 1 else 0.0
+		if state == State.DRINKING and int(floor(phase * 1.2)) % 4 == 0:
+			bob -= 2.0
+		draw_texture_rect(character_texture, Rect2(-48.0, -78.0 + bob, 96.0, 96.0), false)
 		return
 	draw_circle(Vector2.ZERO, 11.0, body_color)
 	draw_circle(Vector2(-4, -2), 1.5, Color("1e1820"))

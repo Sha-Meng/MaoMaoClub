@@ -18,6 +18,8 @@ var served_total: int = 0
 var materials: Dictionary = {}
 var recipes: Array[String] = [TavernCatalog.BASE_DRINK]
 var menu: Array[String] = [TavernCatalog.BASE_DRINK]
+var formulas: Dictionary = {}
+var drink_sales: Dictionary = {}
 var decor_owned: Array[String] = []
 var table_sets_owned: int = 2
 var cats: Array[TavernCat] = []
@@ -81,7 +83,7 @@ func menu_appeal(tier: int, species: String) -> float:
 	var favored: bool = false
 	for id: String in menu:
 		var drink: Dictionary = TavernCatalog.drink(id)
-		best = maxf(best, float(drink["appeal"][tier]))
+		best = maxf(best, attraction(id, tier))
 		var favorite: String = str(drink["favorite"])
 		if not favorite.is_empty() and favorite == species:
 			favored = true
@@ -112,7 +114,7 @@ func pick_drink(tier: int, species: String, random: RandomNumberGenerator) -> St
 
 func drink_weight(id: String, tier: int, species: String) -> float:
 	var drink: Dictionary = TavernCatalog.drink(id)
-	var appeal: float = float(drink["appeal"][tier])
+	var appeal: float = attraction(id, tier)
 	var weight: float = appeal * appeal
 	var favorite: String = str(drink["favorite"])
 	if not favorite.is_empty() and favorite == species:
@@ -122,7 +124,7 @@ func drink_weight(id: String, tier: int, species: String) -> float:
 
 func sale_price(drink_id: String, tier: int, species: String) -> int:
 	var drink: Dictionary = TavernCatalog.drink(drink_id)
-	var price: float = float(drink["price"]) * TavernCatalog.TIER_SPEND[clampi(tier, 0, 2)]
+	var price: float = float(list_price(drink_id)) * TavernCatalog.TIER_SPEND[clampi(tier, 0, 2)]
 	var favorite: String = str(drink["favorite"])
 	if not favorite.is_empty() and favorite == species:
 		price *= TavernCatalog.FAVORITE_PRICE_BONUS
@@ -145,12 +147,13 @@ static func xp_for_price(price: int) -> int:
 
 
 ## 结算一杯酒，返回本次获得的经营值。
-func record_sale(price: int) -> int:
+func record_sale(price: int, drink_id: String = TavernCatalog.BASE_DRINK) -> int:
 	var before: int = level()
 	var xp: int = xp_for_price(price)
 	coins = mini(coins + price, 2000000000)
 	business_xp = mini(business_xp + xp, 2000000000)
 	served_total += 1
+	drink_sales[drink_id] = int(drink_sales.get(drink_id, 0)) + 1
 	note("sales")
 	note("coins", float(price))
 	_after_xp(before)
@@ -209,15 +212,57 @@ func can_research(drink_id: String) -> bool:
 	return missing_for(drink_id).is_empty()
 
 
-func research(drink_id: String) -> bool:
-	if not can_research(drink_id):
+func drink_name(id: String) -> String:
+	var title: String = str(formulas.get(id, {}).get("title", ""))
+	return title if not title.is_empty() else str(TavernCatalog.drink(id)["name"])
+
+
+func rating(id: String) -> int:
+	return int(formulas.get(id, {}).get("quality", 0))
+
+
+func list_price(id: String) -> int:
+	return DrinkTrial.price(id, rating(id))
+
+
+func garnish(id: String) -> int:
+	return int(formulas.get(id, {}).get("garnish", 0))
+
+
+func attraction(id: String, tier: int) -> float:
+	var base := float(TavernCatalog.drink(id)["appeal"][tier])
+	return clampf(base + DrinkTrial.APPEAL_BONUS[garnish(id)], 0.01, 0.95)
+
+
+func mix_seconds(id: String) -> float:
+	return DrinkTrial.duration(id, garnish(id))
+
+
+func improves(trial: DrinkTrial) -> bool:
+	var id := trial.drink_id()
+	var score := trial.quality()
+	return score >= DrinkTrial.MIN_QUALITY and (score > rating(id) or (score == rating(id) and trial.garnish != garnish(id)))
+
+
+## 试饮通过后一次提交。空位不足仍可收录，已有酒只保存更好的版本。
+func publish(trial: DrinkTrial, title: String, list_now: bool) -> bool:
+	if trial == null or not improves(trial):
 		return false
-	var cost: Dictionary = TavernCatalog.DRINKS[drink_id]["cost"]
-	for material: String in cost:
-		materials[material] = int(materials[material]) - int(cost[material])
-	recipes.append(drink_id)
-	if menu.size() < TavernCatalog.MENU_LIMIT:
-		menu.append(drink_id)
+	var id := trial.drink_id()
+	var formula := DrinkTrial.verified(id, trial.sample())
+	if formula.is_empty() or int(formula["garnish"]) != trial.garnish:
+		return false
+	if not is_unlocked(id):
+		if not can_research(id):
+			return false
+		var cost: Dictionary = TavernCatalog.drink(id)["cost"]
+		for material: String in cost:
+			materials[material] = int(materials[material]) - int(cost[material])
+		recipes.append(id)
+	formula["title"] = DrinkTrial.clean_title(title)
+	formulas[id] = formula
+	if list_now and id not in menu and menu.size() < TavernCatalog.MENU_LIMIT:
+		menu.append(id)
 	changed.emit()
 	return true
 
@@ -389,6 +434,8 @@ func to_data() -> Dictionary:
 	for cat: TavernCat in cats:
 		roster.append(cat.to_data())
 	return {"materials": materials.duplicate(), "recipes": recipes.duplicate(), "menu": menu.duplicate(),
+		"formulas": formulas.duplicate(true),
+		"drink_sales": drink_sales.duplicate(),
 		"decor_owned": decor_owned.duplicate(), "table_sets_owned": table_sets_owned, "cats": roster,
 		"gacha_pulls": gacha_pulls, "next_cat_uid": next_cat_uid, "tutorial_step": tutorial_step,
 		"demo_cleared": demo_cleared}
@@ -408,6 +455,20 @@ func restore(economy: Dictionary, data: Dictionary) -> void:
 	recipes = _valid_ids(data.get("recipes"), TavernCatalog.DRINKS, TavernCatalog.DRINK_ORDER.size())
 	if TavernCatalog.BASE_DRINK not in recipes:
 		recipes.insert(0, TavernCatalog.BASE_DRINK)
+	formulas.clear()
+	drink_sales.clear()
+	var saved_sales: Variant = data.get("drink_sales")
+	if saved_sales is Dictionary:
+		for id: String in recipes:
+			var count := TavernData.integer(saved_sales.get(id), 0, 0, served_total)
+			if count > 0:
+				drink_sales[id] = count
+	var saved_formulas: Variant = data.get("formulas")
+	if saved_formulas is Dictionary:
+		for id: String in recipes:
+			var formula := DrinkTrial.verified(id, saved_formulas.get(id))
+			if not formula.is_empty():
+				formulas[id] = formula
 	menu.clear()
 	for id: String in _valid_ids(data.get("menu"), TavernCatalog.DRINKS, TavernCatalog.MENU_LIMIT):
 		if id in recipes:

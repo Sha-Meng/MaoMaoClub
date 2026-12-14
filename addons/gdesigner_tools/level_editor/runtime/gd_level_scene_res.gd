@@ -63,13 +63,16 @@ var camera_poses: Array = [] # Array[GDCameraPoseSystem.CameraPose]
 ## 唯一的落盘入口：paths / camera_poses 的编码形式。保存、加载、duplicate 均自动经过这里。
 @export_storage var codec_data: Dictionary:
 	get:
-		return codec().encode({"paths": paths, "camera_poses": camera_poses})
+		return GDDataCodec.with_unknown(codec().encode({"paths": paths, "camera_poses": camera_poses}), _codec_unknown)
 	set(value):
 		var data: Dictionary = codec().decode(value)
+		_codec_unknown = GDDataCodec.take_unknown(data)
 		paths = data.get("paths", []).filter(func(p: Variant) -> bool: return p is GDPathSystem.PathInstance)
 		camera_poses = data.get("camera_poses", []).filter(func(c: Variant) -> bool: return c is GDCameraPoseSystem.CameraPose)
 
 static var _codec: GDDataCodec = null
+## 加载时遇到的未知类型路径 / 机位的原始数据，保存时原样写回。
+var _codec_unknown: Dictionary = {}
 
 
 ## Games that compile placements into geometry can share their runtime renderer here.
@@ -88,6 +91,11 @@ func editor_preview_signature() -> String:
 ## null retains the standard prefab preview. A custom node must remain editable.
 func editor_create_placement_visual(_inst: GDPlacementData.PlacementInstance, _as_2d: bool) -> Node:
 	return null
+
+## 关卡与编辑场景的绑定属于文档身份：撤销到打开关卡之前的状态也不能解除绑定（见 GDDocument）。
+func _gd_snapshot_skip_fields() -> PackedStringArray:
+	return PackedStringArray(["layout_id", "scene_path"])
+
 
 func _validate_property(property: Dictionary) -> void:
 	if archetype_library != null and property.name in ["archetypes", "next_archetype_stable_id"]:

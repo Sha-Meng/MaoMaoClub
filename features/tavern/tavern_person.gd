@@ -45,6 +45,7 @@ var decided: bool = false
 var drink_id: String = ""
 var price: int = 0
 var mix_progress: float = 0.0
+var mix_seconds: float = 0.0
 var patience: float = 0.0
 var slot: int = -1
 var holding_drink: bool = false

@@ -60,7 +60,7 @@ script = ExtResource("Attribute")
 tag = "height"
 display_name = "身高（逻辑像素）"
 value_type = 1
-default_float = 78.0
+default_float = 70.0
 
 [sub_resource type="Resource" id="customer_squirrel_speed"]
 script = ExtResource("Attribute")
@@ -260,7 +260,7 @@ script = ExtResource("Attribute")
 tag = "height"
 display_name = "身高（逻辑像素）"
 value_type = 1
-default_float = 88.0
+default_float = 94.0
 
 [sub_resource type="Resource" id="customer_capybara_speed"]
 script = ExtResource("Attribute")

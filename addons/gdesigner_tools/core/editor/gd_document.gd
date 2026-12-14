@@ -8,24 +8,38 @@ extends RefCounted
 ##
 ## 快照是一张“对象 -> 字段值”的表，而不是深拷贝。撤销时把字段写回原对象，
 ## 所以对象身份不变：选中项不会失效，外部 .tres 的 resource_path 也不会丢。
+## （例外：经 GDDataCodec 落盘的字段在写回时会重新解码出新对象，引用它们请用 ID。）
+##
+## 增量历史：文档只保留“当前状态”一张完整表，每条历史只记本次变化的对象（变化前 / 变化后的字段）。
+## 采样时未变化的字段复用上一张表里的副本，不再重复深拷贝，所以提交的耗时与内存只和改动量相关。
+## 资源可以实现 _gd_snapshot_shallow_fields() -> PackedStringArray，声明哪些字段只记录引用、不展开采样
+## （例如引用其它文档拥有的资产）；实现 _gd_snapshot_skip_fields() 声明完全不进历史的身份字段
+## （例如关卡与编辑场景的绑定），撤销不会改动它们。
 
 signal changed
 signal state_changed
 
 const MAX_HISTORY := 128
 const MERGE_WINDOW_MS := 700
+const SHALLOW_FIELDS_METHOD := &"_gd_snapshot_shallow_fields"
+const SKIP_FIELDS_METHOD := &"_gd_snapshot_skip_fields"
 static var _tracked_resources: Array[WeakRef] = []
 static var _saving_paths: Dictionary = {}
+## 调试用：为 true 时每次提交都与完整采样比对，发现增量结果不一致立即报错。
+static var verify_incremental: bool = false
 
 var resource: Resource
 ## 共享资产有自己的文档，关卡撤销不能回滚其它关卡的库或全局目录。
 var snapshot_exclusions: Array[Resource] = []
 ## 撤销 / 重做写回模型之后调用，用于同步模型之外的状态（例如场景节点）。
 var on_restored: Callable = Callable()
-## 可选的跨资产引用检查，在撤销快照写回之前执行。
+## 可选的跨资产引用检查，在撤销快照写回之前执行。参数是目标状态的完整表（对象 -> 字段）。
 var can_restore: Callable = Callable()
 
+## _history[0] 是起点；之后每条为 {"label": String, "changes": {Resource: [变化前字段或 null, 变化后字段或 null]}}。
 var _history: Array[Dictionary] = []
+## 与 _cursor 对应的完整状态表。
+var _current: Dictionary = {}
 var _cursor: int = 0
 var _saved_cursor: int = 0
 var _last_commit_ms: int = 0
@@ -50,12 +64,21 @@ var redo_label: String:
 	get:
 		return str(_history[_cursor + 1]["label"]) if can_redo else ""
 
+## 历史中记录的对象条目总数（含当前状态表），用于性能测试和诊断。
+var recorded_entry_count: int:
+	get:
+		var total := _current.size()
+		for entry in _history:
+			total += (entry.get("changes", {}) as Dictionary).size()
+		return total
+
 
 func _init(p_resource: Resource, exclusions: Array[Resource] = []) -> void:
 	resource = p_resource
 	snapshot_exclusions = exclusions
 	_track_resource(resource)
-	_history.append(_entry(""))
+	_current = capture(resource, snapshot_exclusions)
+	_history.append({"label": "", "changes": {}})
 
 
 ## merge = true：短时间内同名提交合并成一步，拖动和滚轮不会刷爆撤销栈。
@@ -67,15 +90,18 @@ func commit(label: String, merge: bool = false) -> void:
 		and now - _last_commit_ms <= MERGE_WINDOW_MS
 	)
 	_last_commit_ms = now
+	var next := _capture_incremental(resource, snapshot_exclusions, _current)
+	var changes := _diff(_current, next)
+	_current = next
 	if mergeable:
-		_history[_cursor] = _entry(label)
+		_merge_changes(_history[_cursor]["changes"], changes)
 		if _saved_cursor == _cursor:
 			_saved_cursor = -1
 	else:
 		_history.resize(_cursor + 1)
 		if _saved_cursor > _cursor:
 			_saved_cursor = -1
-		_history.append(_entry(label))
+		_history.append({"label": label, "changes": changes})
 		_cursor += 1
 		_trim()
 	changed.emit()
@@ -215,15 +241,23 @@ static func _existing_path_case(absolute: String) -> String:
 	return current
 
 
-func _entry(label: String) -> Dictionary:
-	return {"label": label, "snapshot": capture(resource, snapshot_exclusions)}
-
-
 func _move_to(index: int) -> bool:
-	if can_restore.is_valid() and not bool(can_restore.call(_history[index]["snapshot"])):
+	# 未提交的改动不属于任何历史条目：先丢弃它们，回到当前条目的状态，与旧的“整表写回”语义一致。
+	var live := _capture_incremental(resource, snapshot_exclusions, _current)
+	var drift := _diff(_current, live)
+	var backwards := index < _cursor
+	var entry: Dictionary = _history[_cursor] if backwards else _history[index]
+	var changes: Dictionary = entry["changes"]
+	if can_restore.is_valid() and not bool(can_restore.call(_state_view(changes, backwards))):
 		return false
+	for res: Resource in drift:
+		var committed_fields: Variant = drift[res][0]
+		if committed_fields != null:
+			_write_fields(res, committed_fields)
+	_apply(changes, backwards)
 	_cursor = index
-	restore(_history[_cursor]["snapshot"])
+	if verify_incremental:
+		_verify("撤销 / 重做")
 	if on_restored.is_valid():
 		on_restored.call()
 	changed.emit()
@@ -231,43 +265,166 @@ func _move_to(index: int) -> bool:
 	return true
 
 
+## 最旧的一条变化并入起点：起点不存数据，丢掉它即可。
 func _trim() -> void:
 	while _history.size() > MAX_HISTORY:
-		_history.pop_front()
+		_history.remove_at(1)
 		_cursor -= 1
 		_saved_cursor = maxi(_saved_cursor - 1, -1)
 
 
+## 目标状态的完整表（供 can_restore 检查跨资产引用）。
+func _state_view(changes: Dictionary, use_before: bool) -> Dictionary:
+	var view := _current.duplicate()
+	for res: Resource in changes:
+		var fields: Variant = changes[res][0 if use_before else 1]
+		if fields == null:
+			view.erase(res)
+		else:
+			view[res] = fields
+	return view
+
+
+func _apply(changes: Dictionary, use_before: bool) -> void:
+	for res: Resource in changes:
+		var fields: Variant = changes[res][0 if use_before else 1]
+		if fields != null:
+			_write_fields(res, fields)
+	for res: Resource in changes:
+		var fields: Variant = changes[res][0 if use_before else 1]
+		if fields == null:
+			_current.erase(res)
+		else:
+			_current[res] = fields
+
+
+func _verify(context: String) -> void:
+	var full := capture(resource, snapshot_exclusions)
+	var incremental := _capture_incremental(resource, snapshot_exclusions, _current)
+	if full != incremental or not _diff(_current, full).is_empty():
+		push_error("GDDocument: %s后增量快照与完整采样不一致（%s）" % [context, doc_hint()])
+
+
+func doc_hint() -> String:
+	return resource.resource_path if resource != null and not resource.resource_path.is_empty() else str(resource)
+
+
+static func _write_fields(res: Resource, fields: Dictionary) -> void:
+	for field: StringName in fields:
+		res.set(field, _isolated(fields[field]))
+
+
+## 两张状态表的差异：{对象: [旧字段或 null, 新字段或 null]}。
+static func _diff(before: Dictionary, after: Dictionary) -> Dictionary:
+	var changes := {}
+	for res: Resource in after:
+		if not before.has(res):
+			changes[res] = [null, after[res]]
+		else:
+			var old_fields: Dictionary = before[res]
+			var new_fields: Dictionary = after[res]
+			if not is_same(old_fields, new_fields) and old_fields != new_fields:
+				changes[res] = [old_fields, new_fields]
+	for res: Resource in before:
+		if not after.has(res):
+			changes[res] = [before[res], null]
+	return changes
+
+
+## 把 later 合并进 earlier（同名快速提交）：保留最早的“变化前”，取最新的“变化后”。
+static func _merge_changes(earlier: Dictionary, later: Dictionary) -> void:
+	for res: Resource in later:
+		if earlier.has(res):
+			earlier[res] = [earlier[res][0], later[res][1]]
+		else:
+			earlier[res] = later[res]
+
+
+## 完整采样：对象 -> {字段: 值}。数组和字典是独立副本。
 static func capture(root: Resource, exclusions: Array[Resource] = []) -> Dictionary:
-	var table := {}
-	_visit(root, table, exclusions)
-	return table
+	return _capture_incremental(root, exclusions, {})
 
 
 static func restore(table: Dictionary) -> void:
 	for res: Resource in table:
-		var fields: Dictionary = table[res]
-		for field: StringName in fields:
-			res.set(field, _isolated(fields[field]))
+		_write_fields(res, table[res])
 
 
-static func _visit(value: Variant, table: Dictionary, exclusions: Array[Resource] = []) -> void:
+## 采样时与 previous 比对：字段值未变就复用 previous 里的副本，整个对象未变就复用整张字段表。
+static func _capture_incremental(root: Resource, exclusions: Array[Resource], previous: Dictionary) -> Dictionary:
+	var table := {}
+	var layout_cache := {}
+	_visit(root, table, exclusions, previous, layout_cache)
+	return table
+
+
+static func _visit(value: Variant, table: Dictionary, exclusions: Array[Resource], previous: Dictionary, layout_cache: Dictionary) -> void:
 	if value is Array:
 		for item: Variant in value:
-			_visit(item, table, exclusions)
-	elif value is Dictionary:
+			if item is Object or item is Array or item is Dictionary:
+				_visit(item, table, exclusions, previous, layout_cache)
+		return
+	if value is Dictionary:
 		for item: Variant in value.values():
-			_visit(item, table, exclusions)
-	elif value is Resource and value.get_script() != null and not table.has(value) and not exclusions.has(value):
-		var fields := {&"resource_name": value.resource_name}
-		table[value] = fields
-		for prop: Dictionary in value.get_property_list():
-			if prop["usage"] & PROPERTY_USAGE_STORAGE and prop["usage"] & PROPERTY_USAGE_SCRIPT_VARIABLE:
-				var field: Variant = value.get(prop["name"])
-				fields[StringName(prop["name"])] = _isolated(field)
-				if value is GDActorReferenceRes and prop["name"] in ["library", "standalone_archetype"]:
-					continue # 引用的演员资产有自己的文档，关卡撤销只恢复引用。
-				_visit(field, table, exclusions)
+			if item is Object or item is Array or item is Dictionary:
+				_visit(item, table, exclusions, previous, layout_cache)
+		return
+	if not value is Resource:
+		return
+	var res := value as Resource
+	var script: Script = res.get_script()
+	if script == null or table.has(res) or exclusions.has(res):
+		return
+	var layout: Array = layout_cache.get(script, [])
+	if layout.is_empty():
+		layout = _field_layout(res)
+		layout_cache[script] = layout
+	var names: Array[StringName] = layout[0]
+	var shallow: Dictionary = layout[1]
+	var old: Dictionary = previous.get(res, {})
+	# 先只比较不分配：未变化的对象直接复用上一张表里的字段表。
+	var reuse: bool = old.size() == names.size() + 1 and old.get(&"resource_name") == res.resource_name
+	var fields: Dictionary = old
+	table[res] = old
+	for field in names:
+		var live: Variant = res.get(field)
+		if reuse:
+			var stored: Variant = old.get(field)
+			if typeof(stored) != typeof(live) or stored != live:
+				reuse = false
+				fields = _rebuild_fields(res, names, old)
+				table[res] = fields
+		if not shallow.has(field) and (live is Object or live is Array or live is Dictionary):
+			_visit(live, table, exclusions, previous, layout_cache)
+	if not reuse and is_same(fields, old):
+		table[res] = _rebuild_fields(res, names, old)
+
+
+## 字段表的新副本：与 old 中相同的值复用旧副本，变化的值做独立拷贝。
+static func _rebuild_fields(res: Resource, names: Array[StringName], old: Dictionary) -> Dictionary:
+	var fields := {&"resource_name": res.resource_name}
+	for field in names:
+		var live: Variant = res.get(field)
+		var stored: Variant = old.get(field)
+		fields[field] = stored if old.has(field) and typeof(stored) == typeof(live) and stored == live else _isolated(live)
+	return fields
+
+
+## [存储字段名列表, 只记引用的字段集合]，每次采样按脚本缓存一次。
+static func _field_layout(res: Resource) -> Array:
+	var skip := {}
+	if res.has_method(SKIP_FIELDS_METHOD):
+		for field in res.call(SKIP_FIELDS_METHOD):
+			skip[StringName(field)] = true
+	var names: Array[StringName] = []
+	for prop: Dictionary in res.get_property_list():
+		if prop["usage"] & PROPERTY_USAGE_STORAGE and prop["usage"] & PROPERTY_USAGE_SCRIPT_VARIABLE and not skip.has(StringName(prop["name"])):
+			names.append(StringName(prop["name"]))
+	var shallow := {}
+	if res.has_method(SHALLOW_FIELDS_METHOD):
+		for field in res.call(SHALLOW_FIELDS_METHOD):
+			shallow[StringName(field)] = true
+	return [names, shallow]
 
 
 static func _isolated(value: Variant) -> Variant:

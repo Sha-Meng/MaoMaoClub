@@ -12,12 +12,12 @@
 
 #### Scenario: 扩展调酒玩法
 
-- **WHEN** 开发者扩展 CatBar 的器具交互和场景陈列
-- **THEN** 调酒实现归入 `features/cat_bar/bartending/`，通过 `game_res/level/` 中的调酒台关卡读取陈列位置
+- **WHEN** 开发者扩展 研发台交互与配方
+- **THEN** 调酒实现归入 `features/drink_workshop/`，通过 TavernProgress 读写营业数据
 
 ### Requirement: 应用入口负责启动与路由
 
-项目主场景 SHALL 负责启动和应用流程。桌面营业、CatBar 调制与送达由对应玩法模块负责。
+项目主场景 SHALL 负责启动和应用流程。内外场由对应玩法模块负责，当前视角独占营业更新。
 
 #### Scenario: 启动正式玩法
 

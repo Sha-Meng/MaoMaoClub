@@ -816,14 +816,3 @@ class GameplayEffectApplier extends RefCounted:
 				GDSkillTypes.ModifierOp.MULTIPLY:
 					set_obj.remove_modifier(h.kind, 0.0, h.magnitude, "effect-expired")
 		active.handles.clear()
-
-
-## SkillHolderNode 对应 SkillHolderMono（按 UniqueName 查找并挂载技能资产）
-class SkillHolderNode extends Node3D:
-	@export var skills: Array[GDSkillRes] = []
-
-	func find_skill(unique_or_skill_name: String) -> GDSkillRes:
-		for s in skills:
-			if s != null and (s.unique_name == unique_or_skill_name or s.skill_name == unique_or_skill_name):
-				return s
-		return null

@@ -2,7 +2,7 @@
 
 Windows 无边框透明挂机经营游戏，固定使用 Godot **4.7.2 stable**，精确构建 `4.7.2.stable.official.ed1daf0bf`。
 
-写字楼附近的营地小酒馆：猫猫员工、动物顾客、材料掉落与调酒研发。核心循环围绕三块木板——工作效率、客单价、客流量。[设计文档](design/camp-tavern-demo.md) · [美术指南](design/art/station_tavern/style-guide.md)
+猫咪负责自动接客出杯，玩家研发新品、经营酒单。两边同一份库存，进店和研发时都继续营业。[设计文档](design/camp-tavern-demo.md) · [美术指南](design/art/station_tavern/style-guide.md)
 
 ## 启动
 
@@ -12,7 +12,7 @@ Windows 无边框透明挂机经营游戏，固定使用 Godot **4.7.2 stable**�
 ./tools/run_desktop.ps1
 ```
 
-默认从任务栏上的香港霓虹街铺开店。「貓貓酒館」横招下方是服务窗，点击左侧琥珀玻璃门就能进入 CatBar 亲手调酒。大厅左墙的木门挂着 **回外场** 牌子。进出门时会保存当前进度，两边共享金币、经营值与累计服务数。
+默认从任务栏上的香港霓虹街铺开店。「貓貓酒館」横招下方是服务窗，点击左侧琥珀玻璃门就能进入 CatBar 大厅。大厅左墙的木门挂着 **回外场** 牌子。进出门时会保存当前进度，排队、出品、猫咪排班和菜单保持连续。
 
 要直接从大厅开始，可运行 `./tools/run_desktop.ps1 -CatBar`，等价于主场景参数 `-- --cat-bar`。大厅使用 960×540 普通窗口与 60 FPS 上限。两个入口共用单实例保护。编辑器内也可用 GdesignerTools 运行监控切换。[CatBar 开发指南](docs/cat-bar-development.md)
 
@@ -20,17 +20,16 @@ Windows 无边框透明挂机经营游戏，固定使用 Godot **4.7.2 stable**�
 
 在 Godot 编辑器中试玩时，关闭 **Embed Game on Next Play**，再按 F5。
 
-## 已实现内容
+## 第一晚
 
-- **经营三板**：调酒/保洁工位与猫能力；十一款酒水研发与今日菜单（上限 10）；十种装饰繁荣度与四套桌椅。
-- **路人流**：夜/昼循环；六种物种分三级客群；进店、点酒付款、入座闲聊、离店掉落材料。
-- **猫猫名册**：开局三只，可抽到最多二十只；任意猫可拖上工位；闲置时游走、玩耍、扑蝴蝶。
-- **建造模式**：摆放/收起桌椅与装饰；繁荣门槛解锁桌椅外观与小费。
-- **新手引导**与经营页短板提示（客流 / 效率 / 座位）。
-- **CatBar** 内场手调与共享经济资产。
-- 布局、进度、显示比例检查点（schema 3），兼容旧经济进度。
+新店有两桌四席，阿墨调酒，小满保洁，元宝揽客。首杯约八秒售出，送两份松木皮。以后每五杯触发「满堂彩」，第五杯金币翻倍并赠一份材料。
 
-Demo 预期 20–30 分钟达到酒馆五级；脚本玩家回归中位约 26 分钟。
+1. 在桌面店铺旁或大厅吧台点击 **研发酒水**。首单后按引导试调松香拉格。想直接做自己的特调，可从「研发图鉴」切换到自由试调。
+2. 点击或拖动酒瓶，微调基酒、柠檬汁、糖浆和冰块。选搅拌或摇和，按住杯子或调制按钮，在金色区松手。根据品鉴建议再调一次，可用「复原最佳」找回配比。
+3. 60 分就能定稿，满分加价 20%。选橙片保持标准参数，薄荷束能多揽客，樱桃签能更快出杯。命名后点 **定稿并上架**，或先存配方。十款自由酒型不耗库存，十款材料酒首次定稿才扣料。
+4. 在「今日菜单」看销量，保留 1–10 款在售酒水。顾客自己点单，猫咪会一直卖。去经营页看座位、客流和效率，安排第二工位或用金币购买装饰。
+
+实机预览见 [外场](production/qa/workshop/desktop.png) · [内场](production/qa/workshop/hall.png) · [研发台](production/qa/workshop/taste.png)。
 
 ## 操作
 
@@ -39,23 +38,21 @@ Demo 预期 20–30 分钟达到酒馆五级；脚本玩家回归中位约 26 �
 - **建造页**：摆放桌椅与装饰，可横向拖动。
 - 点霓虹酒字招牌旁的琥珀玻璃门进入大厅。
 - **80% / 100% / 120%**：调整显示大小。
-- **Esc**：收起面板。
+- **Esc** 收起面板或退出研发，未定稿试验随窗口关闭丢弃。
 - **最小化 / 保存退出**：主动隐藏或退出。
 
 ## 测试
 
 ```powershell
-./tools/run_tests.ps1
-./tools/run_integration_tests.ps1
+$godot = ./tools/get_project_godot.ps1
+& $godot.Console --headless --path . --editor --import --quit
+& $godot.Console --headless --path . --script res://tools/verification/check_drink_workshop.gd
+& $godot.Console --headless --path . --script res://tools/verification/check_idle_sales.gd
+& $godot.Console --headless --path . --script res://tools/verification/check_shared_tavern.gd
+& $godot.Console --headless --path . --script res://tools/verification/check_tavern_pacing.gd
 ```
 
-数值节奏：
-
-```powershell
-& "D:\Godot\Godot_v4.7.2-stable_win64_console.exe" --headless --path . --script res://tests/balance/run_tavern_balance.gd
-```
-
-营地酒馆截图证据：`production/qa/camp_tavern/`。
+[本轮验证与边界](production/qa/workshop/acceptance.md)
 
 ## 工程约定
 

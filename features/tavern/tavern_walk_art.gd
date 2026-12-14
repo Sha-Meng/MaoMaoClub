@@ -11,12 +11,16 @@ const SHEETS: Dictionary = {
 	"manager": preload("res://assets/tavern/walk_complete/manager.png"),
 	"bartender": preload("res://assets/tavern/walk_complete/bartender.png"),
 	"server": preload("res://assets/tavern/walk_complete/server.png"),
-	"server_carry": preload("res://assets/tavern/walk_complete/server_carry.png")}
+	"server_carry": preload("res://assets/tavern/walk_complete/server_carry.png"),
+}
 const BRIEFCASE: Texture2D = preload("res://assets/tavern/street_props/briefcase.png")
 const WALK_FRAMES: int = 8
 const IDLE_FRAME: int = 8
 const GREET_FRAME: int = 9
-# Historical bake-tool parameters; runtime walking uses the grounded portrait.
+const COLS: int = 5
+const ROWS: int = 2
+const FOOT_FROM_BOTTOM_RATIO: float = 8.0 / 128.0
+# 保留历史常量签名以便外部工具兼容。
 const SMOOTH_FRAMES: int = 32
 const SMOOTH_CELL: Vector2 = Vector2(320.0, 240.0)
 const SMOOTH_ORIGIN: Vector2 = Vector2(160.0, 224.0)
@@ -24,116 +28,62 @@ const SMOOTH_SCALE: float = 2.0
 const SMOOTH_FOLDER: String = "res://assets/tavern/walk_smooth/"
 
 static var _catalog: Dictionary = {}
-static var _base_textures: Dictionary = {}
-static var _portrait_bounds: Dictionary[String, Rect2] = {}
 var frames: Dictionary:
 	get:
 		if _catalog.is_empty():
 			for key: String in SHEETS:
 				_catalog[key] = _register_sheet(key)
 		return _catalog
-var gait: TavernGroundedGait = TavernGroundedGait.new()
 
 
-func _init() -> void:
-	if _base_textures.is_empty():
-		for key: String in CastCatalog.all_ids():
-			_base_textures[key] = CastCatalog.profile(key)["portrait"]
-		_base_textures["server_carry"] = preload("res://assets/tavern/grounded/server_carry.png")
-		for key: String in _base_textures:
-			var rect := Rect2((_base_textures[key] as Texture2D).get_image().get_used_rect())
-			_portrait_bounds[key] = Rect2((rect.position - SMOOTH_ORIGIN) / SMOOTH_SCALE, rect.size / SMOOTH_SCALE)
+static func invalidate_cache() -> void:
+	_catalog.clear()
 
 
 func _register_sheet(key: String) -> Array[Dictionary]:
 	var texture: Texture2D = SHEETS[key] as Texture2D
 	var image: Image = texture.get_image()
-	var bitmap: BitMap = BitMap.new()
-	bitmap.create_from_image_alpha(image, 0.15)
-	# Find complete connected figures before assigning cells. Several painted tails
-	# and hands extend into a nominal gutter; cutting at that grid would amputate them.
-	var candidates: Array[Dictionary] = []
-	for polygon: PackedVector2Array in bitmap.opaque_to_polygons(Rect2i(Vector2i.ZERO, image.get_size()), 1.0):
-		var area: float = _area(polygon)
-		if area < image.get_width() * image.get_height() * 0.004:
-			continue
-		var bounds: Rect2 = Rect2(polygon[0], Vector2.ZERO)
-		for point: Vector2 in polygon:
-			bounds = bounds.expand(point)
-		candidates.append({"points": polygon, "bounds": bounds, "used": false})
+	var tex_size: Vector2i = image.get_size()
+	var cell_w: int = tex_size.x / COLS
+	var cell_h: int = tex_size.y / ROWS
+	var profile_id: String = "server" if key == "server_carry" else key
+	var target_height: float = float(CastCatalog.profile(profile_id)["height"])
 	var poses: Array[Dictionary] = []
-	for index: int in range(10):
-		var column: int = index % 5
-		var row: int = index / 5
-		var x0: int = roundi(float(column) * image.get_width() / 5.0)
-		var x1: int = roundi(float(column + 1) * image.get_width() / 5.0)
-		var y0: int = roundi(float(row) * image.get_height() / 2.0)
-		var y1: int = roundi(float(row + 1) * image.get_height() / 2.0)
-		var cell: Rect2i = Rect2i(x0, y0, x1 - x0, y1 - y0)
-		var selected: Dictionary = {}
-		var nearest: float = INF
-		for candidate: Dictionary in candidates:
-			if bool(candidate["used"]):
-				continue
-			var distance: float = (candidate["bounds"] as Rect2).get_center().distance_squared_to(Rect2(cell).get_center())
-			if distance < nearest:
-				nearest = distance
-				selected = candidate
-		if selected.is_empty():
-			push_error("走路图集缺少完整人物: %s/%d" % [key,index])
-			return []
-		selected["used"] = true
-		var contour: PackedVector2Array = selected["points"] as PackedVector2Array
-		var bounds: Rect2 = selected["bounds"] as Rect2
-		var origin: Vector2 = Vector2(_head_center(image, bounds), bounds.end.y)
-		poses.append({"source_points": contour, "source_bounds": bounds, "image_bounds": Rect2(Vector2.ZERO, image.get_size()), "origin": origin, "sheet_components": candidates.size()})
-	var id: String = "server" if key == "server_carry" else key
-	var factor: float = float(CastCatalog.profile(id)["height"]) / maxf(1.0, (poses[IDLE_FRAME]["source_bounds"] as Rect2).size.y)
-	for pose: Dictionary in poses:
-		var bounds: Rect2 = pose["source_bounds"] as Rect2
-		# Normalize whole-figure height, never individual arms/legs. Original sheets
-		# vary in painting scale between rows; otherwise the head jumps at 4 -> 5.
-		var pose_factor: float = float(CastCatalog.profile(id)["height"]) / bounds.size.y
-		var origin: Vector2 = pose["origin"] as Vector2
-		var points: PackedVector2Array = PackedVector2Array()
-		var uvs: PackedVector2Array = PackedVector2Array()
-		for point: Vector2 in pose["source_points"]:
-			points.append((point - origin) * pose_factor)
-			uvs.append(point / texture.get_size())
-		pose["points"] = points
-		pose["uvs"] = uvs
-		pose["bounds"] = Rect2((bounds.position - origin) * pose_factor, bounds.size * pose_factor)
-		pose["factor"] = pose_factor
-		pose["original_factor"] = factor
+	var idle_used_h: int = 1
+	var raw_cells: Array[Dictionary] = []
+	for index: int in range(COLS * ROWS):
+		var col: int = index % COLS
+		var row: int = index / COLS
+		var cell_rect := Rect2i(col * cell_w, row * cell_h, cell_w, cell_h)
+		var sub: Image = image.get_region(cell_rect)
+		var used: Rect2i = sub.get_used_rect()
+		if used.size.x <= 0 or used.size.y <= 0:
+			used = Rect2i(cell_w / 4, cell_h / 4, cell_w / 2, cell_h / 2)
+		if index == IDLE_FRAME:
+			idle_used_h = maxi(1, used.size.y)
+		raw_cells.append({"cell": cell_rect, "used": used})
+	# 若原画已按 1:1 逻辑像素高度绘制（误差 2px 内），严格锁定 factor = 1.0，杜绝非整数 Mixel 模糊。
+	var raw_factor: float = target_height / float(idle_used_h)
+	var factor: float = 1.0 if absf(float(idle_used_h) - target_height) <= 4.0 else (0.5 if absf(raw_factor - 0.5) < 0.08 else raw_factor)
+	var baseline_in_cell: int = cell_h - roundi(float(cell_h) * FOOT_FROM_BOTTOM_RATIO)
+	for index: int in range(raw_cells.size()):
+		var cell_rect: Rect2i = raw_cells[index]["cell"]
+		var used: Rect2i = raw_cells[index]["used"]
+		var src_rect := Rect2(Vector2(cell_rect.position + used.position), Vector2(used.size))
+		# 统一以单元格水平中心和固定脚底线注册；若旧尺寸帧脚底不同，则回退到实测像素底边。
+		var anchor_x: float = float(cell_rect.position.x) + float(cell_w) * 0.5
+		var measured_bottom: float = float(cell_rect.position.y + used.end.y)
+		var nominal_bottom: float = float(cell_rect.position.y + baseline_in_cell)
+		var anchor_y: float = nominal_bottom if absf(measured_bottom - nominal_bottom) <= 5.0 else measured_bottom
+		var origin := Vector2(anchor_x, anchor_y)
+		var draw_offset := ((src_rect.position - origin) * factor).round()
+		var draw_size := (src_rect.size * factor).round()
+		poses.append({
+			"src_rect": src_rect,
+			"bounds": Rect2(draw_offset, draw_size),
+			"factor": factor,
+		})
 	return poses
-
-
-func _head_center(image: Image, bounds: Rect2) -> float:
-	# Register by the head, not the changing span between the two feet.
-	# This prevents horizontal body jitter when a foot passes or extends.
-	var y: int = clampi(roundi(bounds.position.y + bounds.size.y * 0.24), 0, image.get_height() - 1)
-	var start: int = -1
-	var widest: int = 0
-	var center: float = bounds.get_center().x
-	for x: int in range(maxi(0, int(bounds.position.x)), mini(image.get_width(), ceili(bounds.end.x) + 1)):
-		if image.get_pixel(x, y).a > 0.4:
-			if start < 0:
-				start = x
-		elif start >= 0:
-			if x - start > widest:
-				widest = x - start
-				center = (start + x) * 0.5
-			start = -1
-	if start >= 0 and ceili(bounds.end.x) - start > widest:
-		center = (start + bounds.end.x) * 0.5
-	return center - bounds.size.y * 0.035
-
-
-func _area(points: PackedVector2Array) -> float:
-	var value: float = 0.0
-	for index: int in range(points.size()):
-		value += points[index].cross(points[(index + 1) % points.size()])
-	return absf(value) * 0.5
 
 
 func supports(person: TavernPerson) -> bool:
@@ -153,8 +103,15 @@ func key_for(person: TavernPerson) -> String:
 
 
 func frame_for(person: TavernPerson) -> int:
-	# Standing and walking share the same portrait, including the squirrel.
-	return IDLE_FRAME
+	if person.dragging:
+		return 1 if int(floor(person.animation_time * 6.0)) % 2 == 0 else 5
+	if person.walking and person.action in ["walk", "carry_tray"]:
+		return posmod(floori(fposmod(person.walk_phase, 1.0) * float(WALK_FRAMES)), WALK_FRAMES)
+	if person.action in ["toast", "greet"]:
+		return GREET_FRAME
+	# 任天堂式双帧呼吸律动（含耳尖与尾巴微摆），每角色相位错开避免齐步闪烁。
+	var phase_seed: float = float(absi(person.id.hash()) % 11) * 0.27
+	return GREET_FRAME if int(floor((person.animation_time + phase_seed) * 2.2)) % 2 == 1 else IDLE_FRAME
 
 
 func pose_for(person: TavernPerson) -> Dictionary:
@@ -162,12 +119,16 @@ func pose_for(person: TavernPerson) -> Dictionary:
 
 
 func draw_on(canvas: CanvasItem, person: TavernPerson) -> void:
-	var key := key_for(person)
-	gait.draw_on(canvas, person, _base_textures[key] as Texture2D, _portrait_bounds[key])
+	var key: String = key_for(person)
+	var pose: Dictionary = frames[key][frame_for(person)]
+	var dst: Rect2 = pose["bounds"] as Rect2
+	var src: Rect2 = pose["src_rect"] as Rect2
+	canvas.draw_texture_rect_region(SHEETS[key] as Texture2D, dst, src, person.tint)
 	if key == "customer_dog":
-		var hand := Vector2(-8, -34)
-		var grip := hand + gait.displacement(hand, person)
-		canvas.draw_texture_rect(BRIEFCASE, Rect2(grip + Vector2(-12, -1), Vector2(21, 20)), false, person.tint)
+		var step_bob: int = -1 if frame_for(person) in [1, 2, 5, 6] else 0
+		var swing: int = (1 if frame_for(person) in [0, 1, 7] else (-1 if frame_for(person) in [3, 4, 5] else 0)) if person.walking else 0
+		var bag_size: Vector2 = BRIEFCASE.get_size()
+		canvas.draw_texture_rect(BRIEFCASE, Rect2(Vector2(-18 + swing * 2, -32 + step_bob), bag_size), false, person.tint)
 
 
 func smooth_frame_for(person: TavernPerson) -> int:
@@ -175,9 +136,8 @@ func smooth_frame_for(person: TavernPerson) -> int:
 
 
 func bounds_for(person: TavernPerson) -> Rect2:
-	var bounds: Rect2 = _portrait_bounds[key_for(person)]
-	bounds.position.x -= person.stride_length() * 0.3
-	bounds.size.x += person.stride_length() * 0.6
+	var bounds: Rect2 = (frames[key_for(person)][frame_for(person)]["bounds"] as Rect2)
+	var padded := Rect2(bounds.position - Vector2(6.0, 2.0), bounds.size + Vector2(12.0, 2.0))
 	if person.facing < 0.0:
-		bounds.position.x = -bounds.end.x
-	return bounds
+		padded.position.x = -padded.end.x
+	return padded

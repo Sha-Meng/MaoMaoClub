@@ -68,7 +68,12 @@ func _init() -> void:
 				if point.y >= bounds.end.y - bounds.size.y * 0.045:
 					foot_min = minf(foot_min, point.x)
 					foot_max = maxf(foot_max, point.x)
-			row_pivots.append(Vector2((foot_min + foot_max) * 0.5, bounds.end.y))
+			var origin_point := Vector2((foot_min + foot_max) * 0.5, bounds.end.y)
+			# 若单元格按 160×128 统一中心脚底线 (80, 120) 绘制，则优先对齐整数网格基准避免切帧抖动。
+			var nominal_bottom := float(cell.position.y + cell.size.y - roundi(float(cell.size.y) * 8.0 / 128.0))
+			if absf(bounds.end.y - nominal_bottom) <= 5.0:
+				origin_point = Vector2(float(cell.position.x) + float(cell.size.x) * 0.5, nominal_bottom)
+			row_pivots.append(origin_point)
 			row_polygons.append(source_polygon)
 			row_uvs.append(uvs)
 			regions.append(bounds)
@@ -76,7 +81,9 @@ func _init() -> void:
 		polygons[profile_id] = row_polygons
 		texture_uvs[profile_id] = row_uvs
 		pivots[profile_id] = row_pivots
-		source_heights[profile_id] = maxf(1.0, regions[0].size.y)
+		var target_h: float = float(CastCatalog.profile(profile_id)["height"])
+		var raw_h: float = maxf(1.0, regions[0].size.y)
+		source_heights[profile_id] = target_h if absf(raw_h - target_h) <= 4.0 else raw_h
 	var seated_heights: Dictionary = {}
 	for id: String in CastCatalog.CUSTOMER_IDS:
 		seated_heights[id] = (frames[id][3] as Rect2).size.y * float(CastCatalog.profile(id)["height"]) / float(source_heights[id])
@@ -167,6 +174,17 @@ func texture_for(profile_id: String) -> Texture2D:
 	return SHEETS[int(CastCatalog.profile(profile_id)["sheet"])]
 
 
+func draw_pose_on(canvas: CanvasItem, person: TavernPerson) -> void:
+	var pose: int = pose_for(person)
+	var raw_src: Rect2 = frames[person.profile_id][pose] as Rect2
+	var src: Rect2 = Rect2(raw_src.position.round(), raw_src.size.round())
+	var origin: Vector2 = pivots[person.profile_id][pose] as Vector2
+	var factor: float = float(CastCatalog.profile(person.profile_id)["height"]) / float(source_heights[person.profile_id])
+	var dst_pos: Vector2 = ((src.position - origin) * factor).round()
+	var dst_size: Vector2 = (src.size * factor).round()
+	canvas.draw_texture_rect_region(texture_for(person.profile_id), Rect2(dst_pos, dst_size), src, person.tint)
+
+
 func draw_size(person: TavernPerson) -> Vector2:
 	var region: Rect2 = region_for(person)
-	return region.size * float(CastCatalog.profile(person.profile_id)["height"]) / float(source_heights[person.profile_id])
+	return (region.size * float(CastCatalog.profile(person.profile_id)["height"]) / float(source_heights[person.profile_id])).round()

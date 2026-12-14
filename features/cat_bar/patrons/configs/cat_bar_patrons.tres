@@ -6,11 +6,11 @@
 
 [sub_resource type="AtlasTexture" id="Atlas_night_owl"]
 atlas = ExtResource("4_atlas")
-region = Rect2(0, 627, 627, 627)
+region = Rect2(0, 96, 96, 96)
 
 [sub_resource type="AtlasTexture" id="Atlas_office_cat"]
 atlas = ExtResource("4_atlas")
-region = Rect2(627, 627, 627, 627)
+region = Rect2(96, 96, 96, 96)
 
 [sub_resource type="Resource" id="PatronA"]
 script = ExtResource("Patron")

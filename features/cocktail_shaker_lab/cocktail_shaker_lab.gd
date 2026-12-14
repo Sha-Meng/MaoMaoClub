@@ -41,6 +41,10 @@ var _ice_to_ice_collision_event_count: int = 0
 
 
 func _ready() -> void:
+	if embedded_mode:
+		# 嵌入研发台时由宿主独占鼠标与快捷键，避免输入酒名时重置模拟。
+		set_process_input(false)
+		set_process_unhandled_key_input(false)
 	if not embedded_mode:
 		var window := get_window()
 		window.content_scale_size = TEST_WINDOW_SIZE

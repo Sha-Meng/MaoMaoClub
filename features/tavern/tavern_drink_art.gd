@@ -44,14 +44,20 @@ func _init(seated_heights: Dictionary) -> void:
 					foot_min = minf(foot_min, point.x)
 					foot_max = maxf(foot_max, point.x)
 			var origin: Vector2 = Vector2((foot_min + foot_max) * 0.5, bounds.end.y)
+			var nominal_bottom: float = float(cell.position.y + cell.size.y - roundi(float(cell.size.y) * 8.0 / 128.0))
+			if absf(bounds.end.y - nominal_bottom) <= 5.0:
+				origin = Vector2(float(cell.position.x) + float(cell.size.x) * 0.5, nominal_bottom)
 			if column == 0:
-				factor = float(seated_heights[id]) / maxf(1.0, bounds.size.y)
+				var raw_factor: float = float(seated_heights[id]) / maxf(1.0, bounds.size.y)
+				factor = 1.0 if absf(raw_factor - 1.0) <= 0.1 else raw_factor
+			var src_rect: Rect2 = Rect2(bounds.position.round(), bounds.size.round())
+			var dst_rect: Rect2 = Rect2(((src_rect.position - origin) * factor).round(), (src_rect.size * factor).round())
 			var points: PackedVector2Array = PackedVector2Array()
 			var uvs: PackedVector2Array = PackedVector2Array()
 			for point: Vector2 in contour:
 				points.append((point - origin) * factor)
 				uvs.append(point / Vector2(image_size))
-			poses.append({"points": points, "uvs": uvs, "bounds": Rect2((bounds.position - origin) * factor, bounds.size * factor), "source_bounds": bounds})
+			poses.append({"points": points, "uvs": uvs, "bounds": dst_rect, "source_bounds": src_rect})
 		frames[id] = poses
 
 
@@ -65,7 +71,8 @@ func frame_for(person: TavernPerson) -> int:
 
 func draw_on(canvas: CanvasItem, person: TavernPerson) -> void:
 	var frame: Dictionary = frames[person.profile_id][frame_for(person)]
-	canvas.draw_polygon(frame["points"] as PackedVector2Array, PackedColorArray([person.tint]), frame["uvs"] as PackedVector2Array, SHEETS[int(CastCatalog.profile(person.profile_id)["sheet"])])
+	var tex: Texture2D = SHEETS[int(CastCatalog.profile(person.profile_id)["sheet"])]
+	canvas.draw_texture_rect_region(tex, frame["bounds"] as Rect2, frame["source_bounds"] as Rect2, person.tint)
 
 
 func bounds_for(person: TavernPerson) -> Rect2:

@@ -73,7 +73,7 @@
 
 ### Requirement: 紧凑操作入口
 
-常态 SHALL 只显示酒馆本身。鼠标移到酒摊时 SHALL 显示金币、经营值、繁荣度和昼夜时间。点击吧台柜面 SHALL 打开酒摊面板，面板提供酒单、研发、猫猫、建造和经营五个页签。
+常态 SHALL 展示酒馆和独立的研发入口。鼠标移到酒摊时 SHALL 显示金币、经营值、繁荣度和昼夜时间。点击吧台柜面 SHALL 打开酒摊面板，面板提供酒单、研发、猫猫、建造和经营五个页签。
 
 #### Scenario: 操作后回到观看
 
@@ -91,6 +91,6 @@
 
 ## 验证与边界
 
-- 单元、集成与数值节奏测试由 `tools/run_tests.ps1` 与 `tests/balance/` 复现。
-- 营地酒馆截图证据见 `production/qa/camp_tavern/`。
+- 单元、集成与数值节奏测试由 `tools/verification/` 复现。
+- 营地酒馆截图证据见 `production/qa/workshop/`。
 - 正式步态视觉验收状态见[人物表现规格](../tavern-character-presentation/spec.md)。

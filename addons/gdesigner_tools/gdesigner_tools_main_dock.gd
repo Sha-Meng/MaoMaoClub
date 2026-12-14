@@ -50,9 +50,18 @@ func activate_current() -> void:
 	current_page.activate()
 
 
-func save_all() -> void:
+func focus_current() -> void:
+	current_page.on_window_focus()
+
+
+## 编辑器“保存全部”、运行游戏前以及菜单里的“保存全部”都会调用。返回尝试保存的文档数。
+func save_all() -> int:
+	var count := 0
 	for page in _pages:
-		page.save_all()
+		count += page.save_all()
+	if count > 0:
+		_show_status("已保存 %d 个策划工具资产（编辑器保存全部或运行游戏时会自动保存）。" % count, &"ok")
+	return count
 
 
 func unsaved_titles() -> PackedStringArray:
@@ -83,6 +92,7 @@ func _build_pages() -> void:
 	level_editor = GDLevelPage.new()
 	actor_editor = GDActorPage.new()
 	actor_editor.level_provider = level_editor.get_current_layout
+	level_editor.actor_document_provider = actor_editor.document_for
 	skill_editor = GDSkillPage.new()
 	guide_editor = GDGuidePage.new()
 	game_mode_editor = GDGameModePage.new()

@@ -240,6 +240,14 @@ static func empty_state(title: String, hint: String = "", action_text: String = 
 	return center
 
 
+## 给 empty_state 追加次要操作（普通按钮）。
+static func add_empty_action(state: Control, action_text: String, on_action: Callable) -> Button:
+	var action := text_button(action_text, on_action)
+	action.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	state.get_child(0).add_child(action)
+	return action
+
+
 ## 工作区面板：带内边距的底板。
 static func pane(content: Control, padding: int = PAD) -> PanelContainer:
 	var panel := PanelContainer.new()

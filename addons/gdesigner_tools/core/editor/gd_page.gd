@@ -36,6 +36,7 @@ func _init() -> void:
 	add_theme_constant_override("separation", GDEditorUi.GAP)
 	_build_chrome()
 	_build()
+	toolbar_right.add_child(GDEditorUi.tool_button(&"Help", "本页操作说明", show_help))
 	_sync_chrome()
 
 
@@ -49,9 +50,41 @@ func _refresh() -> void:
 	pass
 
 
-## 子类覆写：页面显示出来，或窗口重新拿到焦点。
+## 子类覆写：页面显示出来（切换页签、打开窗口）。
 func activate() -> void:
 	pass
+
+
+## 子类覆写：工具窗口重新拿到焦点。默认什么都不做，避免每次切回窗口都全量刷新或扫描磁盘。
+func on_window_focus() -> void:
+	pass
+
+
+## 子类覆写：本页特有的操作说明（每行一条），显示在“?”帮助里。
+func help_lines() -> PackedStringArray:
+	return PackedStringArray()
+
+
+const COMMON_HELP: PackedStringArray = [
+	"Ctrl+S 保存，Ctrl+Shift+S 保存全部；编辑器“保存全部”和运行游戏也会保存。",
+	"Ctrl+Z / Ctrl+Y 撤销 / 重做；按钮提示里显示将要撤销的动作。",
+	"列表和画布：右键菜单，Delete 删除，F2 重命名，Ctrl+D 复制。删除可以撤销，所以不弹确认。",
+	"Ctrl+` 打开控制台：Tab 补全命令，↑↓ 翻历史。",
+]
+
+
+func show_help() -> void:
+	var lines := help_lines()
+	var text := ""
+	if not lines.is_empty():
+		text += "本页\n· " + "\n· ".join(lines) + "\n\n"
+	text += "通用\n· " + "\n· ".join(COMMON_HELP)
+	var dialog := AcceptDialog.new()
+	dialog.title = "操作说明"
+	dialog.dialog_text = text
+	dialog.dialog_autowrap = true
+	dialog.min_size = Vector2i(520, 0)
+	GDDialogs._show(self, dialog)
 
 
 ## 子类覆写：控制台在这一页执行 command 时附带的默认参数，例如 ["--layout", "res://x.tres"]。
@@ -80,6 +113,11 @@ func open_document(resource: Resource) -> GDDocument:
 	return doc
 
 
+## 本页已经打开的某个资产的文档；没有打开时返回 null。其它页面保存共享资产时用它，保证同一资产只有一个文档。
+func document_for(resource: Resource) -> GDDocument:
+	return _docs.get(resource)
+
+
 func close_document(resource: Resource) -> void:
 	_docs.erase(resource)
 	if doc != null and doc.resource == resource:
@@ -102,11 +140,15 @@ func save_current() -> void:
 		_save(doc)
 
 
-func save_all() -> void:
+## 保存本页全部有改动的文档，返回尝试保存的数量。
+func save_all() -> int:
+	var count := 0
 	for candidate: GDDocument in _docs.values():
 		prepare_save(candidate)
 		if candidate.dirty:
 			_save(candidate)
+			count += 1
+	return count
 
 
 ## 先同步场景等外部状态，再决定文档是否需要保存。
@@ -289,7 +331,11 @@ func set_panes(left: Control, center: Control, right: Control, left_width: int =
 
 static func _remember_split(split: SplitContainer, key: String, default_offset: int) -> void:
 	split.split_offset = GDHybridPrefs.get_int("Gdesigner.Split.%s" % key, default_offset)
-	split.dragged.connect(func(offset: int) -> void: GDHybridPrefs.set_int("Gdesigner.Split.%s" % key, offset))
+	# 松手时才写盘；拖动过程中的每个事件都写一次 JSON 没有必要。
+	if split.has_signal(&"drag_ended"):
+		split.connect(&"drag_ended", func() -> void: GDHybridPrefs.set_int("Gdesigner.Split.%s" % key, split.split_offset))
+	else:
+		split.dragged.connect(func(offset: int) -> void: GDHybridPrefs.set_int("Gdesigner.Split.%s" % key, offset))
 
 
 ## Optional second toolbar row. Existing pages retain their original layout.

@@ -14,10 +14,25 @@ var save_path: String = SAVE_PATH:
 	set(value):
 		if save_path != value:
 			_pending.clear()
+			_tavern = null
 		save_path = value
 var recovered_from_backup: bool = false
 var last_error: Error = OK
 var _pending: Dictionary = {}
+var _tavern: TavernSimulation
+
+
+## 存档只持久化经营进度。进程内切场复用活跃模拟，保留排队、出品、座位和未拾取掉落。
+## 模拟由当前场景的 TavernOperatingSystem 独占推进，存档服务本身不执行 tick。
+func resume_tavern(saved: Dictionary, width: float, level: GDLevelSceneRes = TavernLayout.DEFAULT_LEVEL) -> TavernSimulation:
+	if _tavern == null:
+		_tavern = TavernSimulation.new(Time.get_ticks_usec(), level, width)
+		_tavern.restore(saved)
+	else:
+		_tavern.set_pointer(Vector2.ZERO, false)
+		if not is_equal_approx(_tavern.layout.width, width):
+			_tavern.set_canvas_width(width)
+	return _tavern
 
 
 func load_game() -> Dictionary:

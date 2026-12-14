@@ -4,3 +4,6 @@
 
 [node name="WorkerCat" type="Node2D"]
 script = ExtResource("actor")
+character_size = Vector2(96, 96)
+rim_glint = Vector2(32, -40)
+idle_phase = 2.3

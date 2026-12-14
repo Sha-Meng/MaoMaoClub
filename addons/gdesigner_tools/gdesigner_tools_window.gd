@@ -21,7 +21,7 @@ func _init() -> void:
 	visible = false
 	wrap_controls = false
 	close_requested.connect(hide)
-	focus_entered.connect(func() -> void: dock.activate_current())
+	focus_entered.connect(func() -> void: dock.focus_current())
 
 	# 用 PanelContainer 铺底，窗口背景和编辑器主题一致。
 	var backdrop := PanelContainer.new()

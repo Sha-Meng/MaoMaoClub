@@ -84,7 +84,7 @@ template_id = &"manager_delivery_praise"
 author_ids = Array[StringName]([&"manager_cat"])
 trigger_tags = Array[StringName]([&"order_delivered", &"new_day"])
 weight = 3
-text = "今晚的出品很稳，Neko 送杯也越来越利落了。"
+text = "今晚的出品很稳，新酒单我已经摆到吧台了。"
 cooldown_events = 1
 mutex_key = &"manager_feedback"
 
@@ -103,7 +103,7 @@ template_id = &"regular_cheers"
 author_ids = Array[StringName]([&"regular_mingcai"])
 trigger_tags = Array[StringName]([&"order_delivered", &"meet_patron"])
 weight = 2
-text = "刚才那杯月夜猫语很有记忆点，下次还点它！"
+text = "今天照着菜单点的那杯，我还惦记着呢。下次还喝这个！"
 cooldown_events = 1
 
 [sub_resource type="Resource" id="MomentDaily"]

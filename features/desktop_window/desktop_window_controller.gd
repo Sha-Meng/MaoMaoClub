@@ -72,9 +72,9 @@ func _on_cat_bar_size_changed() -> void:
 func apply_desktop_window(save_data: Dictionary) -> void:
 	_begin_profile(false)
 	var window: Window = get_window()
-	window.canvas_item_default_texture_filter = Viewport.DEFAULT_CANVAS_ITEM_TEXTURE_FILTER_LINEAR
-	window.snap_2d_transforms_to_pixel = false
-	window.snap_2d_vertices_to_pixel = false
+	window.canvas_item_default_texture_filter = Viewport.DEFAULT_CANVAS_ITEM_TEXTURE_FILTER_NEAREST
+	window.snap_2d_transforms_to_pixel = true
+	window.snap_2d_vertices_to_pixel = true
 	window.transparent_bg = config.use_transparent_window
 	var checkpoint: Variant = save_data.get("tavern", {})
 	_display_scale = TavernData.number(checkpoint.get("scale", 1.0), 1.0, 0.8, 1.2) if checkpoint is Dictionary else 1.0
@@ -97,9 +97,10 @@ func apply_desktop_window(save_data: Dictionary) -> void:
 	restore_desktop_layer()
 
 
-## 逻辑像素到屏幕像素的倍率：1080 高的工作区在 100% 比例下为 1。
+## 逻辑像素到屏幕像素的倍率：1920×1080 屏幕（含任务栏）在 100% 比例下严格为 1.0，4K 严格为 2.0。
 static func strip_factor(usable_size: Vector2i, preference: float) -> float:
-	return clampf(float(usable_size.y) / 1080.0 * preference, 0.4, 4.0)
+	var base_scale: float = maxf(float(usable_size.x) / 1920.0, float(usable_size.y) / 1080.0)
+	return clampf(base_scale * preference, 0.4, 4.0)
 
 
 ## 给定工作区和显示比例，返回条带的窗口矩形和逻辑画布尺寸。

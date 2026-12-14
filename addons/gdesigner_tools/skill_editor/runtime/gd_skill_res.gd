@@ -90,14 +90,17 @@ var groups: Array = [] # Array[SkillTrackGroup]
 ## 唯一的落盘入口：cost / cooldown / groups 的编码形式。保存、加载、duplicate 均自动经过这里。
 @export_storage var codec_data: Dictionary:
 	get:
-		return codec().encode({"cost": cost, "cooldown": cooldown, "groups": groups})
+		return GDDataCodec.with_unknown(codec().encode({"cost": cost, "cooldown": cooldown, "groups": groups}), _codec_unknown)
 	set(value):
 		var data: Dictionary = codec().decode(value)
+		_codec_unknown = GDDataCodec.take_unknown(data)
 		cost = data.get("cost") if data.get("cost") is SkillCost else SkillCost.new()
 		cooldown = data.get("cooldown") if data.get("cooldown") is SkillCooldown else SkillCooldown.new()
 		groups = data.get("groups", []).filter(func(g: Variant) -> bool: return g is SkillTrackGroup)
 
 static var _codec: GDDataCodec = null
+## 加载时遇到的未知类型轨道组等的原始数据，保存时原样写回。
+var _codec_unknown: Dictionary = {}
 
 var unique_name: String:
 	get:

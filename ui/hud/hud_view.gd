@@ -1,81 +1,140 @@
 extends Control
 class_name HudView
 
-## 桌面酒馆的界面：悬停资产牌、新手引导、通知，以及点击吧台打开的经营面板。
-## 面板不使用下拉框和工具提示：它们是独立弹窗，会被窗口的穿透区域裁掉。
+## 桌面酒馆像素界面：纯图标资产牌、手势动作引导、像素摇壶入口，以及五页去文字化图标经营面板。
+## 面板不使用独立弹窗（下拉框/原生 Tooltip），避免被透明穿透天际线裁剪。
 
 signal minimize_requested
 signal quit_requested
 signal scale_requested(value: float)
 signal layout_edited
 signal interaction_changed
+signal research_requested(target: String)
 
 const TABS: Array[String] = ["酒单", "研发", "猫猫", "建造", "经营"]
-const PANEL_SIZE := Vector2(436.0, 268.0)
+const TAB_ICONS: Array[PixelIcons.Id] = [
+	PixelIcons.Id.MENU,
+	PixelIcons.Id.RESEARCH,
+	PixelIcons.Id.CAT,
+	PixelIcons.Id.BUILD,
+	PixelIcons.Id.BUSINESS,
+]
+const PANEL_SIZE := Vector2(404.0, 268.0)
 const TEXT: Color = TavernTheme.TEXT
 const DIM: Color = TavernTheme.MUTED
 const GOOD: Color = TavernTheme.SAGE
 const WARN: Color = TavernTheme.CORAL
 const GOLD: Color = TavernTheme.GOLD
+const CYAN: Color = TavernTheme.CYAN
 const SCALES: Array[float] = [0.8, 1.0, 1.2]
-const BOTTLENECK_NAMES: Dictionary = {"none": "数据还不够", "closed": "没有开张", "traffic": "客流吸引", "efficiency": "调酒效率", "seat": "座位"}
+
+
+class PixelGauge:
+	extends Control
+	var ratio: float = 0.0
+	var fill_color: Color = TavernTheme.GOLD
+	var edge_color: Color = TavernTheme.BRASS
+
+	func _init(w: float, h: float, fill: Color, edge: Color = TavernTheme.BRASS) -> void:
+		custom_minimum_size = Vector2(w, h)
+		size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		fill_color = fill
+		edge_color = edge
+
+	func set_value(val: float, tint: Color = fill_color) -> void:
+		ratio = clampf(val, 0.0, 1.0)
+		fill_color = tint
+		queue_redraw()
+
+	func _draw() -> void:
+		TavernTheme.draw_pixel_bar(self, Rect2(Vector2.ZERO, size), ratio, fill_color, TavernTheme.DEEP, edge_color)
+
+
+class AppealPips:
+	extends Control
+	var values: Array[float] = [0.0, 0.0, 0.0]
+
+	func _init(a0: float, a1: float, a2: float) -> void:
+		values = [clampf(a0, 0.0, 1.0), clampf(a1, 0.0, 1.0), clampf(a2, 0.0, 1.0)]
+		custom_minimum_size = Vector2(18, 14)
+		size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+
+	func _draw() -> void:
+		var cols: Array[Color] = [TavernTheme.SAGE, TavernTheme.CYAN, TavernTheme.GOLD]
+		for i: int in 3:
+			var bx := i * 6.0
+			draw_rect(Rect2(bx, 0, 4, 14), TavernTheme.DEEP)
+			var bh := maxf(2.0, roundf(values[i] * 14.0))
+			draw_rect(Rect2(bx, 14.0 - bh, 4, bh), cols[i])
+
 
 var simulation: TavernSimulation
 var world: TavernWorldView
 var selected_id: String = ""
 var panel_open: bool = false
 var _plate: PanelContainer
-var _plate_label: Label
+var _plate_coin: Label
+var _plate_lv: Label
+var _plate_xp: PixelGauge
+var _plate_prosperity: Label
+var _plate_lamps: Array[ColorRect] = []
+var _plate_phase_icon: TextureRect
+var _plate_clock: Label
 var _banner: PanelContainer
-var _banner_label: Label
+var _banner_box: HBoxContainer
+var _banner_key: String = ""
+var _pointer_cue: TextureRect
 var _toast: PanelContainer
 var _toast_label: Label
 var _panel: PanelContainer
-var _title: Label
+var _header_lv: Label
 var _wallet: Label
 var _content: VBoxContainer
-var _status: Label
 var _tab_buttons: Dictionary = {}
 var _tab: String = "酒单"
 var _signature: String = ""
 var _updaters: Array[Callable] = []
 var _elapsed: float = 0.0
+var _anim_clock: float = 0.0
 var _plate_hold: float = 0.0
 var _toasts: Array[String] = []
 var _toast_left: float = 0.0
 var _dirty: bool = true
-var _theme_font: SystemFont
+var _bench: Button
 
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	size = Vector2(TavernLayout.DEFAULT_WIDTH, TavernLayout.HEIGHT)
-	_theme_font = SystemFont.new()
-	_theme_font.font_names = PackedStringArray(["Microsoft YaHei UI", "Microsoft YaHei", "SimHei"])
-	var ui_theme: Theme = Theme.new()
-	ui_theme.default_font = _theme_font
-	ui_theme.default_font_size = 12
-	theme = ui_theme
+	TavernTheme.apply_pixel_theme(self, 12)
 
 
 func configure(model: TavernSimulation, world_view: TavernWorldView) -> void:
 	simulation = model
 	world = world_view
 	size = Vector2(simulation.layout.width, TavernLayout.HEIGHT)
-	_plate = _make_strip("AssetPlate", TavernTheme.INK)
-	_plate_label = _plate.get_child(0) as Label
-	_banner = _make_strip("TutorialBanner", TavernTheme.PANEL_RAISED)
-	_banner_label = _banner.get_child(0) as Label
-	_banner_label.add_theme_color_override("font_color", TavernTheme.TEXT)
-	_toast = _make_strip("Toast", TavernTheme.PANEL)
-	_toast_label = _toast.get_child(0) as Label
+	_build_plate()
+	_build_banner()
+	_build_toast()
+	_build_bench()
+	_pointer_cue = PixelIcons.rect(PixelIcons.Id.HAND_HOLD, 22)
+	_pointer_cue.visible = false
+	add_child(_pointer_cue)
 	_build_panel()
-	simulation.progress.changed.connect(func() -> void: _dirty = true)
-	simulation.layout_changed.connect(func() -> void: _dirty = true)
+	simulation.progress.changed.connect(_mark_dirty)
+	simulation.layout_changed.connect(_mark_dirty)
 	simulation.notice.connect(show_toast)
 	_select_tab(_default_tab())
 	set_panel_open(false)
 	refresh()
+
+
+func _mark_dirty() -> void:
+	_dirty = true
 
 
 func set_canvas_width(width: float) -> void:
@@ -86,34 +145,100 @@ func set_canvas_width(width: float) -> void:
 func _process(delta: float) -> void:
 	if simulation == null:
 		return
+	_anim_clock += delta
 	_plate_hold = maxf(0.0, _plate_hold - delta)
 	if _toast_left > 0.0:
 		_toast_left -= delta
 		if _toast_left <= 0.0:
 			_toasts.pop_front()
-			_toast_left = 5.0 if not _toasts.is_empty() else 0.0
+			_toast_left = 4.0 if not _toasts.is_empty() else 0.0
 			interaction_changed.emit()
-	# 拎着猫找工位时，面板让开视线。
 	_panel.modulate.a = 0.3 if _carrying_cat() else 1.0
+	if _pointer_cue != null and _pointer_cue.visible:
+		_update_pointer_cue()
 	_elapsed += delta
 	if _dirty or _elapsed >= 0.15:
 		_elapsed = 0.0
 		refresh()
 
 
-# --- 悬停资产牌、引导与通知 ---------------------------------------------------
+# --- 图标资产牌、图形引导与通知 -----------------------------------------------
 
-func _make_strip(id: String, fill: Color) -> PanelContainer:
-	var strip := PanelContainer.new()
-	strip.name = id
-	strip.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	strip.add_theme_stylebox_override("panel", TavernTheme.frame(fill, TavernTheme.BRASS))
-	var label := Label.new()
-	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	label.add_theme_color_override("font_color", TavernTheme.TEXT)
-	strip.add_child(label)
-	add_child(strip)
-	return strip
+func _build_plate() -> void:
+	_plate = PanelContainer.new()
+	_plate.name = "AssetPlate"
+	_plate.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_plate.add_theme_stylebox_override("panel", TavernTheme.pixel_frame(TavernTheme.DEEP, TavernTheme.BRASS, 1))
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 5)
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_plate.add_child(row)
+	row.add_child(PixelIcons.rect(PixelIcons.Id.COIN, 14))
+	_plate_coin = _inline_label(row, GOLD)
+	row.add_child(PixelIcons.rect(PixelIcons.Id.STAR, 14))
+	_plate_lv = _inline_label(row, TEXT)
+	_plate_xp = PixelGauge.new(30.0, 8.0, GOOD, TavernTheme.RIM)
+	row.add_child(_plate_xp)
+	row.add_child(PixelIcons.rect(PixelIcons.Id.SPARKLE, 14))
+	_plate_prosperity = _inline_label(row, CYAN)
+	var lamp_row := HBoxContainer.new()
+	lamp_row.add_theme_constant_override("separation", 2)
+	lamp_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(lamp_row)
+	for _i: int in TavernSimulation.STAMPS_PER_BONUS:
+		var dot := ColorRect.new()
+		dot.custom_minimum_size = Vector2(5, 8)
+		dot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		lamp_row.add_child(dot)
+		_plate_lamps.append(dot)
+	_plate_phase_icon = PixelIcons.rect(PixelIcons.Id.MOON, 14)
+	row.add_child(_plate_phase_icon)
+	_plate_clock = _inline_label(row, DIM)
+	add_child(_plate)
+
+
+func _build_banner() -> void:
+	_banner = PanelContainer.new()
+	_banner.name = "TutorialBanner"
+	_banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_banner.add_theme_stylebox_override("panel", TavernTheme.pixel_frame(TavernTheme.PANEL_RAISED, GOLD, 1))
+	_banner_box = HBoxContainer.new()
+	_banner_box.add_theme_constant_override("separation", 4)
+	_banner_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_banner.add_child(_banner_box)
+	add_child(_banner)
+
+
+func _build_toast() -> void:
+	_toast = PanelContainer.new()
+	_toast.name = "Toast"
+	_toast.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_toast.add_theme_stylebox_override("panel", TavernTheme.pixel_frame(TavernTheme.PANEL, CYAN, 1))
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 4)
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_toast.add_child(row)
+	row.add_child(PixelIcons.rect(PixelIcons.Id.SPARKLE, 14))
+	_toast_label = _inline_label(row, TEXT)
+	add_child(_toast)
+
+
+func _build_bench() -> void:
+	_bench = Button.new()
+	_bench.name = "OpenWorkshop"
+	_bench.size = Vector2(56, 32)
+	TavernTheme.style_button(_bench, false, GOLD)
+	var row := HBoxContainer.new()
+	row.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 3)
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_bench.add_child(row)
+	row.add_child(PixelIcons.rect(PixelIcons.Id.RESEARCH, 18))
+	row.add_child(PixelIcons.rect(PixelIcons.Id.SPARKLE, 13))
+	_bench.pressed.connect(research_requested.emit.bind(""))
+	add_child(_bench)
 
 
 func show_toast(message: String) -> void:
@@ -123,45 +248,120 @@ func show_toast(message: String) -> void:
 	if _toasts.size() > 4:
 		_toasts.pop_front()
 	if _toast_left <= 0.0:
-		_toast_left = 5.0
+		_toast_left = 4.0
 	_dirty = true
 	interaction_changed.emit()
 
 
-## 有收入时让资产牌短暂出现，不必把鼠标移到店铺上。
 func pulse_assets() -> void:
 	_plate_hold = 2.5
 
 
-func assets_text() -> String:
-	var progress: TavernProgress = simulation.progress
-	var level: int = progress.level()
-	var xp_text: String = "已满级" if progress.xp_ceiling() < 0 else "%d/%d" % [progress.business_xp, progress.xp_ceiling()]
-	return "金币 %d  ·  Lv.%d 经营值 %s  ·  繁荣 %d  ·  %s" % [progress.coins, level, xp_text, progress.prosperity, clock_text()]
-
-
-func clock_text() -> String:
+func clock_short() -> String:
 	var left: int = int(ceil(simulation.phase_left()))
-	return "%s 还剩 %d:%02d" % ["夜晚" if simulation.is_night() else "白天", left / 60, left % 60]
+	return "%d:%02d" % [left / 60, left % 60]
 
 
-func tutorial_text() -> String:
+func _tutorial_state() -> String:
 	var progress: TavernProgress = simulation.progress
+	if simulation.open_bar_slots() == 0:
+		return "staff_bar"
+	if simulation.layout.sets.is_empty():
+		return "place_table"
 	if not progress.tutorial_active():
 		return ""
-	return "引导 %d/%d · %s" % [progress.tutorial_step + 1, TavernCatalog.TUTORIAL.size(), TavernCatalog.TUTORIAL[progress.tutorial_step]]
+	return "step_%d" % progress.tutorial_step
+
+
+func _rebuild_tutorial_icons(state: String) -> void:
+	_clear_children(_banner_box)
+	match state:
+		"staff_bar":
+			_banner_box.add_child(PixelIcons.rect(PixelIcons.Id.CAT, 16))
+			_banner_box.add_child(PixelIcons.rect(PixelIcons.Id.ARROW_RIGHT, 14))
+			_banner_box.add_child(PixelIcons.rect(PixelIcons.Id.SHAKER, 16))
+		"place_table":
+			_banner_box.add_child(PixelIcons.rect(PixelIcons.Id.BUILD, 16))
+			_banner_box.add_child(PixelIcons.rect(PixelIcons.Id.ARROW_RIGHT, 14))
+			_banner_box.add_child(PixelIcons.rect(PixelIcons.Id.CHAIR, 16))
+			_banner_box.add_child(PixelIcons.rect(PixelIcons.Id.PLUS, 12))
+		"step_0":
+			_banner_box.add_child(PixelIcons.rect(PixelIcons.Id.MENU, 16))
+			_banner_box.add_child(PixelIcons.rect(PixelIcons.Id.ARROW_RIGHT, 14))
+			_banner_box.add_child(TavernIcon.make("material", "pine_bark", 16.0))
+			_inline_label(_banner_box, GOLD).text = "×2"
+		"step_1":
+			_banner_box.add_child(PixelIcons.rect(PixelIcons.Id.HAND_HOLD, 16))
+			_banner_box.add_child(PixelIcons.rect(PixelIcons.Id.ARROW_RIGHT, 14))
+			_banner_box.add_child(PixelIcons.rect(PixelIcons.Id.RESEARCH, 16))
+			_banner_box.add_child(PixelIcons.rect(PixelIcons.Id.SPARKLE, 14))
+		"step_2":
+			_banner_box.add_child(PixelIcons.rect(PixelIcons.Id.MENU, 16))
+			_banner_box.add_child(PixelIcons.rect(PixelIcons.Id.ARROW_RIGHT, 14))
+			_banner_box.add_child(PixelIcons.rect(PixelIcons.Id.CHECK, 16))
+		"step_3":
+			_banner_box.add_child(PixelIcons.rect(PixelIcons.Id.BUILD, 16))
+			_banner_box.add_child(PixelIcons.rect(PixelIcons.Id.ARROW_RIGHT, 14))
+			_banner_box.add_child(PixelIcons.rect(PixelIcons.Id.SPARKLE, 16))
+			_banner_box.add_child(PixelIcons.rect(PixelIcons.Id.PLUS, 12))
+		"step_4":
+			_banner_box.add_child(PixelIcons.rect(PixelIcons.Id.LANTERN_LIT, 16))
+			_inline_label(_banner_box, GOLD).text = "×5"
+			_banner_box.add_child(PixelIcons.rect(PixelIcons.Id.ARROW_RIGHT, 14))
+			_banner_box.add_child(PixelIcons.rect(PixelIcons.Id.COIN, 16))
+			_inline_label(_banner_box, GOLD).text = "×2"
+
+
+func _update_pointer_cue() -> void:
+	if _carrying_cat() or simulation == null:
+		_pointer_cue.visible = false
+		return
+	var state := _tutorial_state()
+	var bob := roundf(sin(_anim_clock * 6.0) * 3.0)
+	var shop: Rect2 = simulation.layout.shop_bounds()
+	if state == "step_1" and _bench.visible:
+		_pointer_cue.visible = true
+		_pointer_cue.position = Vector2(_bench.position.x + 17.0, maxf(2.0, _bench.position.y - 22.0 + bob)).round()
+	elif state in ["place_table", "step_2", "step_3"] and not panel_open:
+		_pointer_cue.visible = true
+		_pointer_cue.position = Vector2(shop.position.x + 206.0, shop.position.y + 88.0 + bob).round()
+	else:
+		_pointer_cue.visible = false
 
 
 func _place_strip(strip: PanelContainer, center_x: float, bottom: float) -> float:
 	strip.reset_size()
 	var strip_size: Vector2 = strip.get_combined_minimum_size()
 	strip.size = strip_size
-	strip.position = Vector2(clampf(center_x - strip_size.x * 0.5, 4.0, maxf(4.0, size.x - strip_size.x - 4.0)), maxf(2.0, bottom - strip_size.y))
+	strip.position = Vector2(
+		roundf(clampf(center_x - strip_size.x * 0.5, 4.0, maxf(4.0, size.x - strip_size.x - 4.0))),
+		roundf(maxf(2.0, bottom - strip_size.y))
+	)
 	return strip.position.y - 3.0
 
 
 func _carrying_cat() -> bool:
 	return world.is_dragging() and simulation.people.has(simulation.dragged_object)
+
+
+func _refresh_plate_values() -> void:
+	var progress: TavernProgress = simulation.progress
+	var lv := progress.level()
+	_plate_coin.text = str(progress.coins)
+	_plate_lv.text = "Lv.%d" % lv
+	var ceiling := progress.xp_ceiling()
+	if ceiling < 0:
+		_plate_xp.set_value(1.0, GOLD)
+	else:
+		var floor_xp: int = TavernCatalog.LEVEL_XP[clampi(lv - 1, 0, TavernCatalog.LEVEL_XP.size() - 1)]
+		var span := maxi(1, ceiling - floor_xp)
+		_plate_xp.set_value(float(progress.business_xp - floor_xp) / float(span), GOOD)
+	_plate_prosperity.text = str(progress.prosperity)
+	var lit := simulation.lit_lamps()
+	for i: int in _plate_lamps.size():
+		_plate_lamps[i].color = (TavernTheme.NEON_PINK if lit >= 5 else CYAN) if i < lit else Color("303a63")
+	_plate_phase_icon.texture = PixelIcons.tex(PixelIcons.Id.MOON if simulation.is_night() else PixelIcons.Id.SUN)
+	_plate_clock.text = clock_short()
 
 
 func refresh() -> void:
@@ -170,26 +370,30 @@ func refresh() -> void:
 	_dirty = false
 	var shop: Rect2 = simulation.layout.shop_bounds()
 	var stack_bottom: float = shop.position.y - 4.0
-	# 拎着猫时店铺上方要显示工位提示，这些条幅先收起。
 	var clear_view: bool = _carrying_cat()
+	_bench.visible = not clear_view
+	_bench.position = Vector2(roundf(clampf(shop.end.x + 14.0, 4.0, size.x - _bench.size.x - 4.0)), roundf(maxf(4.0, shop.position.y - 34.0)))
 	_plate.visible = not clear_view and (panel_open or world.shop_hovered or _plate_hold > 0.0)
 	if _plate.visible:
-		_plate_label.text = assets_text()
+		_refresh_plate_values()
 		stack_bottom = _place_strip(_plate, shop.get_center().x, stack_bottom)
-	var tutorial: String = tutorial_text()
-	_banner.visible = not clear_view and not tutorial.is_empty()
+	var tut_state: String = _tutorial_state()
+	_banner.visible = not clear_view and not tut_state.is_empty()
 	if _banner.visible:
-		_banner_label.text = tutorial
+		if tut_state != _banner_key:
+			_banner_key = tut_state
+			_rebuild_tutorial_icons(tut_state)
 		stack_bottom = _place_strip(_banner, shop.get_center().x, stack_bottom)
 	_toast.visible = not clear_view and not _toasts.is_empty()
 	if _toast.visible:
 		_toast_label.text = _toasts[0]
 		_place_strip(_toast, shop.get_center().x, stack_bottom)
-	_panel.position = Vector2(clampf(shop.position.x - PANEL_SIZE.x - 10.0, 6.0, maxf(6.0, size.x - PANEL_SIZE.x - 6.0)), 6.0)
+	_update_pointer_cue()
+	_panel.position = Vector2(roundf(clampf(shop.position.x - PANEL_SIZE.x - 10.0, 6.0, maxf(6.0, size.x - PANEL_SIZE.x - 6.0))), 6.0)
 	if not panel_open:
 		return
-	_title.text = "猫猫酒馆 · %d 级" % simulation.progress.level()
-	_wallet.text = "金币 %d" % simulation.progress.coins
+	_header_lv.text = "Lv.%d" % simulation.progress.level()
+	_wallet.text = str(simulation.progress.coins)
 	var signature: String = _tab + "|" + _tab_signature()
 	if signature != _signature:
 		_signature = signature
@@ -204,43 +408,57 @@ func interaction_rects() -> Array[Rect2]:
 		return rects
 	if panel_open:
 		rects.append(Rect2(_panel.position, _panel.size).grow(2.0))
+	if _bench.visible:
+		rects.append(_bench.get_rect().grow(2.0))
+	if _pointer_cue != null and _pointer_cue.visible:
+		rects.append(Rect2(_pointer_cue.position, _pointer_cue.size).grow(4.0))
 	for strip: PanelContainer in [_plate, _banner, _toast]:
 		if strip.visible:
 			rects.append(Rect2(strip.position, strip.size).grow(2.0))
 	return rects
 
 
-# --- 面板框架 -----------------------------------------------------------------
+# --- 像素面板框架 -------------------------------------------------------------
 
 func _build_panel() -> void:
 	_panel = PanelContainer.new()
 	_panel.name = "TavernPanel"
 	_panel.custom_minimum_size = PANEL_SIZE
 	_panel.size = PANEL_SIZE
-	_panel.add_theme_stylebox_override("panel", TavernTheme.frame(TavernTheme.PANEL, TavernTheme.BRASS, 2, 3))
+	_panel.add_theme_stylebox_override("panel", TavernTheme.pixel_frame(TavernTheme.PANEL, TavernTheme.BRASS, 2))
 	add_child(_panel)
 	var column := VBoxContainer.new()
 	column.add_theme_constant_override("separation", 4)
 	_panel.add_child(column)
+
+	# 顶部精简图标抬头：[★ Lv.x]  ...  [🪙 金币]  [×]
 	var header_plate := PanelContainer.new()
-	header_plate.add_theme_stylebox_override("panel", TavernTheme.frame(TavernTheme.PAPER, TavernTheme.BRASS))
+	header_plate.add_theme_stylebox_override("panel", TavernTheme.pixel_frame(TavernTheme.DEEP, TavernTheme.BRASS, 1))
 	column.add_child(header_plate)
 	var header := HBoxContainer.new()
+	header.add_theme_constant_override("separation", 5)
 	header_plate.add_child(header)
-	_title = _label("", header, TavernTheme.INK, 14)
-	_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_wallet = _label("", header, TavernTheme.INK)
-	_button("PanelClose", "×", header).pressed.connect(func() -> void: set_panel_open(false))
+	header.add_child(PixelIcons.rect(PixelIcons.Id.STAR, 16))
+	_header_lv = _inline_label(header, GOLD)
+	var spacer := Control.new()
+	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	header.add_child(spacer)
+	header.add_child(PixelIcons.rect(PixelIcons.Id.COIN, 16))
+	_wallet = _inline_label(header, GOLD)
+	var close_btn := _icon_button("PanelClose", PixelIcons.Id.CLOSE, header, Vector2(24, 22))
+	close_btn.pressed.connect(func() -> void: set_panel_open(false))
+
+	# 五个纯像素大图标页签
 	var tabs := HBoxContainer.new()
-	tabs.add_theme_constant_override("separation", 3)
+	tabs.add_theme_constant_override("separation", 4)
 	column.add_child(tabs)
-	for title_text: String in TABS:
-		var tab_button: Button = _button("Tab" + title_text, title_text, tabs)
-		tab_button.icon = TavernTheme.icon(TABS.find(title_text) as TavernTheme.Symbol)
-		tab_button.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	for idx: int in TABS.size():
+		var title_text: String = TABS[idx]
+		var tab_button := _icon_button("Tab" + title_text, TAB_ICONS[idx], tabs, Vector2(0, 26), 18)
 		tab_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		tab_button.pressed.connect(_select_tab.bind(title_text))
 		_tab_buttons[title_text] = tab_button
+
 	var scroll := ScrollContainer.new()
 	scroll.name = "Scroll"
 	TavernTheme.style_scroll(scroll)
@@ -250,15 +468,14 @@ func _build_panel() -> void:
 	_content = VBoxContainer.new()
 	_content.name = "Content"
 	_content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_content.add_theme_constant_override("separation", 3)
+	_content.add_theme_constant_override("separation", 4)
 	scroll.add_child(_content)
-	_status = _label("点吧台开关面板 · 拖猫到工位上岗 · Esc 收起", column, DIM, 10)
 
 
 func _default_tab() -> String:
 	match simulation.progress.tutorial_step:
-		1, 2, 3: return "建造"
-		4: return "研发"
+		1: return "研发"
+		3: return "建造"
 	return "酒单"
 
 
@@ -267,9 +484,7 @@ func _select_tab(title_text: String) -> void:
 	world.edit_mode = title_text == "建造" and panel_open
 	for key: String in _tab_buttons:
 		var button: Button = _tab_buttons[key] as Button
-		var active := key == _tab
-		button.add_theme_stylebox_override("normal", TavernTheme.button_face(TavernTheme.INK if active else TavernTheme.PANEL_RAISED, TavernTheme.BRASS if active else TavernTheme.RIM))
-		button.add_theme_color_override("font_color", GOLD if active else TEXT)
+		TavernTheme.style_button(button, key == _tab, GOLD if key == _tab else TavernTheme.RIM)
 	_signature = ""
 	refresh()
 	interaction_changed.emit()
@@ -294,8 +509,8 @@ func show_tab(title_text: String) -> void:
 
 
 func show_status(message: String) -> void:
-	if _status != null:
-		_status.text = message
+	if not message.is_empty():
+		show_toast(message)
 
 
 func object_activated(id: String) -> void:
@@ -329,7 +544,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 func _tab_signature() -> String:
 	var progress: TavernProgress = simulation.progress
 	match _tab:
-		"酒单": return "%s|%s" % [progress.recipes, progress.menu]
+		"酒单": return "%s|%s|%s" % [progress.recipes, progress.menu, progress.formulas]
 		"研发": return "%s|%d" % [progress.recipes, progress.level()]
 		"猫猫":
 			var parts: Array[String] = [str(progress.level())]
@@ -347,9 +562,7 @@ func _tab_signature() -> String:
 
 
 func _rebuild_tab() -> void:
-	for child: Node in _content.get_children():
-		_content.remove_child(child)
-		child.queue_free()
+	_clear_children(_content)
 	_updaters.clear()
 	match _tab:
 		"酒单": _build_menu_tab()
@@ -365,121 +578,201 @@ func _edited() -> void:
 	interaction_changed.emit()
 
 
-# --- 酒单 ---------------------------------------------------------------------
-
-func _appeal_text(drink: Dictionary) -> String:
-	var appeal: Array = drink["appeal"]
-	return "吸引 员%d 组%d 总%d" % [roundi(float(appeal[0]) * 100.0), roundi(float(appeal[1]) * 100.0), roundi(float(appeal[2]) * 100.0)]
-
-
-func _favorite_text(drink: Dictionary) -> String:
-	var favorite: String = str(drink["favorite"])
-	return "" if favorite.is_empty() else " · %s偏爱" % str(TavernCatalog.SPECIES[favorite]["title"])
-
+# --- 1. 酒单（纯图标槽位点阵 + 酒杯 + 偏好顾客头像 + 三档吸引力竖条 + 开关） -----
 
 func _build_menu_tab() -> void:
 	var progress: TavernProgress = simulation.progress
-	_label("今日菜单 %d/%d。顾客按吸引力选酒，下架便宜的酒能抬高客单价，但别让某一级客人没酒可点。" % [progress.menu.size(), TavernCatalog.MENU_LIMIT], _content, DIM, 10)
+	var top := _card_row(TavernTheme.DEEP)
+	top.add_child(PixelIcons.rect(PixelIcons.Id.MENU, 16))
+	for i: int in TavernCatalog.MENU_LIMIT:
+		var dot := ColorRect.new()
+		dot.custom_minimum_size = Vector2(9, 9)
+		dot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		dot.color = GOLD if i < progress.menu.size() else Color("333d66")
+		top.add_child(dot)
+	_inline_label(top, GOLD).text = "%d/%d" % [progress.menu.size(), TavernCatalog.MENU_LIMIT]
+
 	for drink_id: String in TavernCatalog.DRINK_ORDER:
 		if drink_id not in progress.recipes:
 			continue
 		var drink: Dictionary = TavernCatalog.drink(drink_id)
 		var on_menu: bool = drink_id in progress.menu
-		var row: HBoxContainer = _row()
-		row.add_child(TavernIcon.make("drink", drink_id))
-		var text: VBoxContainer = _column(row)
-		_label("%s  %d 金币" % [str(drink["name"]), int(drink["price"])], text, TEXT if on_menu else DIM)
-		_label("%s · 制作 %.0f 秒%s" % [_appeal_text(drink), float(drink["mix"]), _favorite_text(drink)], text, DIM, 10)
-		var toggle: Button = _button("Menu_" + drink_id, "下架" if on_menu else "上架", row)
+		var row := _card_row(TavernTheme.PANEL_RAISED if on_menu else TavernTheme.DEEP, GOLD if on_menu else TavernTheme.RIM)
+		row.add_child(TavernIcon.make("drink", drink_id, 22.0))
+		var name_lbl := _inline_label(row, TEXT if on_menu else DIM)
+		name_lbl.text = progress.drink_name(drink_id)
+		name_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		name_lbl.clip_text = true
+
+		row.add_child(PixelIcons.rect(PixelIcons.Id.COIN, 14))
+		var price_lbl := _inline_label(row, GOLD)
+		row.add_child(PixelIcons.rect(PixelIcons.Id.CLOCK, 14))
+		_inline_label(row, DIM).text = "%.1fs" % progress.mix_seconds(drink_id)
+
+		var favorite: String = str(drink["favorite"])
+		if not favorite.is_empty():
+			row.add_child(TavernIcon.make("species", favorite, 18.0))
+		row.add_child(AppealPips.new(progress.attraction(drink_id, 0), progress.attraction(drink_id, 1), progress.attraction(drink_id, 2)))
+
+		var sold_lbl := _inline_label(row, DIM)
+		sold_lbl.custom_minimum_size.x = 26.0
+		_updaters.append(func() -> void:
+			price_lbl.text = str(progress.list_price(drink_id))
+			sold_lbl.text = "×%d" % int(progress.drink_sales.get(drink_id, 0)))
+
+		var toggle := _icon_button("Menu_" + drink_id, PixelIcons.Id.CHECK if on_menu else PixelIcons.Id.PLUS, row, Vector2(30, 24), 16)
+		TavernTheme.style_button(toggle, on_menu, GOLD if on_menu else TavernTheme.RIM)
 		toggle.disabled = (on_menu and progress.menu.size() <= 1) or (not on_menu and progress.menu.size() >= TavernCatalog.MENU_LIMIT)
 		toggle.pressed.connect(func() -> void:
 			progress.set_on_menu(drink_id, not on_menu)
 			_edited())
 
 
-# --- 研发 ---------------------------------------------------------------------
+# --- 2. 研发（6种材料库存格 + 自由研发金卡 + 特调材料图标进度） ---------------
 
 func _build_research_tab() -> void:
 	var progress: TavernProgress = simulation.progress
-	var stock: HBoxContainer = _row()
-	stock.add_theme_constant_override("separation", 2)
+	var top := _card_row(TavernTheme.DEEP)
 	for material: String in TavernCatalog.MATERIAL_ORDER:
-		stock.add_child(TavernIcon.make("material", material, 16.0))
-		var count: Label = _label("", stock, TEXT, 11)
-		count.custom_minimum_size.x = 24.0
+		top.add_child(TavernIcon.make("material", material, 16.0))
+		var count := _inline_label(top, TEXT)
+		count.custom_minimum_size.x = 18.0
 		_updaters.append(func() -> void: count.text = str(int(progress.materials.get(material, 0))))
-	_label("客人喝完离店会掉材料：松鼠掉松木皮，狗掉枸杞，水豚掉黑胡椒。繁荣度越高，带稀有材料的客人越多。", _content, DIM, 10)
-	var pending: int = 0
+	var spacer := Control.new()
+	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	top.add_child(spacer)
+	var free_btn := _button("FreeMix", "", top)
+	free_btn.custom_minimum_size = Vector2(68, 24)
+	TavernTheme.style_button(free_btn, true, GOLD)
+	var free_icons := _overlay_hbox(free_btn)
+	free_icons.add_child(PixelIcons.rect(PixelIcons.Id.RESEARCH, 16))
+	free_icons.add_child(PixelIcons.rect(PixelIcons.Id.SPARKLE, 14))
+	free_btn.pressed.connect(research_requested.emit.bind(DrinkTrial.HOUSE[0]))
+
 	for drink_id: String in TavernCatalog.DRINK_ORDER:
-		if drink_id in progress.recipes:
+		if drink_id in progress.recipes or drink_id in DrinkTrial.HOUSE:
 			continue
-		pending += 1
 		var drink: Dictionary = TavernCatalog.drink(drink_id)
 		var locked: bool = progress.level() < int(drink["level"])
-		var row: HBoxContainer = _row()
-		row.add_child(TavernIcon.make("drink", drink_id))
-		var text: VBoxContainer = _column(row)
-		_label("%s  %d 金币" % [str(drink["name"]), int(drink["price"])], text, DIM if locked else TEXT)
-		_label(_appeal_text(drink) + _favorite_text(drink), text, DIM, 10)
-		var cost: Label = _label("", text, DIM, 10)
-		var research: Button = _button("Research_" + drink_id, "研发", row)
-		research.pressed.connect(func() -> void:
-			if progress.research(drink_id):
-				show_toast("研发成功：%s 已加入今日菜单" % str(drink["name"]))
-				_edited())
+		var row := _card_row(TavernTheme.DEEP)
+		row.add_child(TavernIcon.make("drink", drink_id, 22.0))
+		var name_lbl := _inline_label(row, DIM if locked else TEXT)
+		name_lbl.text = str(drink["name"])
+		name_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		name_lbl.clip_text = true
+
+		row.add_child(PixelIcons.rect(PixelIcons.Id.COIN, 14))
+		_inline_label(row, GOLD).text = str(int(drink["price"]))
+		var favorite := str(drink["favorite"])
+		if not favorite.is_empty():
+			row.add_child(TavernIcon.make("species", favorite, 18.0))
+
+		var req_box := HBoxContainer.new()
+		req_box.add_theme_constant_override("separation", 3)
+		row.add_child(req_box)
+		if locked:
+			req_box.add_child(PixelIcons.rect(PixelIcons.Id.LOCK, 14))
+			_inline_label(req_box, WARN).text = "Lv.%d" % int(drink["level"])
+		var mat_labels: Dictionary = {}
+		for material: String in drink["cost"]:
+			req_box.add_child(TavernIcon.make("material", material, 15.0))
+			var ml := _inline_label(req_box, DIM)
+			mat_labels[material] = ml
+
+		var research := _icon_button("Research_" + drink_id, PixelIcons.Id.RESEARCH, row, Vector2(32, 24), 16)
+		research.pressed.connect(research_requested.emit.bind(drink_id))
 		_updaters.append(func() -> void:
-			var parts: Array[String] = []
+			var ready := progress.can_research(drink_id)
+			TavernTheme.style_button(research, ready, GOLD if ready else TavernTheme.RIM)
 			for material: String in drink["cost"]:
-				parts.append("%s %d/%d" % [TavernCatalog.material_name(material), int(progress.materials.get(material, 0)), int(drink["cost"][material])])
-			cost.text = ("酒馆 %d 级开放 · " % int(drink["level"]) if locked else "") + "材料 " + "  ".join(parts)
-			cost.add_theme_color_override("font_color", GOOD if progress.can_research(drink_id) else DIM)
-			research.disabled = not progress.can_research(drink_id))
-	if pending == 0:
-		_label("所有配方都已研发。", _content, GOOD)
+				var have := int(progress.materials.get(material, 0))
+				var need := int(drink["cost"][material])
+				var lbl: Label = mat_labels[material] as Label
+				lbl.text = "%d/%d" % [have, need]
+				lbl.add_theme_color_override("font_color", GOOD if have >= need else WARN))
 
 
-# --- 猫猫 ---------------------------------------------------------------------
+# --- 3. 猫猫（招募图标卡 + 角色头像 + 三色迷你能力条 + 四个纯图标岗位键） ------
 
 func _build_cats_tab() -> void:
 	var progress: TavernProgress = simulation.progress
-	var top: HBoxContainer = _row()
-	var summary: Label = _label("", top, TEXT)
-	summary.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var recruit: Button = _button("Recruit", "招募", top)
+	var top := _card_row(TavernTheme.DEEP)
+	top.add_child(PixelIcons.rect(PixelIcons.Id.CAT, 16))
+	var roster_lbl := _inline_label(top, TEXT)
+	top.add_child(PixelIcons.rect(PixelIcons.Id.HEART, 14))
+	var charm_lbl := _inline_label(top, GOOD)
+	var spacer := Control.new()
+	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	top.add_child(spacer)
+
+	var recruit := _button("Recruit", "", top)
+	recruit.custom_minimum_size = Vector2(88, 24)
+	var rec_box := _overlay_hbox(recruit)
+	rec_box.add_child(PixelIcons.rect(PixelIcons.Id.CAT_ADD, 16))
+	rec_box.add_child(PixelIcons.rect(PixelIcons.Id.COIN, 14))
+	var rec_cost := _inline_label(rec_box, GOLD)
 	recruit.pressed.connect(func() -> void:
 		var cat: TavernCat = simulation.recruit()
 		if cat != null:
-			show_toast("%s的%s「%s」加入了营地" % [TavernCatalog.RARITY_NAMES[cat.rarity], str(TavernCatalog.CAT_BODY_NAMES[cat.body]), cat.name])
+			show_toast("%s +%s" % [cat.name, "★".repeat(cat.rarity + 1)])
 			_edited())
 	_updaters.append(func() -> void:
-		summary.text = "名册 %d/%d · 待机的猫按魅力揽客（+%d%%）" % [progress.cats.size(), TavernCatalog.MAX_CATS, roundi(simulation.charm_bonus() * 100.0)]
-		recruit.text = "招募 %d 金币" % progress.gacha_cost()
+		roster_lbl.text = "%d/%d" % [progress.cats.size(), TavernCatalog.MAX_CATS]
+		charm_lbl.text = "+%d%%" % roundi(simulation.charm_bonus() * 100.0)
+		rec_cost.text = str(progress.gacha_cost())
 		recruit.disabled = not progress.can_recruit())
-	_label("把猫拖到吧台或保洁区也能上岗。调酒越高出杯越快，保洁越高收杯越快。", _content, DIM, 10)
+
 	for cat: TavernCat in progress.cats:
-		var row: HBoxContainer = _row()
+		var row := _card_row(TavernTheme.DEEP)
 		var portrait := TavernIcon.make("cat", cat.body, 26.0)
 		portrait.self_modulate = cat.tint_color()
 		row.add_child(portrait)
-		var text: VBoxContainer = _column(row)
-		var name_row: HBoxContainer = HBoxContainer.new()
-		name_row.add_theme_constant_override("separation", 5)
-		text.add_child(name_row)
-		_label(cat.name, name_row, TEXT)
-		_label(TavernCatalog.RARITY_NAMES[cat.rarity], name_row, TavernCatalog.RARITY_COLORS[cat.rarity], 10)
-		var growth: Label = _label("", name_row, DIM, 10)
-		_label("调酒 %.2f · 保洁 %.2f · 魅力 %.2f" % [cat.craft, cat.tidy, cat.charm], text, DIM, 10)
-		_updaters.append(func() -> void:
-			var next: int = cat.works_for_next_level()
-			growth.text = "Lv.%d 熟练 %s" % [cat.level(), "已满" if next < 0 else "%d/%d" % [cat.works, next]])
-		for option: Array in [["bar_0", "吧A"], ["bar_1", "吧B"], ["clean_0", "保洁"], ["", "待机"]]:
-			var station: String = str(option[0])
-			var choice: Button = _button("Cat%d_%s" % [cat.uid, station if not station.is_empty() else "idle"], str(option[1]), row)
-			choice.custom_minimum_size.x = 34.0
+
+		var info := VBoxContainer.new()
+		info.add_theme_constant_override("separation", 2)
+		info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(info)
+
+		var name_row := HBoxContainer.new()
+		name_row.add_theme_constant_override("separation", 4)
+		info.add_child(name_row)
+		_inline_label(name_row, TEXT).text = cat.name
+		_inline_label(name_row, TavernCatalog.RARITY_COLORS[cat.rarity] as Color).text = "★".repeat(cat.rarity + 1)
+		var lv_lbl := _inline_label(name_row, DIM)
+		_updaters.append(func() -> void: lv_lbl.text = "Lv.%d" % cat.level())
+
+		var stat_row := HBoxContainer.new()
+		stat_row.add_theme_constant_override("separation", 3)
+		info.add_child(stat_row)
+		for pair: Array in [
+			[PixelIcons.Id.SHAKER, cat.craft, CYAN],
+			[PixelIcons.Id.BROOM, cat.tidy, GOOD],
+			[PixelIcons.Id.HEART, cat.charm, TavernTheme.NEON_PINK],
+		]:
+			stat_row.add_child(PixelIcons.rect(pair[0] as PixelIcons.Id, 11))
+			var g := PixelGauge.new(26.0, 6.0, pair[2] as Color, TavernTheme.RIM)
+			g.set_value(float(pair[1]) / 1.8, pair[2] as Color)
+			stat_row.add_child(g)
+
+		var station_defs: Array = [
+			["bar_0", PixelIcons.Id.SHAKER, "1"],
+			["bar_1", PixelIcons.Id.SHAKER, "2"],
+			["clean_0", PixelIcons.Id.BROOM, ""],
+			["", PixelIcons.Id.SLEEP, ""],
+		]
+		for opt: Array in station_defs:
+			var station: String = str(opt[0])
+			var unlocked := station.is_empty() or simulation.station_unlocked(station)
 			var active: bool = cat.station == station
-			choice.add_theme_color_override("font_color", GOLD if active else TEXT)
-			choice.disabled = not station.is_empty() and not simulation.station_unlocked(station)
-			choice.pressed.connect(func() -> void:
+			var btn := _button("Cat%d_%s" % [cat.uid, station if not station.is_empty() else "idle"], "", row)
+			btn.custom_minimum_size = Vector2(30 if str(opt[2]).is_empty() else 36, 24)
+			TavernTheme.style_button(btn, active, GOLD if active else TavernTheme.RIM)
+			btn.disabled = not unlocked
+			var b_row := _overlay_hbox(btn, 1)
+			b_row.add_child(PixelIcons.rect(PixelIcons.Id.LOCK if not unlocked else (opt[1] as PixelIcons.Id), 14))
+			if unlocked and not str(opt[2]).is_empty():
+				_inline_label(b_row, TavernTheme.DEEP if active else TEXT).text = str(opt[2])
+			btn.pressed.connect(func() -> void:
 				if station.is_empty():
 					simulation.unassign_cat(cat.uid)
 				else:
@@ -487,76 +780,128 @@ func _build_cats_tab() -> void:
 				_edited())
 
 
-# --- 建造 ---------------------------------------------------------------------
+# --- 4. 建造（繁荣度进度条 + 桌椅套数图形卡 + 装饰原画购买摆放卡） ------------
 
 func _build_build_tab() -> void:
 	var progress: TavernProgress = simulation.progress
 	var layout: TavernLayout = simulation.layout
-	var prosperity: Label = _label("", _content, TEXT)
+
+	var top := _card_row(TavernTheme.DEEP)
+	top.add_child(PixelIcons.rect(PixelIcons.Id.SPARKLE, 16))
+	var pros_val := _inline_label(top, GOLD)
+	var pros_bar := PixelGauge.new(120.0, 10.0, CYAN, TavernTheme.BRASS)
+	top.add_child(pros_bar)
+	top.add_child(PixelIcons.rect(PixelIcons.Id.FOOTSTEPS, 14))
+	var pros_bonus := _inline_label(top, GOOD)
+	var spacer := Control.new()
+	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	top.add_child(spacer)
+	top.add_child(PixelIcons.rect(PixelIcons.Id.DRAG_LR, 16))
 	_updaters.append(func() -> void:
-		var level: int = progress.prosperity_level()
-		var next: String = "已达最高档" if level >= TavernCatalog.PROSPERITY_STEPS.size() else "下一档 %d" % TavernCatalog.PROSPERITY_STEPS[level]
-		prosperity.text = "繁荣度 %d（%d 档，%s）· 进店 +%d%%" % [progress.prosperity, level, next, roundi(progress.prosperity_bonus() * 100.0)])
-	_label("建造模式已开启：场上的桌椅和装饰可以横向拖动。", _content, DIM, 10)
-	var tables: HBoxContainer = _row()
-	var table_text: Label = _label("", tables, TEXT)
-	table_text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var place: Button = _button("PlaceTableSet", "摆放一套", tables)
-	place.pressed.connect(func() -> void:
-		selected_id = simulation.place_table_set()
-		world.selected_id = selected_id
-		if selected_id.is_empty():
-			show_status("没有空位了，先挪开一些家具。")
-		_edited())
-	var buy: Button = _button("BuyTableSet", "购买", tables)
-	buy.pressed.connect(func() -> void:
-		selected_id = simulation.buy_table_set()
-		world.selected_id = selected_id
-		_edited())
-	_updaters.append(func() -> void:
-		var cap: int = progress.max_table_sets()
-		var hint: String = ""
-		if cap < TavernLayout.MAX_SETS:
-			hint = " · %d 级解锁下一套" % (3 if cap < 3 else 5)
-		table_text.text = "桌椅 已摆 %d / 拥有 %d / 上限 %d%s" % [layout.sets.size(), progress.table_sets_owned, cap, hint]
-		place.visible = simulation.stored_table_sets() > 0
-		buy.visible = simulation.stored_table_sets() == 0 and progress.table_sets_owned < cap
-		buy.text = "购买 %d 金币" % progress.next_table_set_cost()
-		buy.disabled = not progress.can_buy_table_set())
+		pros_val.text = str(progress.prosperity)
+		var lv := progress.prosperity_level()
+		var cap_step: int = TavernCatalog.PROSPERITY_STEPS.back() if lv >= TavernCatalog.PROSPERITY_STEPS.size() else TavernCatalog.PROSPERITY_STEPS[lv]
+		var prev_step: int = 0 if lv == 0 else TavernCatalog.PROSPERITY_STEPS[mini(lv - 1, TavernCatalog.PROSPERITY_STEPS.size() - 1)]
+		var ratio := 1.0 if lv >= TavernCatalog.PROSPERITY_STEPS.size() else float(progress.prosperity - prev_step) / float(maxi(1, cap_step - prev_step))
+		pros_bar.set_value(ratio, GOLD if lv >= TavernCatalog.PROSPERITY_STEPS.size() else CYAN)
+		pros_bonus.text = "+%d%%" % roundi(progress.prosperity_bonus() * 100.0))
+
+	# 桌椅套数与选中外观/收起操作合为一张直观图形卡
+	var table_card := _card_row(TavernTheme.PANEL_RAISED, GOLD if layout.sets.has(selected_id) else TavernTheme.BRASS)
+	var active_look := int(layout.sets[selected_id]["look"]) if layout.sets.has(selected_id) else 0
+	table_card.add_child(TavernIcon.make("table", str(active_look), 26.0))
+	var slot_box := HBoxContainer.new()
+	slot_box.add_theme_constant_override("separation", 3)
+	table_card.add_child(slot_box)
+	var slot_rects: Array[ColorRect] = []
+	for i: int in TavernLayout.MAX_SETS:
+		var sq := ColorRect.new()
+		sq.custom_minimum_size = Vector2(10, 10)
+		sq.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		slot_box.add_child(sq)
+		slot_rects.append(sq)
+	var table_count := _inline_label(table_card, TEXT)
+	var t_spacer := Control.new()
+	t_spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	table_card.add_child(t_spacer)
+
 	if layout.sets.has(selected_id):
-		var selected: HBoxContainer = _row()
 		var look: int = int(layout.sets[selected_id]["look"])
-		var look_entry: Dictionary = TavernCatalog.TABLE_LOOKS[look]
-		var look_text: Label = _label("选中桌椅：%s（小费 +%d%%）" % [str(look_entry["name"]), roundi(float(look_entry["tip"]) * 100.0)], selected, GOLD)
-		look_text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		var cycle: Button = _button("CycleLook", "换外观", selected)
+		var tip_pct := roundi(float(TavernCatalog.TABLE_LOOKS[look]["tip"]) * 100.0)
+		table_card.add_child(PixelIcons.rect(PixelIcons.Id.COIN, 13))
+		_inline_label(table_card, GOLD).text = "+%d%%" % tip_pct
+		var cycle := _icon_button("CycleLook", PixelIcons.Id.PALETTE, table_card, Vector2(28, 24), 16)
 		cycle.disabled = progress.max_table_look() == 0
 		cycle.pressed.connect(func() -> void:
 			simulation.set_table_look(selected_id, (look + 1) % (progress.max_table_look() + 1))
 			_edited())
-		var store: Button = _button("StoreTableSet", "收起", selected)
+		var store := _icon_button("StoreTableSet", PixelIcons.Id.STORE_BOX, table_card, Vector2(28, 24), 16)
 		store.pressed.connect(func() -> void:
 			if simulation.store_table_set(selected_id):
 				selected_id = ""
 				world.selected_id = ""
-			else:
-				show_status("这套桌椅有客人在用，等他们离开再收。")
 			_edited())
 		_updaters.append(func() -> void: store.disabled = layout.set_in_use(selected_id))
-	else:
-		_label("繁荣度每升一档解锁一种桌椅外观；点场上的桌椅可以换外观或收起。", _content, DIM, 10)
+
+	var place := _icon_button("PlaceTableSet", PixelIcons.Id.PLACE_OUT, table_card, Vector2(32, 24), 16)
+	place.pressed.connect(func() -> void:
+		selected_id = simulation.place_table_set()
+		world.selected_id = selected_id
+		_edited())
+
+	var buy := _button("BuyTableSet", "", table_card)
+	buy.custom_minimum_size = Vector2(76, 24)
+	var buy_box := _overlay_hbox(buy)
+	buy_box.add_child(PixelIcons.rect(PixelIcons.Id.PLUS, 12))
+	buy_box.add_child(PixelIcons.rect(PixelIcons.Id.COIN, 14))
+	var buy_cost := _inline_label(buy_box, GOLD)
+	buy.pressed.connect(func() -> void:
+		selected_id = simulation.buy_table_set()
+		world.selected_id = selected_id
+		_edited())
+
+	_updaters.append(func() -> void:
+		var cap: int = progress.max_table_sets()
+		for i: int in TavernLayout.MAX_SETS:
+			slot_rects[i].color = GOLD if i < layout.sets.size() else (CYAN if i < progress.table_sets_owned else (Color("3a4570") if i < cap else Color("1d2138")))
+		table_count.text = "%d/%d" % [layout.sets.size(), cap]
+		place.visible = simulation.stored_table_sets() > 0
+		buy.visible = simulation.stored_table_sets() == 0 and progress.table_sets_owned < cap
+		buy_cost.text = str(progress.next_table_set_cost())
+		buy.disabled = not progress.can_buy_table_set())
+
+	# 10 种街边装饰卡片
 	for decor_id: String in TavernCatalog.DECOR_ORDER:
 		var entry: Dictionary = TavernCatalog.DECOR[decor_id]
 		var owned: bool = decor_id in progress.decor_owned
 		var placed: bool = layout.decor.has(decor_id)
-		var locked: bool = progress.level() < int(entry["level"])
-		var row: HBoxContainer = _row()
-		row.add_child(TavernIcon.make("decor", decor_id, 26.0))
-		var text: VBoxContainer = _column(row)
-		_label(str(entry["name"]), text, GOLD if decor_id == selected_id else (DIM if locked and not owned else TEXT))
-		var state: String = "已摆放" if placed else ("已收起" if owned else ("酒馆 %d 级开放" % int(entry["level"]) if locked else "%d 金币" % int(entry["cost"])))
-		_label("繁荣 +%d · %s" % [int(entry["prosperity"]), state], text, DIM, 10)
-		var action: Button = _button("Decor_" + decor_id, "收起" if placed else ("摆放" if owned else "购买"), row)
+		var locked: bool = progress.level() < int(entry["level"]) and not owned
+		var row := _card_row(TavernTheme.DEEP, GOLD if decor_id == selected_id else TavernTheme.RIM)
+		row.add_child(TavernIcon.make("decor", decor_id, 24.0))
+		var name_lbl := _inline_label(row, GOLD if decor_id == selected_id else (DIM if locked else TEXT))
+		name_lbl.text = str(entry["name"])
+		name_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		name_lbl.clip_text = true
+
+		row.add_child(PixelIcons.rect(PixelIcons.Id.SPARKLE, 14))
+		_inline_label(row, CYAN).text = "+%d" % int(entry["prosperity"])
+
+		var action := _button("Decor_" + decor_id, "", row)
+		action.custom_minimum_size = Vector2(68, 24)
+		var a_box := _overlay_hbox(action)
+		if placed:
+			TavernTheme.style_button(action, true, GOLD)
+			a_box.add_child(PixelIcons.rect(PixelIcons.Id.STORE_BOX, 16))
+		elif owned:
+			a_box.add_child(PixelIcons.rect(PixelIcons.Id.PLACE_OUT, 16))
+		elif locked:
+			action.disabled = true
+			a_box.add_child(PixelIcons.rect(PixelIcons.Id.LOCK, 14))
+			_inline_label(a_box, WARN).text = "Lv.%d" % int(entry["level"])
+		else:
+			a_box.add_child(PixelIcons.rect(PixelIcons.Id.COIN, 14))
+			_inline_label(a_box, GOLD).text = str(int(entry["cost"]))
+			_updaters.append(func() -> void: action.disabled = not progress.can_buy_decor(decor_id))
 		action.pressed.connect(func() -> void:
 			if placed:
 				simulation.store_decor(decor_id)
@@ -566,117 +911,183 @@ func _build_build_tab() -> void:
 				selected_id = decor_id
 				world.selected_id = decor_id
 			_edited())
-		if not owned:
-			_updaters.append(func() -> void: action.disabled = not progress.can_buy_decor(decor_id))
 
 
-# --- 经营 ---------------------------------------------------------------------
-
-func advice_text(summary: Dictionary) -> String:
-	var progress: TavernProgress = simulation.progress
-	match str(summary["bottleneck"]):
-		"closed":
-			return "吧台没有猫在岗，路人直接走过去了。拖一只猫到调酒位。"
-		"traffic":
-			return "路人大多没兴趣进店。研发吸引力更高的酒、买装饰提高繁荣度，或让魅力高的猫待机揽客。"
-		"efficiency":
-			return "座位被等酒的客人占着。换调酒更强的猫上岗，%s。" % ("让第二个调酒位也有猫" if simulation.station_unlocked("bar_1") else "酒馆 2 级会开放第二个调酒位")
-		"seat":
-			if float(summary["dirty_share"]) >= 0.2:
-				return "不少座位在等人收杯。给保洁位安排一只保洁高的猫。"
-			if progress.can_buy_table_set() or simulation.stored_table_sets() > 0:
-				return "座位坐满了。去「建造」再摆一套桌椅。"
-			return "座位坐满了，暂时加不了桌椅。这时抬高客单价最划算：研发更贵的酒、下架便宜的酒、换更好的桌椅外观。"
-	return "再营业一会儿就能看出短板。"
-
+# --- 5. 经营与系统（五灯集章 + 三木板负载槽 + 瓶颈一键修复跳转 + 昼夜与缩放） ---
 
 func _build_stats_tab() -> void:
 	var progress: TavernProgress = simulation.progress
-	var flow: Label = _label("", _content, TEXT)
-	var planks: Label = _label("", _content, TEXT)
-	var advice: Label = _label("", _content, GOLD)
-	var totals: Label = _label("", _content, DIM, 10)
+
+	# 满堂彩五灯条 + 收益流指标
+	var top := _card_row(TavernTheme.DEEP)
+	var lamps: Array[TextureRect] = []
+	for _i: int in TavernSimulation.STAMPS_PER_BONUS:
+		var l_icon := PixelIcons.rect(PixelIcons.Id.LANTERN_DIM, 16)
+		top.add_child(l_icon)
+		lamps.append(l_icon)
+	top.add_child(PixelIcons.rect(PixelIcons.Id.ARROW_RIGHT, 13))
+	top.add_child(PixelIcons.rect(PixelIcons.Id.COIN, 15))
+	_inline_label(top, GOLD).text = "×2"
+	top.add_child(PixelIcons.rect(PixelIcons.Id.GIFT, 15))
+	var top_sp := Control.new()
+	top_sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	top.add_child(top_sp)
+	top.add_child(PixelIcons.rect(PixelIcons.Id.COIN, 14))
+	var cpm_lbl := _inline_label(top, GOLD)
+	top.add_child(PixelIcons.rect(PixelIcons.Id.MENU, 14))
+	var ticket_lbl := _inline_label(top, TEXT)
+
+	# 三块木板可视化仪表（客流 / 吧台效率 / 座位容量），瓶颈项亮起 [!] + 一键跳转修复键！
+	var planks := [
+		{"key": "traffic", "icon": PixelIcons.Id.FOOTSTEPS, "tab": "研发", "fix_icon": PixelIcons.Id.RESEARCH},
+		{"key": "efficiency", "icon": PixelIcons.Id.SHAKER, "tab": "猫猫", "fix_icon": PixelIcons.Id.CAT},
+		{"key": "seat", "icon": PixelIcons.Id.CHAIR, "tab": "建造", "fix_icon": PixelIcons.Id.BUILD},
+	]
+	var plank_gauges: Array[PixelGauge] = []
+	var plank_vals: Array[Label] = []
+	var plank_alerts: Array[TextureRect] = []
+	var plank_jumps: Array[Button] = []
+	for p_info: Dictionary in planks:
+		var p_row := _card_row(TavernTheme.DEEP)
+		p_row.add_child(PixelIcons.rect(p_info["icon"] as PixelIcons.Id, 16))
+		var gauge := PixelGauge.new(172.0, 10.0, GOOD, TavernTheme.RIM)
+		p_row.add_child(gauge)
+		plank_gauges.append(gauge)
+		var val_lbl := _inline_label(p_row, TEXT)
+		val_lbl.custom_minimum_size.x = 42.0
+		plank_vals.append(val_lbl)
+		var p_sp := Control.new()
+		p_sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		p_row.add_child(p_sp)
+		var alert := PixelIcons.rect(PixelIcons.Id.ALERT, 16)
+		alert.visible = false
+		p_row.add_child(alert)
+		plank_alerts.append(alert)
+		var target_tab := str(p_info["tab"])
+		var jump := _button("Fix_" + str(p_info["key"]), "", p_row)
+		jump.custom_minimum_size = Vector2(46, 22)
+		TavernTheme.style_button(jump, true, GOLD)
+		var j_box := _overlay_hbox(jump, 2)
+		j_box.add_child(PixelIcons.rect(PixelIcons.Id.ARROW_RIGHT, 12))
+		j_box.add_child(PixelIcons.rect(p_info["fix_icon"] as PixelIcons.Id, 14))
+		jump.pressed.connect(func() -> void:
+			if str(p_info["key"]) == "seat" and float(progress.summary()["dirty_share"]) >= 0.2:
+				_select_tab("猫猫")
+			else:
+				_select_tab(target_tab))
+		plank_jumps.append(jump)
+
 	_updaters.append(func() -> void:
+		var lit := simulation.lit_lamps()
+		for i: int in lamps.size():
+			lamps[i].texture = PixelIcons.tex(PixelIcons.Id.LANTERN_LIT if i < lit else PixelIcons.Id.LANTERN_DIM)
 		var summary: Dictionary = progress.summary()
-		flow.text = "最近 %d 秒：路过 %d 位，进店 %d%%，卖出 %d 杯，收入 %d 金币/分钟" % [int(summary["seconds"]), int(summary["seen"]),
-			roundi(float(summary["entry_rate"]) * 100.0), int(summary["sales"]), roundi(float(summary["coins_per_minute"]))]
-		planks.text = "客流 进店率 %d%%  ·  客单价 %.1f  ·  效率 吧台忙碌 %d%%  ·  座位占用 %d%%" % [roundi(float(summary["entry_rate"]) * 100.0),
-			float(summary["ticket"]), roundi(float(summary["bar_load"]) * 100.0), roundi(float(summary["seat_load"]) * 100.0)]
-		advice.text = "短板：%s。%s" % [str(BOTTLENECK_NAMES[str(summary["bottleneck"])]), advice_text(summary)]
-		totals.text = "累计接待 %d 位 · 材料掉落率 %d%% · 配方 %d/%d · 装饰 %d/%d%s" % [progress.served_total, roundi(progress.drop_chance() * 100.0),
-			progress.recipes.size(), TavernCatalog.DRINK_ORDER.size(), progress.decor_owned.size(), TavernCatalog.DECOR_ORDER.size(),
-			" · demo 目标已达成" if progress.demo_cleared else ""])
-	var time_row: HBoxContainer = _row()
-	var time_text: Label = _label("", time_row, TEXT)
-	time_text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var skip: Button = _button("SkipDay", "跳过白天", time_row)
+		cpm_lbl.text = "%d/m" % roundi(float(summary["coins_per_minute"]))
+		ticket_lbl.text = "%.1f" % float(summary["ticket"])
+		var entry_r := float(summary["entry_rate"])
+		var bar_r := float(summary["bar_load"])
+		var seat_r := float(summary["seat_load"])
+		var bottleneck := str(summary["bottleneck"])
+		plank_gauges[0].set_value(entry_r, WARN if bottleneck == "traffic" else GOOD)
+		plank_vals[0].text = "%d%%" % roundi(entry_r * 100.0)
+		plank_gauges[1].set_value(bar_r, WARN if bottleneck in ["efficiency", "closed"] else CYAN)
+		plank_vals[1].text = "0!" if bottleneck == "closed" else "%d%%" % roundi(bar_r * 100.0)
+		plank_gauges[2].set_value(seat_r, WARN if bottleneck == "seat" else GOLD)
+		plank_vals[2].text = "%d%%" % roundi(seat_r * 100.0)
+		plank_alerts[0].visible = bottleneck == "traffic"
+		plank_jumps[0].visible = bottleneck == "traffic"
+		plank_alerts[1].visible = bottleneck in ["efficiency", "closed"]
+		plank_jumps[1].visible = bottleneck in ["efficiency", "closed"]
+		plank_alerts[2].visible = bottleneck == "seat"
+		plank_jumps[2].visible = bottleneck == "seat")
+
+	# 昼夜时间与系统缩放/最小化/保存退出行
+	var sys := _card_row(TavernTheme.DEEP)
+	var phase_icon := PixelIcons.rect(PixelIcons.Id.MOON, 16)
+	sys.add_child(phase_icon)
+	var time_lbl := _inline_label(sys, TEXT)
+	var skip := _icon_button("SkipDay", PixelIcons.Id.FAST_NIGHT, sys, Vector2(32, 22), 16)
+	TavernTheme.style_button(skip, true, GOLD)
 	skip.pressed.connect(func() -> void:
 		simulation.skip_day()
 		_edited())
 	_updaters.append(func() -> void:
-		time_text.text = clock_text() + ("" if simulation.is_night() else "（白天路人只有三成）")
+		phase_icon.texture = PixelIcons.tex(PixelIcons.Id.MOON if simulation.is_night() else PixelIcons.Id.SUN)
+		time_lbl.text = clock_short()
 		skip.visible = not simulation.is_night())
-	var system: HBoxContainer = _row()
-	_label("显示比例", system, DIM)
+
+	var s_spacer := Control.new()
+	s_spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sys.add_child(s_spacer)
+
 	for index: int in range(SCALES.size()):
-		var choice: Button = _button("Scale%d" % index, "%d%%" % roundi(SCALES[index] * 100.0), system)
-		choice.add_theme_color_override("font_color", GOLD if is_equal_approx(simulation.display_scale, SCALES[index]) else TEXT)
+		var active_s := is_equal_approx(simulation.display_scale, SCALES[index])
+		var choice: Button = _button("Scale%d" % index, "%d%%" % roundi(SCALES[index] * 100.0), sys)
+		TavernTheme.style_button(choice, active_s, GOLD if active_s else TavernTheme.RIM)
 		choice.pressed.connect(func() -> void:
 			simulation.display_scale = SCALES[index]
 			scale_requested.emit(simulation.display_scale)
 			_edited())
-	var spacer := Control.new()
-	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	system.add_child(spacer)
-	_button("Minimize", "最小化", system).pressed.connect(minimize_requested.emit)
-	_button("Quit", "保存退出", system).pressed.connect(quit_requested.emit)
+
+	_icon_button("Minimize", PixelIcons.Id.MINIMIZE, sys, Vector2(26, 22), 14).pressed.connect(minimize_requested.emit)
+	var quit_btn := _icon_button("Quit", PixelIcons.Id.POWER, sys, Vector2(26, 22), 14)
+	TavernTheme.style_button(quit_btn, false, WARN)
+	quit_btn.pressed.connect(quit_requested.emit)
 
 
-# --- 控件工具 -----------------------------------------------------------------
+# --- 像素控件工具 -------------------------------------------------------------
 
-func _row() -> HBoxContainer:
+func _card_row(fill: Color = TavernTheme.DEEP, edge: Color = TavernTheme.RIM) -> HBoxContainer:
+	var card := PanelContainer.new()
+	card.add_theme_stylebox_override("panel", TavernTheme.pixel_frame(fill, edge, 1))
+	_content.add_child(card)
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 6)
-	_content.add_child(row)
+	row.add_theme_constant_override("separation", 5)
+	card.add_child(row)
 	return row
 
 
-func _column(parent: Node) -> VBoxContainer:
-	var column := VBoxContainer.new()
-	column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	column.add_theme_constant_override("separation", 0)
-	parent.add_child(column)
-	return column
+func _overlay_hbox(parent: Control, sep: int = 3) -> HBoxContainer:
+	var box := HBoxContainer.new()
+	box.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	box.alignment = BoxContainer.ALIGNMENT_CENTER
+	box.add_theme_constant_override("separation", sep)
+	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	parent.add_child(box)
+	return box
 
 
 func _button(id: String, text: String, parent: Node) -> Button:
-	var result: Button = Button.new()
+	var result := Button.new()
 	result.name = id
 	result.text = text
-	result.focus_mode = Control.FOCUS_NONE
 	result.custom_minimum_size.y = 22.0
 	result.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	result.add_theme_font_size_override("font_size", 11)
-	result.add_theme_color_override("font_color", TEXT)
-	result.add_theme_color_override("font_disabled_color", Color("a2afa3"))
-	for state_name: String in ["normal", "hover", "pressed", "disabled"]:
-		var fill: Color = {"normal": TavernTheme.PANEL_RAISED, "hover": Color("496b66"), "pressed": TavernTheme.INK, "disabled": TavernTheme.PANEL}[state_name]
-		var edge := TavernTheme.BRASS if state_name in ["hover", "pressed"] else TavernTheme.RIM
-		result.add_theme_stylebox_override(state_name, TavernTheme.button_face(fill, edge))
-	result.add_theme_color_override("font_hover_color", TEXT)
-	result.add_theme_color_override("font_pressed_color", GOLD)
+	result.add_theme_font_size_override("font_size", 12)
+	TavernTheme.style_button(result, false, TavernTheme.RIM)
 	parent.add_child(result)
 	return result
 
 
-func _label(text: String, parent: Node, color: Color = TEXT, font_size: int = 12) -> Label:
-	var result: Label = Label.new()
-	result.text = text
+func _icon_button(id: String, icon_id: PixelIcons.Id, parent: Node, min_sz: Vector2, icon_px: int = 16) -> Button:
+	var btn := _button(id, "", parent)
+	btn.custom_minimum_size = min_sz
+	var holder := _overlay_hbox(btn, 0)
+	holder.add_child(PixelIcons.rect(icon_id, icon_px))
+	return btn
+
+
+func _inline_label(parent: Node, color: Color = TEXT) -> Label:
+	var result := Label.new()
 	result.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	if parent == _content:
-		result.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		result.custom_minimum_size.x = PANEL_SIZE.x - 36.0
+	result.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	result.add_theme_color_override("font_color", color)
-	result.add_theme_font_size_override("font_size", font_size)
+	result.add_theme_font_size_override("font_size", 12)
 	parent.add_child(result)
 	return result
+
+
+func _clear_children(node: Node) -> void:
+	for child: Node in node.get_children():
+		node.remove_child(child)
+		child.queue_free()

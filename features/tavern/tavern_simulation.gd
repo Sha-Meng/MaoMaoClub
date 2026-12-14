@@ -5,6 +5,7 @@ class_name TavernSimulation
 ## 不依赖节点树，固定种子下可在无窗口测试中复现。
 
 signal reward_earned(coins: int, xp: int, position: Vector2)
+signal bonus_earned(bonus_coins: int, material: String, count: int, position: Vector2)
 signal tip_earned(coins: int, position: Vector2)
 signal material_dropped(material: String, position: Vector2)
 signal material_collected(material: String, position: Vector2)
@@ -14,6 +15,8 @@ signal layout_changed
 signal notice(text: String)
 
 const SCHEMA: int = 3
+const STAMPS_PER_BONUS: int = 5
+const RECEIPT_DURATION: float = 2.6
 const CYCLE: float = 3600.0
 const NIGHT: float = 2700.0
 const SPAWN_MIN: float = 2.5
@@ -46,6 +49,8 @@ var clock: float = 0.0
 var day_clock: float = 0.0
 var display_scale: float = 1.0
 var auto_spawn: bool = true
+var last_sold_drink: String = ""
+var _last_sale_at: float = -INF
 var spawn_in: float = 2.0
 var next_guest_id: int = 1
 var next_drop_id: int = 1
@@ -62,9 +67,8 @@ func _init(random_seed: int = 17, level: GDLevelSceneRes = TavernLayout.DEFAULT_
 	layout = TavernLayout.new(level, canvas_width)
 	rng.seed = random_seed
 	progress = TavernProgress.new()
-	progress.add_starter_cats()
 	progress.level_up.connect(_on_level_up)
-	_sync_cats()
+	restore({})
 
 
 # --- 时间 ---------------------------------------------------------------------
@@ -127,7 +131,12 @@ func _tick(delta: float) -> void:
 	if auto_spawn:
 		spawn_in -= delta
 		if spawn_in <= 0.0:
-			spawn_passerby()
+			if clock < 1.0 and progress.served_total == 0 and next_guest_id == 1:
+				# 第一次开门，熟客已经走到店前。切场与读档不重新生成这位熟客。
+				var regular: TavernPerson = spawn_passerby("customer_squirrel")
+				regular.position.x = layout.order_x(0) + 44.0
+			else:
+				spawn_passerby()
 			spawn_in = rng.randf_range(SPAWN_MIN, SPAWN_MAX) / (1.0 if is_night() else DAY_TRAFFIC)
 	for id: String in people.keys():
 		var person: TavernPerson = people.get(id) as TavernPerson
@@ -159,12 +168,18 @@ func _pick(lines: Array) -> String:
 
 # --- 猫与工位 -----------------------------------------------------------------
 
-func _sync_cats() -> void:
-	var index: int = 0
-	for cat: TavernCat in progress.cats:
-		if not people.has(cat.person_id()):
-			_add_cat_person(cat, layout.cat_spot_x(index))
-		index += 1
+## 初次营业与旧版从未开张的默认档。玩家后来主动撤岗或收桌时不替他重排。
+func _prepare_opening() -> void:
+	if progress.tutorial_step != 0 or not layout.sets.is_empty() or progress.cats.size() != TavernCatalog.STARTER_CATS.size():
+		return
+	for index: int in range(progress.cats.size()):
+		var cat: TavernCat = progress.cats[index]
+		if not cat.station.is_empty() or cat.body != str(TavernCatalog.STARTER_CATS[index]["body"]):
+			return
+	progress.cats[1].station = "bar_0"
+	progress.cats[2].station = "clean_0"
+	for index: int in range(mini(2, progress.table_sets_owned)):
+		layout.place_set(progress.max_table_look())
 
 
 func _add_cat_person(cat: TavernCat, x: float) -> TavernPerson:
@@ -336,7 +351,7 @@ func _update_bar_cat(person: TavernPerson, station: String, delta: float) -> voi
 	person.facing = 1.0
 	var guest: TavernPerson = people.get(slot_guests[station.trim_prefix("bar_").to_int()]) as TavernPerson
 	if guest != null and guest.state == "waiting":
-		var need: float = float(TavernCatalog.drink(guest.drink_id)["mix"])
+		var need: float = guest.mix_seconds
 		person.set_action("mix_drink" if guest.mix_progress < need * 0.72 else "pour_drink")
 	elif person.gesture_left > 0.0 and person.action == "place_drink":
 		person.gesture_left -= delta
@@ -574,7 +589,7 @@ func _decide(person: TavernPerson) -> void:
 		reason = "lost_seat"
 	elif queue.size() >= TavernLayout.QUEUE_MAX:
 		reason = "lost_queue"
-	elif rng.randf() >= chance:
+	elif progress.served_total >= 2 and rng.randf() >= chance:
 		reason = "lost_interest"
 	else:
 		reason = admit(person)
@@ -619,8 +634,9 @@ func _update_guest(person: TavernPerson, delta: float) -> void:
 				person.facing = -1.0
 				person.drink_id = progress.pick_drink(person.tier, person.profile_id, rng)
 				person.price = progress.sale_price(person.drink_id, person.tier, person.profile_id)
+				person.mix_seconds = progress.mix_seconds(person.drink_id)
 				person.mix_progress = 0.0
-				person.say(_pick(TavernCatalog.ORDER_LINES) % TavernCatalog.drink_name(person.drink_id), 2.0)
+				person.say(_pick(TavernCatalog.ORDER_LINES) % progress.drink_name(person.drink_id), 2.0)
 				_set_state(person, "ordering")
 				person.set_action("order")
 		"ordering":
@@ -633,7 +649,7 @@ func _update_guest(person: TavernPerson, delta: float) -> void:
 			if station_staffed(station):
 				var bartender: TavernPerson = station_cat(station)
 				person.mix_progress += delta * bartender.cat.work_speed("craft")
-				if person.mix_progress >= float(TavernCatalog.drink(person.drink_id)["mix"]):
+				if person.mix_progress >= person.mix_seconds:
 					_complete_sale(person, bartender)
 					return
 			_lose_patience(person, delta)
@@ -731,8 +747,31 @@ func _abandon(person: TavernPerson) -> void:
 	_set_state(person, "leaving")
 
 
+## 进度只取决于已结账杯数，切换场景、退出和进入研发台都不会清零。
+func sale_stamp() -> int:
+	return progress.served_total % STAMPS_PER_BONUS
+
+
+## 收据出现时先展示五灯齐亮，随后回到下一轮零进度。
+func lit_lamps() -> int:
+	var stamp: int = sale_stamp()
+	return STAMPS_PER_BONUS if stamp == 0 and clock - _last_sale_at < RECEIPT_DURATION else stamp
+
+
 func _complete_sale(person: TavernPerson, bartender: TavernPerson) -> void:
-	var xp: int = progress.record_sale(person.price)
+	# 记录销售可能同步触发升级存档。先将奖励入账，保证该快照包含整笔交易。
+	var opening: bool = progress.served_total == 0
+	var jackpot: bool = sale_stamp() == STAMPS_PER_BONUS - 1
+	var extra: int = person.price if jackpot else 0
+	var material: String = "pine_bark" if opening else TavernCatalog.species_material(person.profile_id)
+	var count: int = 2 if opening else (1 if jackpot else 0)
+	if extra > 0:
+		progress.add_coins(extra)
+	if count > 0:
+		progress.add_material(material, count)
+	last_sold_drink = person.drink_id
+	_last_sale_at = clock
+	var xp: int = progress.record_sale(person.price, person.drink_id)
 	slot_guests[person.slot] = ""
 	var point := Vector2(layout.order_x(person.slot), TavernLayout.GROUND - 96.0)
 	person.slot = -1
@@ -742,6 +781,8 @@ func _complete_sale(person: TavernPerson, bartender: TavernPerson) -> void:
 	bartender.gesture_left = 0.6
 	_cat_worked(bartender)
 	reward_earned.emit(person.price, xp, point)
+	if count > 0:
+		bonus_earned.emit(extra, material, count, point)
 
 
 func _pay_tip(person: TavernPerson) -> void:
@@ -835,17 +876,17 @@ func _update_tutorial() -> void:
 	var done: bool = true
 	while done and progress.tutorial_active():
 		match progress.tutorial_step:
-			0: done = open_bar_slots() > 0
-			1: done = layout.sets.size() >= 1
-			2: done = layout.sets.size() >= 2
+			0: done = progress.served_total > 0
+			1: done = progress.recipes.size() >= 2
+			2: done = progress.menu.size() > 1 or progress.menu[0] != TavernCatalog.BASE_DRINK
 			3: done = not progress.decor_owned.is_empty()
-			4: done = progress.recipes.size() >= 2
+			4: done = progress.served_total >= STAMPS_PER_BONUS
 			_: done = false
 		if done:
 			progress.tutorial_step += 1
 	if progress.tutorial_step != before:
 		if not progress.tutorial_active():
-			notice.emit("引导完成，营地交给你了")
+			notice.emit("开店顺利！每卖五杯都有满堂彩")
 		progress.changed.emit()
 
 
@@ -1067,7 +1108,7 @@ func to_snapshot() -> Dictionary:
 		materials[drop["material"]] = int(materials.get(drop["material"], 0)) + 1
 	saved["materials"] = materials
 	return {"coins": progress.coins, "business_xp": progress.business_xp, "served_customers_total": progress.served_total,
-		"tavern": {"schema": SCHEMA, "progress": saved, "layout": layout.to_data(), "cat_homes": homes,
+		"tavern": {"schema": SCHEMA, "opening_prepared": true, "progress": saved, "layout": layout.to_data(), "cat_homes": homes,
 			"day_clock": day_clock, "clock": clock, "scale": display_scale, "rng_state": rng.state}}
 
 
@@ -1084,6 +1125,12 @@ func restore(snapshot: Dictionary) -> void:
 			cat.station = ""
 	var saved_layout: Variant = data.get("layout")
 	layout.restore(saved_layout as Dictionary if saved_layout is Dictionary else {}, progress.table_sets_owned, progress.decor_owned)
+	if not data.has("opening_prepared"):
+		if data.is_empty() or progress.served_total == 0:
+			_prepare_opening()
+		# 旧引导的第一、二步是手动排班摆桌。重新按已有进度推导未完成的新引导。
+		if progress.tutorial_active():
+			progress.tutorial_step = 0
 	progress.prosperity = layout.prosperity()
 	people.clear()
 	queue.clear()
@@ -1091,10 +1138,12 @@ func restore(snapshot: Dictionary) -> void:
 	drops.clear()
 	dragged_object = ""
 	next_guest_id = 1
+	last_sold_drink = ""
+	_last_sale_at = -INF
 	clock = TavernData.number(data.get("clock", 0.0))
 	day_clock = TavernData.number(data.get("day_clock", 0.0), 0.0, 0.0, CYCLE - 0.001)
 	display_scale = TavernData.number(data.get("scale", 1.0), 1.0, 0.8, 1.2)
-	spawn_in = 2.0
+	spawn_in = 0.0 if clock == 0.0 and progress.served_total == 0 else 2.0
 	if data.get("rng_state") is int:
 		rng.state = int(data["rng_state"])
 	var homes: Variant = data.get("cat_homes")

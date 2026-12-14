@@ -24,7 +24,7 @@ CatBar 运行时代码、场景、配置和测试 MUST 按功能边界组织，M
 
 ### Requirement: 静态配置与运行时状态分离
 
-内容定义 MUST 使用只读 Resource 配表，运行时可变状态 MUST 存在于会话、领域状态或版本化快照中；生产逻辑 MUST 不在运行时修改共享 `.tres` 资源，也 MUST 不在 Resource 中保存场景 Node 引用。
+大厅内容定义 MUST 使用只读 Resource 配表，共用研发台与经营酒单使用 `DrinkTrial`、`TavernCatalog` 的静态常量。运行时可变状态 MUST 存在于会话、领域状态或版本化快照中；生产逻辑 MUST 不在运行时修改共享 `.tres` 资源，也 MUST 不在 Resource 中保存场景 Node 引用。
 
 #### Scenario: 两个调酒会话读取同一配方
 

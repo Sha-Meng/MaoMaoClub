@@ -55,7 +55,7 @@ params = SubResource("cat_bar_params")
 [sub_resource type="Resource" id="business_entry"]
 script = ExtResource("module")
 module_id = 5
-display_name = "订单、经济与微信"
+display_name = "酒馆营业与微信"
 module_script = ExtResource("business")
 script_path_hint = "res://features/cat_bar/service/cat_bar_business_module.gd"
 

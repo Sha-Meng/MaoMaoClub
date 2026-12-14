@@ -42,6 +42,8 @@ var _pulses: Dictionary = {} # Vector3i(from, port, to) -> 剩余亮度
 var _show_run: bool = false
 var _run_dirty: bool = false
 var _opened_default: bool = false
+## 引导目录在文件系统变化后才需要重扫。
+var _graphs_stale: bool = true
 
 
 var graph: GDGuideGraphRes:
@@ -58,6 +60,8 @@ func _build() -> void:
 	toolbar.add_child(_arrange_btn)
 	_build_toolbar_right()
 	_ensure_runtime()
+	if Engine.is_editor_hint():
+		EditorInterface.get_resource_filesystem().filesystem_changed.connect(_on_filesystem_changed)
 
 	_list = GDGuideGraphList.new()
 	_list.open_requested.connect(load_graph)
@@ -177,7 +181,10 @@ func _ensure_runtime() -> void:
 
 
 func activate() -> void:
-	GDGuideEditing.scan_graphs(GUIDE_ROOT)
+	# 编辑器里只在文件系统变化后重扫目录；headless 下没有文件系统信号，每次都扫。
+	if _graphs_stale or not Engine.is_editor_hint():
+		GDGuideEditing.scan_graphs(GUIDE_ROOT)
+		_graphs_stale = false
 	_list.refresh(graph)
 	if not _opened_default and doc == null:
 		_opened_default = true
@@ -674,3 +681,21 @@ func _on_run_finished() -> void:
 	_view.sync(graph, _view_state())
 	_refresh_toolbar()
 	_refresh_inspector()
+
+
+func _on_filesystem_changed() -> void:
+	_graphs_stale = true
+
+
+## 切回工具窗口时，只有磁盘上的引导图可能变化才重新扫描。
+func on_window_focus() -> void:
+	if _graphs_stale:
+		activate()
+
+
+func help_lines() -> PackedStringArray:
+	return PackedStringArray([
+		"从端口拖出连线；拖到空白处松开可直接新建节点。",
+		"F5 试跑当前引导，F9 在选中节点上切换断点。",
+		"缺失类型的节点会保留原始数据，可以恢复对应的类或在横幅里清理。",
+	])

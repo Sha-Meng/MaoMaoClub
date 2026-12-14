@@ -29,6 +29,8 @@ Godot 4.7 的策划工具套件：关卡、演员、技能、新手引导、游�
 - 列表和画布都支持右键菜单，以及 Delete、F2 重命名、Ctrl+D 复制。
 - 有未保存改动时，页签和文档名后面显示 ●；关闭编辑器时会提示保存。编辑器的“保存全部”和运行游戏也会一起保存。
 - Ctrl+\` 打开控制台。Tab 补全命令，↑↓ 翻历史；当前页面的资产路径会自动带上。
+- 每页右上角的 **?** 列出本页操作和通用快捷键。
+- 打开工具不会创建或修改任何文件。关卡页和演员页没有打开资产时，空状态里提供“打开…”“新建…”和“生成示例”；示例资产只在点击“生成示例”时写入 `res://game_res/sample`。
 
 默认保存位置：`res://game_res/level`、`res://game_res/actors`、`res://game_res/skill`、`res://game_res/guide`、`res://game_res/game_mode`。
 
@@ -125,7 +127,7 @@ gdesigner_tools_window.gd       非模态窗口
 gdesigner_tools_main_dock.gd    外壳：页签、状态栏、控制台抽屉
 gdesigner_tools_cli.gd          统一命令行入口（各模块的命令表汇总）
 
-core/                           运行时基础：原子、属性集、事件总线、音频、GDDataCodec
+core/                           运行时基础：原子、属性集、事件总线、GDDataCodec
 core/editor/                    编辑器基础，所有页面共用
     gd_editor_ui.gd             设计令牌（tone 跟随编辑器主题）和控件工厂
     gd_page.gd                  页面骨架：工具栏 + 三栏 + 文档
@@ -141,29 +143,43 @@ tests/                          headless 测试
 
 ### 数据流
 
-页面只做两件事：改模型，然后 `doc.commit("动作名")`。`GDDocument` 记录快照并发出 `changed`，页面在 `_refresh()` 里刷新视图。撤销把快照里的字段写回原对象，所以对象身份不变，选中项和外部引用都不会失效。
+页面只做两件事：改模型，然后 `doc.commit("动作名")`。`GDDocument` 记录快照并发出 `changed`，页面在 `_refresh()` 里刷新视图。撤销把快照里的字段写回原对象，所以对象身份不变，选中项和外部引用都不会失效（经 `GDDataCodec` 落盘的字段例外，撤销后是新对象，请按 ID 引用）。
+
+历史是增量的：文档只保留当前状态的完整表，每条历史只记录这一步变化的对象，未变化的字段复用上一份副本。3000 个实例的关卡每次提交约 40 ms、每步约 3 KB（1.2.1 为 221 ms、7 MB）。资源可以实现 `_gd_snapshot_shallow_fields()`，声明只记录引用、不展开采样的字段。
 
 ### 存盘
 
 Godot 不能把脚本是内部类的 Resource 写进 `.tres`。技能的片段、引导图的节点、关卡的路径和相机都是内部类，因此由 `GDDataCodec` 统一编码成普通数据，存在一个 `@export_storage` 属性里。保存、加载、`duplicate()` 都不需要额外步骤；新增一个片段或节点类型，不用改编解码代码。
 
+读到未注册的类型（类被改名、删除，或由更新的版本写入）时不会丢数据：嵌套在对象里的未知数据挂在该对象上，顶层的由资源自己保存，再次保存时原样写回。类改名可以在编解码器上配置 `aliases = {"旧名": "新名"}`。
+
 ## 测试
+
+在**临时工程**中运行（部分套件会在 `res://game_res/sample` 下生成示例资产）。把 `APPDATA` 指向工程目录之外的临时目录，隔离编辑器设置和 `user://`：
 
 ```bash
 GODOT="D:/Godot/4.7.2/Godot_v4.7.2-stable_win64_console.exe"
-"$GODOT" --headless --path . --editor --import
-for t in test_gdesigner_tools test_level_page test_level_libraries test_type_colors test_level_workflow test_actor_spawn test_skill_page test_guide_page test_asset_safety test_level_safety test_skill_runtime_safety test_game_mode_framework test_game_mode_runtime test_game_mode_debugger test_game_mode_page; do
-  "$GODOT" --headless --path . -s "res://addons/gdesigner_tools/tests/$t.gd"
-done
+"$GODOT" --headless --path <临时工程> --editor --import
+"$GODOT" --headless --path <临时工程> -s res://addons/gdesigner_tools/tests/run_all.gd
+# 可选：-- --shuffle --seed=42 --only=test_level_replay,test_document_perf --verbose --strict-leaks
 ```
+
+`run_all.gd` 在独立进程里依次运行全部套件，打印每个套件的结果和汇总，有失败时退出码非零。其中：
+
+- `test_open_without_side_effects`：切遍所有页签后 `res://` 下没有新增或改动的文件。
+- `test_level_replay`：固定种子随机执行放置、拖动、删除、撤销、重做、保存重载，逐步与参考模型比对。
+- `test_document_perf`：3000 个实例的提交耗时、每步历史内存和合并拖动。
+- `test_codec_unknown`：未知数据类型在读取、编辑、保存后原样保留。
+
+关卡页的真实编辑器冒烟位于 `tests/editor_level_smoke/`：把其中的 `plugin.cfg.template` 复制为 `plugin.cfg`，与 GdesignerTools 一起启用，运行 `godot --headless --editor --path <临时工程>`，成功输出 `LEVEL_EDITOR_SMOKE: SUCCESS`。它覆盖“打开不隐式开资产”、显式生成示例、编辑场景中摆放 / 删除 / 撤销 / 重做和保存全部。
 
 首次导入会建立全局类缓存。测试请在临时工程中执行，综合测试会在 `res://game_res/sample/_cli_tmp` 下生成并清理资源。安全回归测试使用各自的 `user://` 目录。
 
 模块新建流程的回归测试为 `tests/test_game_module_creation.gd`，需在名称包含 `Validation` 的独立临时工程中运行。它验证右键目标、默认与自定义代码目录、取消及重名保护，并清理自己生成的脚本。
 
-普通 `--headless -s` 测试不会启用编辑器对非 `@tool` 脚本的执行限制。新建模块的编辑器回归位于 `tests/editor_module_creation_smoke/`：在独立工程中设 `config/name="GdesignerTools Module Creation Validation"`，隔离 `APPDATA`，导入后仅启用该目录的 `plugin.cfg`，以 `godot --headless --editor --path <临时工程>` 运行。成功输出 `MODULE_EDITOR_SMOKE: SUCCESS`，覆盖非工具脚本的新建与添加、构造函数不执行、撤销重做和配置保存重载；不要在业务工程中启用。
+普通 `--headless -s` 测试不会启用编辑器对非 `@tool` 脚本的执行限制。新建模块的编辑器回归位于 `tests/editor_module_creation_smoke/`：在独立工程中设 `config/name="GdesignerTools Module Creation Validation"`，隔离 `APPDATA`，把该目录的 `plugin.cfg.template` 复制为 `plugin.cfg`，导入后仅启用它，以 `godot --headless --editor --path <临时工程>` 运行。成功输出 `MODULE_EDITOR_SMOKE: SUCCESS`，覆盖非工具脚本的新建与添加、构造函数不执行、撤销重做和配置保存重载；不要在业务工程中启用。
 
-真实编辑器与游戏调试通道的集成验收位于 `tests/editor_game_mode_smoke/`，默认不启用。先把插件复制到一个独立临时工程，工程名必须为 `GdesignerTools Validation`，并将 `APPDATA` 指向临时目录以隔离编辑器设置。在该临时工程的 `project.godot` 中启用：
+真实编辑器与游戏调试通道的集成验收位于 `tests/editor_game_mode_smoke/`，默认不启用。先把插件复制到一个独立临时工程，工程名必须为 `GdesignerTools Validation`，并将 `APPDATA` 指向临时目录以隔离编辑器设置。把 `tests/editor_game_mode_smoke/plugin.cfg.template` 复制为同目录下的 `plugin.cfg`（模板不带 `plugin.cfg` 后缀，所以不会出现在业务工程的插件列表里），然后在该临时工程的 `project.godot` 中启用：
 
 ```ini
 [editor_plugins]

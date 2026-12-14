@@ -2,7 +2,7 @@
 class_name GDCoreServices
 extends RefCounted
 
-## 跨模块事件总线、服务定位器与撤销重做包装（对应 IEventBus / EventBus / ServiceLocator / ServiceRegistry）
+## 跨模块事件总线与服务定位器。
 
 class EventBus extends RefCounted:
 	var _subscribers: Dictionary = {} # event_name (String) -> Array[Callable]
@@ -63,7 +63,6 @@ class ServiceLocator extends RefCounted:
 ## 全局 ServiceRegistry 单例访问点
 static var _locator: ServiceLocator = null
 static var _event_bus: EventBus = null
-static var _undo_redo: UndoRedo = null
 
 static func ensure_exists() -> void:
 	if _locator == null:
@@ -81,18 +80,11 @@ static func get_event_bus() -> EventBus:
 	ensure_exists()
 	return _event_bus
 
-static func get_undo_redo() -> UndoRedo:
-	if _undo_redo == null:
-		_undo_redo = UndoRedo.new()
-	return _undo_redo
-
 static func reset_for_tests() -> void:
 	if _event_bus != null:
 		_event_bus.clear()
 	if _locator != null:
 		_locator.clear()
-	if _undo_redo != null:
-		_undo_redo.clear_history()
 	ensure_exists()
 
 static func shutdown_for_tests() -> void:
@@ -102,6 +94,3 @@ static func shutdown_for_tests() -> void:
 	if _locator != null:
 		_locator.clear()
 		_locator = null
-	if _undo_redo != null:
-		_undo_redo.free()
-		_undo_redo = null

@@ -28,10 +28,6 @@ func transition_to_overview(instant: bool = false) -> void:
 	_transition(overview_position, overview_zoom, CatBarModeController.Mode.OVERVIEW, instant)
 
 
-func transition_to_service_overview(instant: bool = false) -> void:
-	_transition(overview_position, overview_zoom, CatBarModeController.Mode.SERVING, instant)
-
-
 func cancel_transition() -> void:
 	if _active_tween != null and _active_tween.is_valid():
 		_active_tween.kill()

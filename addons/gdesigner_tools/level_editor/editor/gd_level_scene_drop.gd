@@ -31,6 +31,10 @@ static var _host: Node = null
 static var _status_cb: Callable = Callable()
 static var _binding_cb: Callable = Callable()
 static var _last_status: String = ""
+## 从场景移除但尚未释放的节点。编辑器自己的撤销历史和检查器可能还引用它们，
+## 立即 free 会留下悬空引用；这里保留到切换场景或插件关闭时再统一释放。
+static var _graveyard: Array[Node] = []
+const GRAVEYARD_LIMIT := 256
 
 
 ## 一次原型拖拽的状态：拖的是谁、落点吸附结果、是否已提交，以及视口里的预览幽灵节点。
@@ -219,8 +223,33 @@ static func cancel() -> void:
 	session = null
 
 
+## 摘下场景节点，延后释放（见 _graveyard）。
+static func _discard(node: Node) -> void:
+	if node == null or not is_instance_valid(node):
+		return
+	var parent := node.get_parent()
+	if parent != null:
+		parent.remove_child(node)
+	if not Engine.is_editor_hint():
+		node.queue_free() # 运行时和 headless 测试没有编辑器撤销历史，直接释放。
+		return
+	_graveyard.append(node)
+	while _graveyard.size() > GRAVEYARD_LIMIT:
+		var oldest: Node = _graveyard.pop_front()
+		if is_instance_valid(oldest):
+			oldest.queue_free()
+
+
+static func _flush_graveyard() -> void:
+	for node in _graveyard:
+		if is_instance_valid(node):
+			node.queue_free()
+	_graveyard.clear()
+
+
 static func shutdown() -> void:
 	cancel()
+	_flush_graveyard()
 	_spawned.clear()
 	_explicit_parents.clear()
 	_layout_owners.clear()
@@ -512,7 +541,7 @@ static func reconcile_scene(layout: GDLevelSceneRes, scene_parent: Node = null) 
 			placed[id] = child
 		else:
 			_spawned.erase(_cache_key(layout, id))
-			child.free()
+			_discard(child)
 	for id in by_id:
 		var inst: GDPlacementData.PlacementInstance = by_id[id]
 		var node: Node = placed.get(id)
@@ -522,7 +551,7 @@ static func reconcile_scene(layout: GDLevelSceneRes, scene_parent: Node = null) 
 			if custom != null:
 				custom.free()
 				_spawned.erase(_cache_key(layout, id))
-				node.free()
+				_discard(node)
 				node = null
 		var marker: GDSceneEditorRuntime.PlacementInstanceMarker = null
 		if node != null:
@@ -530,11 +559,11 @@ static func reconcile_scene(layout: GDLevelSceneRes, scene_parent: Node = null) 
 		if marker != null and marker.archetype_stable_id != inst.archetype_stable_id:
 			# 原型换了（例如撤销了“替换原型”）：外观也要跟着换。
 			_spawned.erase(_cache_key(layout, id))
-			node.free()
+			_discard(node)
 			node = null
 		if node != null and GDActorSpawnRuntime.is_point(node) and (not GDActorReferenceRes.same(node.actor_reference, inst.actor_reference) or node.initial_level != inst.initial_level or node.spawn_on_ready != inst.actor_spawn_on_ready):
 			_spawned.erase(_cache_key(layout, id))
-			node.free()
+			_discard(node)
 			node = null
 		if node != null:
 			_apply_pose(node, inst.position, inst.euler_angles, inst.scale)
@@ -566,7 +595,7 @@ static func respawn(layout: GDLevelSceneRes, inst_id: int) -> void:
 	var parent: Node = existing.get_parent() if existing != null else null
 	if existing != null and is_instance_valid(existing):
 		_spawned.erase(_cache_key(layout, inst_id))
-		existing.free()
+		_discard(existing)
 	if parent == null:
 		parent = _scene_parent(layout, true)
 	if parent == null:
@@ -594,7 +623,7 @@ static func erase_placed(layout: GDLevelSceneRes, inst_id: int) -> void:
 	var node := find_placed_node(inst_id, layout)
 	if node != null and is_instance_valid(node):
 		_spawned.erase(_cache_key(layout, inst_id))
-		node.free()
+		_discard(node)
 	layout.editor_remove_placement(inst_id)
 
 

@@ -19,6 +19,11 @@ extends Resource
 func _init() -> void:
 	resource_local_to_scene = true
 
+
+## 引用的演员库和独立原型有自己的文档：关卡撤销只恢复引用本身，不展开采样它们（见 GDDocument）。
+func _gd_snapshot_shallow_fields() -> PackedStringArray:
+	return PackedStringArray(["library", "standalone_archetype"])
+
 static func same(a: GDActorReferenceRes, b: GDActorReferenceRes) -> bool:
 	if a == null or b == null:
 		return a == b

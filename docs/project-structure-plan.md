@@ -9,13 +9,14 @@ MaoMaoClub 在 Windows 上运行，固定使用 Godot 4.7.2。项目按玩法组
 | `game_res/level/` | 桌面初始布局、CatBar 大厅和调酒台、原型库、各关卡的独立编辑场景 |
 | `game_res/actors/`、`game_res/skill/`、`game_res/guide/` | 酒吧店员、调酒动作时间轴和操作提示引导图 |
 | `features/tavern_loop/`、`features/tavern/` | 桌面状态模块、经营系统、人物演员库、摆放、人物和营业模拟及绘制 |
-| `features/cat_bar/`、`features/phone/` | 酒吧营业、送达、顾客、调酒、解锁和手机微信 |
+| `features/cat_bar/`、`features/phone/` | 大厅陈列、顾客、店员、手机微信与旧调酒原型 |
+| `features/drink_workshop/` | 内外场共用的酒水研发、试调和配方管理 |
 | `features/persistence/`、`features/desktop_window/` | 存档与备份、单实例锁、Windows 窗口与输入区域 |
 | `features/particle_fluid_2d/`、`features/cocktail_shaker_lab/`、`features/animation_lab/` | 可独立运行的流体、Shake 和店长动画实验 |
 | `ui/`、`assets/` | 桌面 HUD 和游戏共用的运行时素材 |
 | `addons/gdesigner_tools/` | 固定版本的策划工具和配套运行时 |
 | `design/`、`docs/`、`openspec/` | 游戏设计、开发说明、当前规格及变更记录 |
-| `tests/`、`tools/`、`production/qa/` | 测试、启动与验证脚本、验收记录 |
+| `tools/verification/`、`tools/`、`production/qa/` | 测试、启动与验证脚本、验收记录 |
 
 ## 放置新内容
 

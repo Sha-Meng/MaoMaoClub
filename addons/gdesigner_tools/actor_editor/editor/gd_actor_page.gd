@@ -9,6 +9,8 @@ var _preview: GDArchetypePreviewPanel = null
 var _form: GDForm = null
 var _selected: GDActorLibraryRes.ActorArchetypeRes = null
 var _opened_default: bool = false
+## 当前列表空状态：0 未设置，1 没有演员库，2 演员库里没有演员。只在变化时重建。
+var _empty_state_kind: int = 0
 var level_provider: Callable = Callable()
 
 
@@ -46,11 +48,20 @@ func _build() -> void:
 	_refresh()
 
 
+## 仅在首次进入空页时读取项目指定的演员库，示例须手动生成。
 func activate() -> void:
 	if not _opened_default and doc == null:
 		_opened_default = true
 		var path := str(ProjectSettings.get_setting("gdesigner_tools/defaults/actor_library", ""))
-		set_library(GDSampleFactory.load_actor_library() if path.is_empty() else load(path) as GDActorLibraryRes)
+		if not path.is_empty() and ResourceLoader.exists(path):
+			set_library(load(path) as GDActorLibraryRes)
+			return
+	_refresh()
+
+
+func open_sample_library() -> void:
+	set_library(GDSampleFactory.load_actor_library())
+	say("已打开示例演员库：%s" % GDSampleFactory.ACTOR_LIBRARY_PATH, &"ok")
 
 
 func set_library(new_library: GDActorLibraryRes) -> void:
@@ -94,11 +105,19 @@ func _refresh() -> void:
 
 
 func _refresh_list() -> void:
+	var wanted_state := 1 if library == null else 2
+	if _empty_state_kind != wanted_state:
+		_empty_state_kind = wanted_state
+		if library == null:
+			var state := GDEditorUi.empty_state("没有打开演员库", "打开已有演员库，或新建一个。", "打开演员库…", _open_library)
+			GDEditorUi.add_empty_action(state, "新建演员库…", _new_library)
+			GDEditorUi.add_empty_action(state, "生成示例演员库", open_sample_library)
+			_list.set_empty_state(state)
+		else:
+			_list.set_empty_state(GDEditorUi.empty_state("还没有演员", "演员是可复用的角色原型。", "新建演员", _new_actor))
 	if library == null:
-		_list.set_empty_state(GDEditorUi.empty_state("没有打开演员库", "", "打开演员库", _open_library))
 		_list.set_items([])
 		return
-	_list.set_empty_state(GDEditorUi.empty_state("还没有演员", "演员是可复用的角色原型。", "新建演员", _new_actor))
 	var groups := {}
 	for archetype: GDActorLibraryRes.ActorArchetypeRes in library.archetypes:
 		if archetype != null:
@@ -213,7 +232,9 @@ func _open_library() -> void:
 
 func _new_actor() -> void:
 	if library == null:
-		set_library(GDSampleFactory.load_actor_library())
+		say("请先新建或打开演员库。", &"warn")
+		_new_library()
+		return
 	var target := library
 	GDDialogs.form(self, "新建演员", [
 		{"key": "name", "label": "名称", "value": "NewActor", "placeholder": "英文标识符"},
@@ -303,3 +324,11 @@ func _edit_types() -> void:
 	var target := doc
 	var dialog := GDKeywordCatalogDialog.open(self, library.actor_type_keywords, func(label: String) -> void: target.commit(label))
 	target.changed.connect(dialog.refresh_colors)
+
+
+func help_lines() -> PackedStringArray:
+	return PackedStringArray([
+		"先在关卡页打开目标关卡的编辑场景，再把演员拖进视口，生成“演员生成点”。",
+		"预览：3D 左键环绕、右键或中键平移；2D 拖动平移；滚轮缩放，双击重新取景。",
+		"“创建变体”会继承原演员，只覆盖修改过的字段。",
+	])

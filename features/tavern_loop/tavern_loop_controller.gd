@@ -44,8 +44,11 @@ func setup(save_service: SaveService, window_controller: DesktopWindowController
 	_window_controller = window_controller
 	var canvas: Vector2 = window_controller.canvas_size
 	size = canvas
-	simulation = TavernSimulation.new(int(Time.get_ticks_usec()), initial_layout, canvas.x)
-	simulation.restore(save_data)
+	if save_service != null:
+		simulation = save_service.resume_tavern(save_data, canvas.x, initial_layout)
+	else:
+		simulation = TavernSimulation.new(Time.get_ticks_usec(), initial_layout, canvas.x)
+		simulation.restore(save_data)
 	world = TavernWorldView.new()
 	world.name = "World"
 	world.simulation = simulation
@@ -66,6 +69,7 @@ func setup(save_service: SaveService, window_controller: DesktopWindowController
 	hud.quit_requested.connect(quit_requested.emit)
 	hud.scale_requested.connect(_window_controller.apply_display_scale)
 	hud.layout_edited.connect(save_now)
+	hud.research_requested.connect(_open_workshop)
 	hud.interaction_changed.connect(_refresh_input_bounds)
 	_window_controller.canvas_changed.connect(_on_canvas_changed)
 	if _save_service != null:
@@ -81,6 +85,11 @@ func setup(save_service: SaveService, window_controller: DesktopWindowController
 
 func _process(delta: float) -> void:
 	operations.on_update(delta)
+
+
+func _open_workshop(target: String) -> void:
+	world.cancel_pointer()
+	DrinkWorkshop.open(self, simulation.progress, save_now, target)
 
 
 func _on_canvas_changed(canvas: Vector2) -> void:

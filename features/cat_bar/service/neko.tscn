@@ -4,3 +4,5 @@
 
 [node name="Neko" type="Node2D"]
 script = ExtResource("actor")
+character_size = Vector2(96, 96)
+rim_glint = Vector2(30, -34)

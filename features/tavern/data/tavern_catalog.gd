@@ -37,6 +37,27 @@ const MENU_LIMIT: int = 10
 ## price 标价；appeal 对三个品级的吸引值；favorite 专属偏好物种；mix 基础制作秒数；
 ## cost 研发材料；level 开放研发的酒馆等级。
 const DRINKS: Dictionary = {
+	# 每种基酒都有搅拌和摇和两种店创酒，零库存也能开启研发。
+	"moonlit_meow": {"name": "月夜猫语", "price": 9, "appeal": [0.43, 0.14, 0.05], "favorite": "customer_squirrel", "mix": 6.5,
+		"cost": {}, "level": 1, "color": Color("6ccadc"), "note": "搅拌，清透顺滑，出杯快。"},
+	"orchard_mist": {"name": "青柚雾", "price": 10, "appeal": [0.40, 0.20, 0.06], "favorite": "customer_dog", "mix": 8.0,
+		"cost": {}, "level": 1, "color": Color("a9e981"), "note": "摇和，口感轻快，泡沫细密。"},
+	"violet_dusk": {"name": "暮色花信", "price": 9, "appeal": [0.43, 0.14, 0.05], "favorite": "customer_dog", "mix": 6.5,
+		"cost": {}, "level": 1, "color": Color("ae83e6"), "note": "搅拌，清透顺滑，出杯快。"},
+	"berry_snow": {"name": "莓果初雪", "price": 10, "appeal": [0.40, 0.20, 0.06], "favorite": "customer_capybara", "mix": 8.0,
+		"cost": {}, "level": 1, "color": Color("fa8499"), "note": "摇和，口感轻快，泡沫细密。"},
+	"sunset_amber": {"name": "晚霞琥珀", "price": 9, "appeal": [0.43, 0.14, 0.05], "favorite": "customer_capybara", "mix": 6.5,
+		"cost": {}, "level": 1, "color": Color("f78349"), "note": "搅拌，清透顺滑，出杯快。"},
+	"golden_tide": {"name": "金色潮汐", "price": 10, "appeal": [0.40, 0.20, 0.06], "favorite": "customer_squirrel", "mix": 8.0,
+		"cost": {}, "level": 1, "color": Color("eed751"), "note": "摇和，口感轻快，泡沫细密。"},
+	"dawn_rain": {"name": "破晓微雨", "price": 9, "appeal": [0.43, 0.14, 0.05], "favorite": "customer_dog", "mix": 6.5,
+		"cost": {}, "level": 1, "color": Color("8ed5f4"), "note": "搅拌，清透顺滑，出杯快。"},
+	"starlight_fizz": {"name": "星光菲兹", "price": 10, "appeal": [0.40, 0.20, 0.06], "favorite": "customer_squirrel", "mix": 8.0,
+		"cost": {}, "level": 1, "color": Color("6ef1d1"), "note": "摇和，口感轻快，泡沫细密。"},
+	"island_post": {"name": "海岛来信", "price": 9, "appeal": [0.43, 0.14, 0.05], "favorite": "customer_squirrel", "mix": 6.5,
+		"cost": {}, "level": 1, "color": Color("ebba68"), "note": "搅拌，清透顺滑，出杯快。"},
+	"coral_sail": {"name": "珊瑚帆", "price": 10, "appeal": [0.40, 0.20, 0.06], "favorite": "customer_capybara", "mix": 8.0,
+		"cost": {}, "level": 1, "color": Color("ff9682"), "note": "摇和，口感轻快，泡沫细密。"},
 	"camp_ale": {"name": "营地麦酒", "price": 8, "appeal": [0.40, 0.12, 0.04], "favorite": "", "mix": 7.0,
 		"cost": {}, "level": 1, "color": Color("e0a43a"), "note": "开张就有的基础款，谁都能喝两口。"},
 	"pine_lager": {"name": "松香拉格", "price": 12, "appeal": [0.48, 0.16, 0.05], "favorite": "customer_squirrel", "mix": 7.5,
@@ -61,20 +82,22 @@ const DRINKS: Dictionary = {
 		"cost": {"smoked_plum": 4, "mint_leaf": 4, "pine_bark": 6}, "level": 5, "color": Color("d9a441"), "note": "铜壶里咕噜作响的招牌，营地的压轴。"},
 }
 const DRINK_ORDER: Array[String] = ["camp_ale", "pine_lager", "goji_tonic", "pepper_mule", "overtime_fizz", "forest_sour",
-	"campfire_old", "mint_breeze", "midnight_brew", "plum_whisky", "brass_steam"]
+	"campfire_old", "mint_breeze", "midnight_brew", "plum_whisky", "brass_steam",
+	"moonlit_meow", "orchard_mist", "violet_dusk", "berry_snow", "sunset_amber",
+	"golden_tide", "dawn_rain", "starlight_fizz", "island_post", "coral_sail"]
 
 ## 十种装饰，由简到繁。half 为占地半宽（逻辑像素）。
 const DECOR: Dictionary = {
-	"camp_flags": {"name": "街角彩旗", "cost": 30, "prosperity": 6, "level": 1, "half": 34.0},
-	"barrel": {"name": "橡木酒桶", "cost": 50, "prosperity": 9, "level": 1, "half": 20.0},
-	"lantern": {"name": "红纱街灯", "cost": 80, "prosperity": 13, "level": 1, "half": 14.0},
-	"fern": {"name": "盆栽蕨草", "cost": 120, "prosperity": 18, "level": 2, "half": 20.0},
-	"chalkboard": {"name": "手写黑板", "cost": 170, "prosperity": 24, "level": 2, "half": 22.0},
-	"brazier": {"name": "炭火铜炉", "cost": 230, "prosperity": 30, "level": 3, "half": 24.0},
-	"string_lights": {"name": "串灯杆", "cost": 300, "prosperity": 38, "level": 3, "half": 46.0},
-	"gramophone": {"name": "黄铜留声机", "cost": 380, "prosperity": 46, "level": 4, "half": 24.0},
-	"steam_boiler": {"name": "蒸汽铜炉", "cost": 480, "prosperity": 56, "level": 4, "half": 30.0},
-	"gear_clock": {"name": "齿轮钟塔", "cost": 600, "prosperity": 70, "level": 5, "half": 28.0},
+	"camp_flags": {"name": "霓虹猫耳旗", "cost": 30, "prosperity": 6, "level": 1, "half": 34.0},
+	"barrel": {"name": "赛博精酿桶", "cost": 50, "prosperity": 9, "level": 1, "half": 20.0},
+	"lantern": {"name": "猫耳霓虹灯", "cost": 80, "prosperity": 13, "level": 1, "half": 14.0},
+	"fern": {"name": "荧光猫草盆", "cost": 120, "prosperity": 18, "level": 2, "half": 20.0},
+	"chalkboard": {"name": "全息特调牌", "cost": 170, "prosperity": 24, "level": 2, "half": 22.0},
+	"brazier": {"name": "等离子猫炉", "cost": 230, "prosperity": 30, "level": 3, "half": 24.0},
+	"string_lights": {"name": "猫爪霓虹廊", "cost": 300, "prosperity": 38, "level": 3, "half": 46.0},
+	"gramophone": {"name": "赛博猫音响", "cost": 380, "prosperity": 46, "level": 4, "half": 24.0},
+	"steam_boiler": {"name": "猫头蒸馏塔", "cost": 480, "prosperity": 56, "level": 4, "half": 30.0},
+	"gear_clock": {"name": "招财猫钟塔", "cost": 600, "prosperity": 70, "level": 5, "half": 28.0},
 }
 const DECOR_ORDER: Array[String] = ["camp_flags", "barrel", "lantern", "fern", "chalkboard", "brazier", "string_lights",
 	"gramophone", "steam_boiler", "gear_clock"]
@@ -88,10 +111,10 @@ const PROSPERITY_APPEAL_CAP: float = 0.25
 const TABLE_SETS_BY_LEVEL: Array[int] = [2, 2, 3, 3, 4]
 const TABLE_SET_COST: Array[int] = [0, 0, 250, 600]
 const TABLE_LOOKS: Array[Dictionary] = [
-	{"name": "搪瓷绿椅", "tip": 0.0},
-	{"name": "盆栽茶座", "tip": 0.06},
-	{"name": "黄铜铆钉", "tip": 0.12},
-	{"name": "丝绒雅座", "tip": 0.18},
+	{"name": "霓虹吧台椅", "tip": 0.0},
+	{"name": "荧光猫草座", "tip": 0.06},
+	{"name": "脉冲铆钉座", "tip": 0.12},
+	{"name": "猫皇天鹅绒", "tip": 0.18},
 ]
 
 ## 达到各等级所需的累计经营值。
@@ -139,11 +162,11 @@ const SKILL_NAMES: Dictionary = {"craft": "调酒", "tidy": "保洁", "charm": "
 const STATION_ORDER: Array[String] = ["bar_0", "bar_1", "clean_0"]
 
 const TUTORIAL: Array[String] = [
-	"把一只小猫拖到酒摊的调酒位，开始营业",
-	"点吧台柜面打开面板，在「建造」里摆放第一套桌椅",
-	"再摆一套桌椅，一套能坐两位客人",
-	"在「建造」里买一件装饰，繁荣度越高客人越多",
-	"客人离店会掉材料，攒够后在「研发」里做出第一款新酒",
+	"猫咪正在营业，首杯售出送松木皮 ×2",
+	"试调松香拉格，定稿后上架到今日菜单",
+	"在「酒单」里上架新酒，交给猫咪自动售卖",
+	"在「建造」里买件装饰，提高繁荣度吸引更多客人",
+	"卖出第 5 杯，点亮满堂彩，收双倍金币和原料",
 ]
 
 ## 台词取材于写字楼日常。chat 为同桌闲聊，leave 为离店，pass 为路过自语。
