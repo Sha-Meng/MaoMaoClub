@@ -38,6 +38,14 @@ const MAX_LIFT: float = 150.0
 const GUEST_STATES: Array[String] = ["passing", "queueing", "to_counter", "ordering", "waiting", "to_seat",
 	"seating", "drinking", "standing", "leaving"]
 const SEATED_STATES: Array[String] = ["seating", "drinking", "standing"]
+const LEGACY_CHAT_COUNTS: Dictionary = {
+	"customer_squirrel": 8,
+	"customer_dog": 8,
+	"customer_capybara": 8,
+	"customer_rabbit": 7,
+	"customer_raccoon": 7,
+	"customer_fox": 7,
+}
 
 var progress: TavernProgress
 var layout: TavernLayout
@@ -57,15 +65,23 @@ var next_drop_id: int = 1
 var dragged_object: String = ""
 var seen_actions: Dictionary = {}
 var rng: RandomNumberGenerator = RandomNumberGenerator.new()
+var speech_rng: RandomNumberGenerator = RandomNumberGenerator.new()
 var _drag_origin: float = 0.0
 var _pointer: Vector2 = Vector2.ZERO
 var _pointer_active: bool = false
 var _pointer_travel: float = 0.0
+var _street_warmed: bool = false
+var _recent_speeches: Array[String] = []
+var _pass_rng_done: Dictionary = {}
+var _turnaway_spoken: Dictionary = {}
+var _turnaway_cooldown: float = 0.0
+var _interest_cooldown: float = 0.0
 
 
 func _init(random_seed: int = 17, level: GDLevelSceneRes = TavernLayout.DEFAULT_LEVEL, canvas_width: float = TavernLayout.DEFAULT_WIDTH) -> void:
 	layout = TavernLayout.new(level, canvas_width)
 	rng.seed = random_seed
+	speech_rng.seed = int(random_seed) ^ 0x6C8E9CF5
 	progress = TavernProgress.new()
 	progress.level_up.connect(_on_level_up)
 	restore({})
@@ -92,21 +108,44 @@ func phase_left() -> float:
 	return NIGHT - day_clock if is_night() else CYCLE - day_clock
 
 
+func _phase_notice(entering_night: bool) -> String:
+	var has_bar: bool = open_bar_slots() > 0
+	var has_tables: bool = not layout.sets.is_empty()
+	if entering_night:
+		if has_bar and has_tables:
+			return "夜幕降临，晚间熟客多了起来"
+		if not has_bar and not has_tables:
+			return "入夜了，还没摆桌也没猫看吧台，暂不迎客"
+		if not has_bar:
+			return "入夜了，吧台还没猫当班，暂不迎客"
+		return "入夜了，露台还没摆桌椅，暂不迎客"
+	if has_bar and has_tables:
+		return "天亮了，街上清静下来，可随时跳到夜晚"
+	if not has_bar and not has_tables:
+		return "天亮了，店铺仍收着摊，摆桌派猫后迎客"
+	if not has_bar:
+		return "天亮了，吧台仍空着，派猫当班才迎客"
+	return "天亮了，露台还没摆桌椅，暂不迎客"
+
+
 func skip_day() -> bool:
 	if is_night():
 		return false
 	day_clock = 0.0
-	spawn_in = minf(spawn_in, 2.0)
-	notice.emit("夜幕降临，营地开张")
+	_street_warmed = false
+	spawn_in = 0.0
+	notice.emit(_phase_notice(true))
 	return true
 
 
 func _tick(delta: float) -> void:
 	clock += delta
+	_turnaway_cooldown = maxf(0.0, _turnaway_cooldown - delta)
+	_interest_cooldown = maxf(0.0, _interest_cooldown - delta)
 	var was_night: bool = is_night()
 	day_clock = fposmod(day_clock + delta, CYCLE)
 	if was_night != is_night():
-		notice.emit("夜幕降临，营地开张" if is_night() else "天亮了，路人变少，可以跳过白天")
+		notice.emit(_phase_notice(is_night()))
 	_pointer_travel *= exp(-delta * 3.0)
 	for person: TavernPerson in people.values():
 		person.walking = false
@@ -135,9 +174,14 @@ func _tick(delta: float) -> void:
 				# 第一次开门，熟客已经走到店前。切场与读档不重新生成这位熟客。
 				var regular: TavernPerson = spawn_passerby("customer_squirrel")
 				regular.position.x = layout.order_x(0) + 44.0
+				_street_warmed = true
+				spawn_in = _prewarm_street()
+			elif not _street_warmed:
+				_street_warmed = true
+				spawn_in = _prewarm_street()
 			else:
 				spawn_passerby()
-			spawn_in = rng.randf_range(SPAWN_MIN, SPAWN_MAX) / (1.0 if is_night() else DAY_TRAFFIC)
+				spawn_in = _next_spawn_interval()
 	for id: String in people.keys():
 		var person: TavernPerson = people.get(id) as TavernPerson
 		if person == null or person.dragging or person.landing > 0.0:
@@ -163,7 +207,69 @@ func _set_state(person: TavernPerson, value: String) -> void:
 
 
 func _pick(lines: Array) -> String:
-	return str(lines[rng.randi_range(0, lines.size() - 1)]) if not lines.is_empty() else ""
+	return str(lines[speech_rng.randi_range(0, lines.size() - 1)]) if not lines.is_empty() else ""
+
+
+func _say_unique(person: TavernPerson, candidates: Array[String], duration: float) -> void:
+	if candidates.is_empty():
+		return
+	var active_on_screen: Dictionary = {}
+	for other: TavernPerson in people.values():
+		if not other.speech.is_empty():
+			active_on_screen[other.speech] = true
+	var fresh: Array[String] = []
+	var non_active: Array[String] = []
+	for line: String in candidates:
+		if not active_on_screen.has(line):
+			non_active.append(line)
+			if line not in _recent_speeches:
+				fresh.append(line)
+	var pool: Array[String] = fresh if not fresh.is_empty() else (non_active if not non_active.is_empty() else candidates)
+	var chosen: String = pool[speech_rng.randi_range(0, pool.size() - 1)]
+	person.say(chosen, duration)
+	_recent_speeches.append(chosen)
+	while _recent_speeches.size() > 12:
+		_recent_speeches.pop_front()
+
+
+func _has_dirty_unoccupied_seat() -> bool:
+	for seat_id: String in layout.seat_ids():
+		var seat: Dictionary = layout.seat(seat_id)
+		if str(seat["occupant"]).is_empty() and bool(seat["dirty"]):
+			return true
+	return false
+
+
+func _maybe_say_turnaway(person: TavernPerson, reason: String) -> void:
+	if reason in ["lost_closed", "lost_seat", "lost_queue"]:
+		_turnaway_spoken[person.id] = clock
+		if _turnaway_cooldown > 0.0:
+			person.speech = ""
+			person.speech_left = 0.0
+			return
+		var key: String = "full_queue"
+		if reason == "lost_closed":
+			key = "no_table" if layout.sets.is_empty() and speech_rng.randf() < 0.4 else "no_bartender"
+		elif reason == "lost_seat":
+			if layout.sets.is_empty():
+				key = "no_table"
+			elif _has_dirty_unoccupied_seat():
+				key = "dirty_seat"
+			else:
+				key = "full_seat"
+		var lines: Array[String] = []
+		for s: Variant in TavernCatalog.TURNAWAY_LINES.get(key, []):
+			lines.append(str(s))
+		_say_unique(person, lines, 2.4)
+		_turnaway_cooldown = 2.6
+	elif reason == "lost_interest":
+		if _interest_cooldown <= 0.0 and _turnaway_cooldown <= 0.0 and speech_rng.randf() < 0.35:
+			_turnaway_spoken[person.id] = clock
+			var lines: Array[String] = []
+			for s: Variant in TavernCatalog.TURNAWAY_LINES["not_interested"]:
+				lines.append(str(s))
+			_say_unique(person, lines, 2.2)
+			_interest_cooldown = 5.5
 
 
 # --- 猫与工位 -----------------------------------------------------------------
@@ -309,13 +415,22 @@ func _leave_station(person: TavernPerson) -> void:
 	person.cooldown = 2.0
 
 
-func charm_bonus() -> float:
+func _raw_charm_appeal() -> float:
 	var total: float = 0.0
 	for cat: TavernCat in progress.cats:
 		var person: TavernPerson = people.get(cat.person_id()) as TavernPerson
 		if cat.station.is_empty() and person != null and not person.dragging:
 			total += cat.work_speed("charm") * TavernCatalog.CHARM_APPEAL
-	return minf(TavernCatalog.CHARM_APPEAL_CAP, total)
+	return total
+
+
+func charm_bonus() -> float:
+	return minf(TavernCatalog.CHARM_APPEAL_CAP, _raw_charm_appeal())
+
+
+func hospitality_tip_rate() -> float:
+	var overflow: float = maxf(0.0, _raw_charm_appeal() - TavernCatalog.CHARM_APPEAL_CAP)
+	return minf(TavernCatalog.CHARM_OVERFLOW_TIP_CAP, overflow * TavernCatalog.CHARM_OVERFLOW_TIP_RATE)
 
 
 func recruit() -> TavernCat:
@@ -502,21 +617,70 @@ func click_person(id: String) -> void:
 	if person.is_cat():
 		if person.state == "rest":
 			_set_state(person, "idle")
-		person.say(_pick(TavernCatalog.CAT_LINES.get(person.profile_id, ["喵。"])), 2.4)
+		var shop_open: bool = open_bar_slots() > 0 and not layout.sets.is_empty()
+		_say_unique(person, TavernCatalog.cat_lines(person.profile_id, person.cat.station, shop_open, is_night()), 2.4)
 		if person.cat.station.is_empty() or person.at_station:
 			person.set_action("react_click")
 			person.gesture_left = 0.8
 			person.next_gesture = maxf(person.next_gesture, 3.0)
 	else:
-		person.say(_pick(TavernCatalog.LINES[person.profile_id]["chat" if person.state in SEATED_STATES else "pass"]), 2.4)
+		if person.state in SEATED_STATES:
+			_say_unique(person, TavernCatalog.guest_lines(person.profile_id, "chat", is_night()), 2.4)
+		elif person.state in ["queueing", "to_counter", "ordering", "waiting"]:
+			_say_unique(person, TavernCatalog.WAITING_CLICK_LINES, 2.4)
+		elif person.state == "leaving":
+			_say_unique(person, TavernCatalog.guest_lines(person.profile_id, "leave", is_night()), 2.4)
+		else:
+			_say_unique(person, TavernCatalog.guest_lines(person.profile_id, "pass", is_night()), 2.4)
 
 
 # --- 顾客 ---------------------------------------------------------------------
 
+func _next_spawn_interval(source_rng: RandomNumberGenerator = null) -> float:
+	var active_rng: RandomNumberGenerator = source_rng if source_rng != null else rng
+	return active_rng.randf_range(SPAWN_MIN, SPAWN_MAX) / (1.0 if is_night() else DAY_TRAFFIC)
+
+
+## 按 1.0× 恒定原生步速的平稳到达流（从右缘出生点沿历史生成时刻向回采样 x = edge_x - v * S_k），
+## 在 [reference_spawn_x, spawn_x) 预置已在途路人：消除快慢物种截断偏差与入夜重复叠客，且使用独立派生随机流不扰动主序列。
+func _prewarm_street() -> float:
+	var ref_x: float = layout.reference_spawn_x()
+	var edge_x: float = layout.spawn_x()
+	var first_interval: float = _next_spawn_interval()
+	for existing: TavernPerson in people.values():
+		if not existing.is_cat() and existing.state == "passing":
+			ref_x = maxf(ref_x, existing.position.x + 72.0)
+	if edge_x <= ref_x + 1.0:
+		return first_interval
+	var pre_rng := RandomNumberGenerator.new()
+	pre_rng.seed = int(rng.seed) ^ int(roundi(clock * 131.0)) ^ 0x5A3C9E17
+	var min_possible_speed: float = 20.0 * GUEST_PACE * 0.92
+	var horizon_seconds: float = (edge_x - ref_x) / maxf(1.0, min_possible_speed)
+	var elapsed_before_now: float = _next_spawn_interval(pre_rng)
+	while elapsed_before_now <= horizon_seconds and guest_count() < layout.max_street_guests():
+		var chosen: String = _roll_species(pre_rng)
+		var guest_pace: float = GUEST_PACE * pre_rng.randf_range(0.92, 1.12)
+		var base_speed: float = maxf(1.0, TavernGroundedGait.speed_for(chosen) * guest_pace)
+		var x: float = edge_x - base_speed * elapsed_before_now
+		if x > ref_x and x < edge_x:
+			var person: TavernPerson = _spawn_passerby_with_rng(chosen, pre_rng)
+			if person == null:
+				break
+			person.pace = guest_pace
+			person.position.x = x
+			person.target.x = x
+		elapsed_before_now += _next_spawn_interval(pre_rng)
+	return first_interval
+
+
 func spawn_passerby(profile_id: String = "") -> TavernPerson:
-	if guest_count() >= MAX_STREET:
+	return _spawn_passerby_with_rng(profile_id, rng)
+
+
+func _spawn_passerby_with_rng(profile_id: String, source_rng: RandomNumberGenerator) -> TavernPerson:
+	if guest_count() >= layout.max_street_guests():
 		return null
-	var chosen: String = profile_id if TavernCatalog.SPECIES.has(profile_id) else _roll_species()
+	var chosen: String = profile_id if TavernCatalog.SPECIES.has(profile_id) else _roll_species(source_rng)
 	var person := TavernPerson.new()
 	person.id = "guest_%d" % next_guest_id
 	next_guest_id += 1
@@ -527,22 +691,23 @@ func spawn_passerby(profile_id: String = "") -> TavernPerson:
 	person.position = Vector2(layout.spawn_x(), TavernLayout.GROUND)
 	person.target = person.position
 	person.facing = -1.0
-	person.pace = GUEST_PACE * rng.randf_range(0.92, 1.12)
+	person.pace = GUEST_PACE * source_rng.randf_range(0.92, 1.12)
 	# 进场时已经在走，跳过起步时的双脚对齐阶段。
 	person.walk_cycles = 1.0
-	person.walk_phase = rng.randf()
+	person.walk_phase = source_rng.randf()
 	person.gait_lift = 1.0
-	person.cooldown = rng.randf_range(5.0, 40.0)
+	person.cooldown = source_rng.randf_range(5.0, 40.0)
 	people[person.id] = person
 	return person
 
 
-func _roll_species() -> String:
+func _roll_species(source_rng: RandomNumberGenerator = null) -> String:
+	var active_rng: RandomNumberGenerator = source_rng if source_rng != null else rng
 	var level: int = progress.prosperity_level()
 	var total: int = 0
 	for id: String in TavernCatalog.SPECIES_ORDER:
 		total += int(TavernCatalog.SPECIES[id]["weights"][level])
-	var pick: int = rng.randi_range(1, total)
+	var pick: int = active_rng.randi_range(1, total)
 	for id: String in TavernCatalog.SPECIES_ORDER:
 		pick -= int(TavernCatalog.SPECIES[id]["weights"][level])
 		if pick <= 0:
@@ -595,6 +760,46 @@ func _decide(person: TavernPerson) -> void:
 		reason = admit(person)
 	if not reason.is_empty():
 		progress.note(reason)
+		_maybe_say_turnaway(person, reason)
+
+
+func _queue_ahead_guest(index: int) -> TavernPerson:
+	if index > 0:
+		return people.get(queue[index - 1]) as TavernPerson
+	var best: TavernPerson = null
+	var g1: TavernPerson = people.get(slot_guests[1]) as TavernPerson
+	if g1 != null and g1.state in ["to_counter", "ordering", "waiting"]:
+		best = g1
+	var g0: TavernPerson = people.get(slot_guests[0]) as TavernPerson
+	if g0 != null and g0.state == "to_counter" and g0.position.x > layout.order_x(1) - 10.0:
+		if best == null or g0.position.x > best.position.x:
+			best = g0
+	return best
+
+
+func _walk_left_with_headway(person: TavernPerson, final_x: float, ahead: TavernPerson, delta: float) -> bool:
+	var desired_x: float = final_x
+	var ahead_moving: bool = false
+	if ahead != null:
+		var gap: float = TavernLayout.min_queue_spacing(ahead.profile_id, person.profile_id)
+		var follow_x: float = ahead.position.x + gap
+		if follow_x > desired_x:
+			desired_x = follow_x
+			ahead_moving = ahead.state in ["queueing", "to_counter"] and ahead.position.x > layout.queue_x(0) - 4.0 and ahead.walking
+	if person.position.x > desired_x + 0.5:
+		var reached: bool = person.walk_to(Vector2(desired_x, TavernLayout.GROUND), delta)
+		person.facing = -1.0
+		return reached and absf(person.position.x - final_x) <= 0.6
+	if ahead_moving and person.position.x > final_x + 0.5:
+		# 前车仍在入队行进且后车尚未抵达目标队位时，以低速缓步跟进迅速拉开间距，绝不在首桌餐椅前驻足叠站。
+		person.walk_to(Vector2(final_x, TavernLayout.GROUND), delta, 0.18)
+		person.facing = -1.0
+		return absf(person.position.x - final_x) <= 0.6
+	person.target = Vector2(desired_x, TavernLayout.GROUND)
+	person.walking = false
+	person.facing = -1.0
+	person.set_action("idle_stand")
+	return absf(person.position.x - final_x) <= 0.6
 
 
 func _update_guest(person: TavernPerson, delta: float) -> void:
@@ -603,11 +808,17 @@ func _update_guest(person: TavernPerson, delta: float) -> void:
 			if not person.decided and person.position.x <= layout.decision_x():
 				_decide(person)
 				if person.state != "passing":
+					_update_guest(person, delta)
 					return
-			if person.cooldown <= 0.0 and person.speech.is_empty():
+			if person.cooldown <= 0.0 and not _pass_rng_done.has(person.id):
+				_pass_rng_done[person.id] = true
 				person.cooldown = 999.0
 				if rng.randf() < 0.4:
-					person.say(_pick(TavernCatalog.LINES[person.profile_id]["pass"]), 2.4)
+					rng.randi_range(0, 1) # 严格对齐原 2 句池单次抽样，保证主经济随机流逐帧零偏移
+					var recent_turnaway: bool = _turnaway_spoken.has(person.id) and (clock - float(_turnaway_spoken[person.id]) < 8.0)
+					var in_doorway_zone: bool = not person.decided and person.position.x <= layout.decision_x() + 96.0
+					if person.speech.is_empty() and not recent_turnaway and not in_doorway_zone:
+						_say_unique(person, TavernCatalog.guest_lines(person.profile_id, "pass", is_night()), 2.4)
 			if person.walk_to(Vector2(layout.exit_x(), TavernLayout.GROUND), delta):
 				_remove_guest(person)
 		"queueing":
@@ -621,22 +832,42 @@ func _update_guest(person: TavernPerson, delta: float) -> void:
 				var slot: int = _free_slot()
 				if slot >= 0:
 					queue.pop_front()
+					# 若左窗(0)刚空出，而前方已有另一名尚未到台的右窗(1)行进顾客，让前车顺势接左窗、后车接右窗，避免后车穿人超车。
+					if slot == 0 and not slot_guests[1].is_empty():
+						var lead: TavernPerson = people.get(slot_guests[1]) as TavernPerson
+						if lead != null and lead.state == "to_counter" and lead.position.x < person.position.x:
+							slot_guests[0] = lead.id
+							lead.slot = 0
+							slot = 1
 					slot_guests[slot] = person.id
 					person.slot = slot
 					_set_state(person, "to_counter")
+					_update_guest(person, delta)
 					return
-			if person.walk_to(Vector2(layout.queue_x(index), TavernLayout.GROUND), delta):
-				person.facing = -1.0
+			var queue_target_x: float = layout.queue_x(index)
+			var ahead_q: TavernPerson = _queue_ahead_guest(index)
+			_walk_left_with_headway(person, queue_target_x, ahead_q, delta)
 		"to_counter":
 			if _lose_patience(person, delta):
 				return
-			if person.walk_to(Vector2(layout.order_x(person.slot), TavernLayout.GROUND), delta):
+			var order_target_x: float = layout.order_x(person.slot)
+			var ahead_c: TavernPerson = null
+			if person.slot == 1:
+				var g0: TavernPerson = people.get(slot_guests[0]) as TavernPerson
+				if g0 != null and g0.state == "to_counter":
+					ahead_c = g0
+			if _walk_left_with_headway(person, order_target_x, ahead_c, delta):
 				person.facing = -1.0
 				person.drink_id = progress.pick_drink(person.tier, person.profile_id, rng)
 				person.price = progress.sale_price(person.drink_id, person.tier, person.profile_id)
 				person.mix_seconds = progress.mix_seconds(person.drink_id)
 				person.mix_progress = 0.0
-				person.say(_pick(TavernCatalog.ORDER_LINES) % progress.drink_name(person.drink_id), 2.0)
+				rng.randi_range(0, 3) # 严格对齐原 4 句点单池单次抽样
+				var d_title: String = progress.drink_name(person.drink_id)
+				var order_candidates: Array[String] = []
+				for tpl: String in TavernCatalog.order_templates(is_night()):
+					order_candidates.append(tpl % d_title)
+				_say_unique(person, order_candidates, 2.0)
 				_set_state(person, "ordering")
 				person.set_action("order")
 		"ordering":
@@ -648,7 +879,8 @@ func _update_guest(person: TavernPerson, delta: float) -> void:
 			var station: String = _bar_station(person.slot)
 			if station_staffed(station):
 				var bartender: TavernPerson = station_cat(station)
-				person.mix_progress += delta * bartender.cat.work_speed("craft")
+				var day_craft: float = 1.0 if is_night() else TavernCatalog.DAY_CRAFT_BONUS
+				person.mix_progress += delta * bartender.cat.work_speed("craft") * day_craft
 				if person.mix_progress >= person.mix_seconds:
 					_complete_sale(person, bartender)
 					return
@@ -676,7 +908,8 @@ func _update_guest(person: TavernPerson, delta: float) -> void:
 			if person.drink_time >= DRINK_DURATION:
 				_pay_tip(person)
 				if rng.randf() < 0.5:
-					person.say(_pick(TavernCatalog.LINES[person.profile_id]["leave"]), 2.2)
+					rng.randi_range(0, 1) # 严格对齐原 2 句离店池单次抽样
+					_say_unique(person, TavernCatalog.guest_lines(person.profile_id, "leave", is_night()), 2.2)
 				_set_state(person, "standing")
 			elif fmod(person.drink_time, SIP_PERIOD) < TavernDrinkArt.DURATION and person.gesture_left <= 0.0:
 				person.set_action("drink")
@@ -709,8 +942,10 @@ func _table_talk(person: TavernPerson, delta: float) -> void:
 		person.set_action("idle_sit")
 		return
 	var partner: TavernPerson = people.get(str(layout.seat(layout.partner_seat(person.seat_id))["occupant"])) as TavernPerson
+	var legacy_chat_max: int = maxi(0, int(LEGACY_CHAT_COUNTS.get(person.profile_id, 8)) - 1)
 	if partner != null and partner.state == "drinking" and partner.action != "drink" and partner.gesture_left <= 0.0:
-		person.say(_pick(TavernCatalog.LINES[person.profile_id]["chat"]), 2.4)
+		rng.randi_range(0, legacy_chat_max)
+		_say_unique(person, TavernCatalog.guest_lines(person.profile_id, "chat", is_night()), 2.4)
 		person.set_action("chat")
 		person.gesture_left = 2.4
 		person.next_chat = rng.randf_range(6.0, 10.0)
@@ -725,15 +960,18 @@ func _table_talk(person: TavernPerson, delta: float) -> void:
 		person.gesture_left = 1.8
 		person.next_chat = rng.randf_range(4.0, 8.0)
 		if partner == null and rng.randf() < 0.3:
-			person.say(_pick(TavernCatalog.LINES[person.profile_id]["chat"]), 2.2)
+			rng.randi_range(0, legacy_chat_max)
+			_say_unique(person, TavernCatalog.guest_lines(person.profile_id, "chat", is_night()), 2.2)
 
 
 func _lose_patience(person: TavernPerson, delta: float) -> bool:
 	person.patience -= delta
 	if person.patience > 0.0:
 		return false
+	var bar_cat_missing: bool = person.state == "waiting" and person.slot >= 0 and not station_staffed(_bar_station(person.slot))
 	_abandon(person)
-	person.say(_pick(TavernCatalog.GIVE_UP_LINES), 2.2)
+	rng.randi_range(0, 2) # 严格对齐原 3 句放弃池单次抽样
+	_say_unique(person, TavernCatalog.GIVE_UP_NO_CAT_LINES if bar_cat_missing else TavernCatalog.GIVE_UP_LINES, 2.2)
 	progress.note("gave_up")
 	return true
 
@@ -787,7 +1025,7 @@ func _complete_sale(person: TavernPerson, bartender: TavernPerson) -> void:
 
 func _pay_tip(person: TavernPerson) -> void:
 	var look: int = int(layout.sets[layout.seat_set(person.seat_id)]["look"])
-	var rate: float = float(TavernCatalog.TABLE_LOOKS[look]["tip"])
+	var rate: float = float(TavernCatalog.TABLE_LOOKS[look]["tip"]) + hospitality_tip_rate()
 	if rate <= 0.0:
 		return
 	var tip: int = maxi(1, roundi(float(person.price) * rate))
@@ -833,13 +1071,15 @@ func _remove_guest(person: TavernPerson) -> void:
 		if slot_guests[slot] == person.id:
 			slot_guests[slot] = ""
 	_release_seat(person, false)
+	_pass_rng_done.erase(person.id)
+	_turnaway_spoken.erase(person.id)
 	people.erase(person.id)
 
 
 # --- 掉落 ---------------------------------------------------------------------
 
 func _roll_drop(person: TavernPerson) -> void:
-	if drops.size() >= MAX_DROPS or rng.randf() >= progress.drop_chance():
+	if drops.size() >= MAX_DROPS or rng.randf() >= progress.drop_chance(not is_night()):
 		return
 	var material: String = TavernCatalog.species_material(person.profile_id)
 	if material.is_empty():
@@ -1143,9 +1383,16 @@ func restore(snapshot: Dictionary) -> void:
 	clock = TavernData.number(data.get("clock", 0.0))
 	day_clock = TavernData.number(data.get("day_clock", 0.0), 0.0, 0.0, CYCLE - 0.001)
 	display_scale = TavernData.number(data.get("scale", 1.0), 1.0, 0.8, 1.2)
+	_street_warmed = false
+	_recent_speeches.clear()
+	_pass_rng_done.clear()
+	_turnaway_spoken.clear()
+	_turnaway_cooldown = 0.0
+	_interest_cooldown = 0.0
 	spawn_in = 0.0 if clock == 0.0 and progress.served_total == 0 else 2.0
 	if data.get("rng_state") is int:
 		rng.state = int(data["rng_state"])
+	speech_rng.seed = int(rng.seed) ^ int(roundi(clock * 97.0)) ^ 0x6C8E9CF5
 	var homes: Variant = data.get("cat_homes")
 	var index: int = 0
 	for cat: TavernCat in progress.cats:

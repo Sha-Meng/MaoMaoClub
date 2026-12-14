@@ -77,21 +77,23 @@ func tutorial_active() -> bool:
 
 # --- 销售 ---------------------------------------------------------------------
 
-## 某品级、某物种的路人对当前菜单的基础进店吸引值（不含繁荣度和魅力）。
+## 某品级、某物种的路人对当前菜单的基础进店吸引值（逐款计算单品吸引与该酒物种偏好之和再取最高，不含繁荣度和魅力）。
 func menu_appeal(tier: int, species: String) -> float:
 	var best: float = 0.0
-	var favored: bool = false
 	for id: String in menu:
 		var drink: Dictionary = TavernCatalog.drink(id)
-		best = maxf(best, attraction(id, tier))
+		var value: float = attraction(id, tier)
 		var favorite: String = str(drink["favorite"])
 		if not favorite.is_empty() and favorite == species:
-			favored = true
-	return best + (TavernCatalog.FAVORITE_APPEAL_BONUS if favored else 0.0)
+			value += TavernCatalog.FAVORITE_APPEAL_BONUS
+		best = maxf(best, value)
+	return best
 
 
 func entry_chance(tier: int, species: String, charm_bonus: float = 0.0) -> float:
-	return clampf(menu_appeal(tier, species) + prosperity_bonus() + charm_bonus, 0.05, 0.95)
+	var base_menu: float = menu_appeal(tier, species)
+	var relevance: float = clampf(base_menu / TavernCatalog.AMBIENT_APPEAL_PIVOT, TavernCatalog.AMBIENT_APPEAL_FLOOR, 1.0)
+	return clampf(base_menu + (prosperity_bonus() + charm_bonus) * relevance, 0.05, 0.95)
 
 
 ## 顾客按“吸引值平方，专属偏好翻倍”的权重在菜单中选酒。
@@ -177,8 +179,11 @@ func _after_xp(before: int) -> void:
 	changed.emit()
 
 
-func drop_chance() -> float:
-	return minf(TavernCatalog.DROP_CAP, TavernCatalog.DROP_BASE + TavernCatalog.DROP_GROWTH * float(served_total))
+func drop_chance(daytime: bool = false) -> float:
+	var base: float = minf(TavernCatalog.DROP_CAP, TavernCatalog.DROP_BASE + TavernCatalog.DROP_GROWTH * float(served_total))
+	if daytime:
+		return minf(TavernCatalog.DAY_DROP_CAP, base + TavernCatalog.DAY_DROP_BONUS)
+	return base
 
 
 func add_material(id: String, amount: int = 1) -> void:
@@ -221,8 +226,31 @@ func rating(id: String) -> int:
 	return int(formulas.get(id, {}).get("quality", 0))
 
 
+static func quality_appeal_bonus(score: int) -> float:
+	if score < DrinkTrial.MIN_QUALITY:
+		return 0.0
+	return clampf(float(score - DrinkTrial.MIN_QUALITY) / 40.0, 0.0, 1.0) * TavernCatalog.QUALITY_MAX_APPEAL_BONUS
+
+
+static func price_for_rating(id: String, score: int, style: int = 0) -> int:
+	var base := int(TavernCatalog.drink(id)["price"])
+	var idx := clampi(style, 0, TavernCatalog.GARNISH_PRICE_FACTOR.size() - 1)
+	var scored := base
+	if score >= DrinkTrial.MIN_QUALITY:
+		scored = base + roundi(float(base) * clampf(float(score - DrinkTrial.MIN_QUALITY) / 40.0, 0.0, 1.0) * TavernCatalog.QUALITY_MAX_PRICE_BONUS)
+	var factor := TavernCatalog.GARNISH_PRICE_FACTOR[idx]
+	if factor > 1.0001 and score >= DrinkTrial.MIN_QUALITY:
+		return maxi(scored + 1, roundi(float(scored) * factor))
+	return maxi(1, scored)
+
+
+static func duration_for_garnish(id: String, style: int) -> float:
+	var idx := clampi(style, 0, TavernCatalog.GARNISH_TIME_FACTOR.size() - 1)
+	return float(TavernCatalog.drink(id)["mix"]) * TavernCatalog.GARNISH_TIME_FACTOR[idx]
+
+
 func list_price(id: String) -> int:
-	return DrinkTrial.price(id, rating(id))
+	return price_for_rating(id, rating(id), garnish(id))
 
 
 func garnish(id: String) -> int:
@@ -231,11 +259,12 @@ func garnish(id: String) -> int:
 
 func attraction(id: String, tier: int) -> float:
 	var base := float(TavernCatalog.drink(id)["appeal"][tier])
-	return clampf(base + DrinkTrial.APPEAL_BONUS[garnish(id)], 0.01, 0.95)
+	var idx := clampi(garnish(id), 0, TavernCatalog.GARNISH_APPEAL_BONUS.size() - 1)
+	return clampf(base + quality_appeal_bonus(rating(id)) + TavernCatalog.GARNISH_APPEAL_BONUS[idx], 0.01, 0.95)
 
 
 func mix_seconds(id: String) -> float:
-	return DrinkTrial.duration(id, garnish(id))
+	return duration_for_garnish(id, garnish(id))
 
 
 func improves(trial: DrinkTrial) -> bool:

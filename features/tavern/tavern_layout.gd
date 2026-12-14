@@ -13,17 +13,34 @@ const GOLDEN: float = 0.382
 const SHOP_SIZE := Vector2(352.0, 176.0)
 ## 关卡资源中酒摊标记相对立面左缘的偏移，沿用旧立面的吧台岗位锚点。
 const SHOP_ANCHOR := Vector2(218.0, SHOP_SIZE.y)
-## 两个调酒位相对立面左缘的 X，顾客站在工位右侧点酒。
+## 两个调酒位相对立面左缘的 X，以及顾客在双窗口前的点单锚点（间距 74px > 最宽水豚站姿 73px，零袖口叠压）。
 const BAR_SLOT_X: Array[float] = [166.0, 256.0]
+const BAR_ORDER_X: Array[float] = [152.0, 226.0]
 const ORDER_OFFSET: float = 46.0
 const QUEUE_START: float = 26.0
 const QUEUE_STEP: float = 38.0
+const QUEUE_FIRST_X: float = 300.0
+const QUEUE_SLOT_GAP: float = 73.0
 const QUEUE_MAX: int = 4
+## 各顾客物种站姿横向完整半宽（逻辑像素），保证同物种最宽水豚(73px)在排队与候单时完全不重叠。
+const PERSON_HALF_SPAN: Dictionary = {
+	"customer_capybara": 36.5,
+	"customer_raccoon": 34.0,
+	"customer_fox": 33.0,
+	"customer_squirrel": 32.5,
+	"customer_dog": 26.5,
+	"customer_rabbit": 23.0,
+}
 const SET_HALF: float = 78.0
 const SEAT_OFFSET: float = 48.0
 const CLEAN_HALF: float = 30.0
 const MAX_SETS: int = 4
 const EDGE_MARGIN: float = 10.0
+## 1280 基准宽度下 spawn_x 与 decision_x 的标准街区前置距离，用于多屏宽到达时间对齐。
+const REFERENCE_APPROACH_PX: float = 467.0
+const APRON_RIGHT_BUFFER: float = 180.0
+const APRON_LEFT_BUFFER: float = 260.0
+const COMMUTE_BLEND_PX: float = 180.0
 
 const DEFAULT_LEVEL: GDLevelSceneRes = preload("res://game_res/level/desktop_tavern.tres")
 
@@ -162,20 +179,43 @@ func station_x(station: String) -> float:
 
 
 func order_x(slot: int) -> float:
-	return shop_left + BAR_SLOT_X[clampi(slot, 0, 1)] + ORDER_OFFSET
+	return shop_left + BAR_ORDER_X[clampi(slot, 0, BAR_ORDER_X.size() - 1)]
+
+
+func queue_zone_end_x() -> float:
+	return shop_right() + QUEUE_START + QUEUE_STEP * float(QUEUE_MAX)
 
 
 func queue_x(index: int) -> float:
-	return shop_right() + QUEUE_START + QUEUE_STEP * float(index)
+	if index >= QUEUE_MAX:
+		return queue_zone_end_x()
+	return shop_left + QUEUE_FIRST_X + QUEUE_SLOT_GAP * float(maxi(0, index))
 
 
-## 路人走到这里时决定是否进店。
+static func min_queue_spacing(front_profile: String, back_profile: String) -> float:
+	return float(PERSON_HALF_SPAN.get(front_profile, 28.0)) + float(PERSON_HALF_SPAN.get(back_profile, 28.0))
+
+
+## 路人走到这里时决定是否进店（当队尾延伸时由模拟层按体宽顺延）。
 func decision_x() -> float:
-	return queue_x(QUEUE_MAX) + 20.0
+	return queue_zone_end_x() + 20.0
 
 
 func spawn_x() -> float:
 	return width + 50.0
+
+
+func reference_spawn_x() -> float:
+	return decision_x() + REFERENCE_APPROACH_PX
+
+
+## 全画布保持 1.0 倍角色原生接地步速，消除超宽屏远端快进步频与店前加减速跳变。
+func outer_commute_factor(_x: float) -> float:
+	return 1.0
+
+
+func max_street_guests() -> int:
+	return maxi(36, ceili(width / 64.0))
 
 
 func exit_x() -> float:
