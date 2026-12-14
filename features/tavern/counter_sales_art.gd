@@ -1,6 +1,8 @@
 extends RefCounted
 
-## 去文字化像素收银票据：以酒杯原画、飞币、经验星与赠料像素图标表达每单结算与满堂彩奖励。
+## 像素收银小票：以酒杯原画、飞币、经验星与赠料像素图标表达每单结算与满堂彩奖励。
+## 1. 当经营面板在窄屏/放大档位停靠于店铺右侧时，小票自动改挂在店铺左侧净空并纵向叠放。
+## 2. 当窗口处于 80% 等下采样档位（px_scale < 1.0）时，小票按 ui_scale 锁定 1:1 物理像素绘制，保证数字与乘号笔画完整清晰。
 const LIGHTS: int = TavernSimulation.STAMPS_PER_BONUS
 const LIFETIME: float = TavernSimulation.RECEIPT_DURATION
 const RECEIPT := Rect2(364, 14, 116, 30)
@@ -21,6 +23,21 @@ class Receipt:
 
 
 var _receipts: Array[Receipt] = []
+var _panel_block: Rect2 = Rect2()
+var _canvas_width: float = TavernLayout.DEFAULT_WIDTH
+var _ui_scale: Vector2 = Vector2.ONE
+var _px_scale: Vector2 = Vector2.ONE
+
+
+func set_layout_constraints(canvas_width: float, panel_rect: Rect2, ui_scale: Vector2 = Vector2.ONE, px_scale: Vector2 = Vector2.ONE) -> void:
+	_canvas_width = maxf(320.0, canvas_width)
+	_panel_block = panel_rect
+	_ui_scale = Vector2(maxf(1.0, ui_scale.x), maxf(1.0, ui_scale.y))
+	_px_scale = Vector2(maxf(0.1, px_scale.x), maxf(0.1, px_scale.y))
+
+
+func _snap_pos(p: Vector2) -> Vector2:
+	return Vector2(roundf(p.x * _px_scale.x) / _px_scale.x, roundf(p.y * _px_scale.y) / _px_scale.y)
 
 
 func record(shop: TavernSimulation, price: int, xp: int, point: Vector2) -> void:
@@ -49,20 +66,52 @@ func update(clock: float) -> void:
 		_receipts.pop_back()
 
 
-func add_bounds(origin: Vector2, rects: Array[Rect2]) -> void:
-	for index: int in _receipts.size():
-		rects.append(Rect2(_ticket_origin(origin, index), _ticket_size(_receipts[index])).grow(8.0))
+static func _float_dy(age: float) -> float:
+	return roundf(5.0 * exp(-age * 14.0) - minf(4.0, 2.5 * maxf(0.0, age - 1.5)))
 
 
-func _ticket_size(bill: Receipt) -> Vector2:
+func _base_ticket_size(bill: Receipt) -> Vector2:
 	return Vector2(158.0 if bill.material_count > 0 else RECEIPT.size.x, RECEIPT.size.y)
 
 
+func _ticket_size(bill: Receipt) -> Vector2:
+	return _base_ticket_size(bill) * _ui_scale
+
+
+func active_receipt_rects(origin: Vector2, clock: float = -1.0) -> Array[Rect2]:
+	if clock >= 0.0:
+		update(clock)
+	var result: Array[Rect2] = []
+	for index: int in _receipts.size():
+		var bill: Receipt = _receipts[index]
+		var pos: Vector2 = _ticket_origin(origin, index)
+		if clock >= 0.0:
+			pos.y += _float_dy(clock - bill.time) * _ui_scale.y
+		result.append(Rect2(_snap_pos(pos), _ticket_size(bill)))
+	return result
+
+
+func add_bounds(origin: Vector2, rects: Array[Rect2]) -> void:
+	for rect: Rect2 in active_receipt_rects(origin):
+		rects.append(rect.grow(8.0))
+
+
 func _ticket_origin(origin: Vector2, index: int) -> Vector2:
-	var step_x := 0.0
-	for prev: int in index:
-		step_x += _ticket_size(_receipts[prev]).x + 6.0
-	return origin + RECEIPT.position + Vector2(step_x, 0.0)
+	var sz: Vector2 = _ticket_size(_receipts[index])
+	var step_y: float = (RECEIPT.size.y + 12.0) * _ui_scale.y
+	var lift_y: float = maxf(0.0, (_ui_scale.y - 1.2) * 110.0)
+	var y: float = maxf(4.0, origin.y + RECEIPT.position.y - lift_y) + float(index) * step_y
+	var right_x: float = origin.x + RECEIPT.position.x
+	var right_candidate := Rect2(Vector2(right_x, y), sz)
+	var blocked_on_right: bool = (right_candidate.end.x > _canvas_width - 4.0) or (
+		_panel_block.size.x > 0.0 and _panel_block.intersects(right_candidate.grow(2.0))
+	)
+	if blocked_on_right:
+		var left_x: float = maxf(4.0, origin.x - sz.x - 12.0)
+		var left_candidate := Rect2(Vector2(left_x, y), sz)
+		if _panel_block.size.x <= 0.0 or not _panel_block.intersects(left_candidate.grow(2.0)):
+			return _snap_pos(Vector2(left_x, y))
+	return _snap_pos(Vector2(clampf(right_x, 4.0, maxf(4.0, _canvas_width - sz.x - 4.0)), y))
 
 
 ## 门楣五盏赛博猫爪集章霓虹灯。第五杯成交后，灯带短暂全亮再开始新一轮。
@@ -83,6 +132,7 @@ func draw_lights(canvas: CanvasItem, origin: Vector2, stamp: int, time: float) -
 
 
 func draw_sales(canvas: CanvasItem, font: Font, origin: Vector2, time: float) -> void:
+	update(time)
 	for index: int in _receipts.size():
 		var bill: Receipt = _receipts[index]
 		var age: float = time - bill.time
@@ -97,8 +147,8 @@ func draw_sales(canvas: CanvasItem, font: Font, origin: Vector2, time: float) ->
 		if progress > 0.0 and progress < 1.0:
 			_glints(canvas, target, progress, bill.extra > 0)
 		var pos: Vector2 = _ticket_origin(origin, index)
-		pos.y += roundf(7.0 * exp(-age * 14.0) - 4.0 * maxf(0.0, age - 1.5))
-		_draw_receipt(canvas, font, bill, pos, clampf((LIFETIME - age) * 3.0, 0.0, 1.0))
+		pos.y += _float_dy(age) * _ui_scale.y
+		_draw_receipt(canvas, font, bill, _snap_pos(pos), clampf((LIFETIME - age) * 3.0, 0.0, 1.0))
 
 
 func _coin(canvas: CanvasItem, point: Vector2, turn: float) -> void:
@@ -121,30 +171,31 @@ func _glints(canvas: CanvasItem, point: Vector2, t: float, jackpot: bool) -> voi
 
 
 func _draw_receipt(canvas: CanvasItem, font: Font, bill: Receipt, pos: Vector2, alpha: float) -> void:
-	var p := pos.round()
-	var rect := Rect2(p, _ticket_size(bill))
+	canvas.draw_set_transform(pos, 0.0, _ui_scale)
+	var rect := Rect2(Vector2.ZERO, _base_ticket_size(bill))
 	var jackpot: bool = bill.extra > 0
 	var edge: Color = TavernTheme.NEON_PINK if jackpot else TavernTheme.CYAN
 	canvas.draw_rect(rect.grow(1.0), Color(TavernTheme.OUTLINE, alpha))
 	canvas.draw_rect(rect, Color(Color("2e1642") if jackpot else Color("14182e"), alpha * 0.96))
 	canvas.draw_rect(rect, Color(edge, alpha), false, 1.0)
-	canvas.draw_rect(Rect2(p, Vector2(3, rect.size.y)), Color(edge, alpha))
+	canvas.draw_rect(Rect2(Vector2.ZERO, Vector2(3, rect.size.y)), Color(edge, alpha))
 
 	var tint := Color(1, 1, 1, alpha)
 	var gold := Color(AMBER, alpha)
 	var text := Color(CREAM, alpha)
 	var drink_col: Color = TavernCatalog.drink(bill.drink_id)["color"] as Color
 	drink_col.a = alpha
-	TavernPropArt.draw_glass(canvas, p + Vector2(14, 24), drink_col, 0.9, 1.2)
+	TavernPropArt.draw_glass(canvas, Vector2(14, 24), drink_col, 0.9, 1.2)
 
-	canvas.draw_texture_rect(PixelIcons.tex(PixelIcons.Id.COIN), Rect2(p + Vector2(25, 7), Vector2(16, 16)), false, tint)
+	canvas.draw_texture_rect(PixelIcons.tex(PixelIcons.Id.COIN), Rect2(Vector2(25, 7), Vector2(16, 16)), false, tint)
 	var income := "+%d" % (bill.price + bill.extra)
-	canvas.draw_string(font, p + Vector2(42, 20), income, HORIZONTAL_ALIGNMENT_LEFT, 36, 12, gold)
+	canvas.draw_string(font, Vector2(42, 20), income, HORIZONTAL_ALIGNMENT_LEFT, 36, 12, gold)
 
-	canvas.draw_texture_rect(PixelIcons.tex(PixelIcons.Id.STAR), Rect2(p + Vector2(74, 7), Vector2(16, 16)), false, tint)
-	canvas.draw_string(font, p + Vector2(91, 20), "+%d" % bill.xp, HORIZONTAL_ALIGNMENT_LEFT, 26, 12, text)
+	canvas.draw_texture_rect(PixelIcons.tex(PixelIcons.Id.STAR), Rect2(Vector2(74, 7), Vector2(16, 16)), false, tint)
+	canvas.draw_string(font, Vector2(91, 20), "+%d" % bill.xp, HORIZONTAL_ALIGNMENT_LEFT, 26, 12, text)
 
 	if bill.material_count > 0 and not bill.material.is_empty():
-		canvas.draw_rect(Rect2(p + Vector2(115, 5), Vector2(1, 20)), Color(edge, alpha * 0.45))
-		TavernPropArt.draw_material(canvas, bill.material, p + Vector2(127, 15), 0.95)
-		canvas.draw_string(font, p + Vector2(137, 20), "×%d" % bill.material_count, HORIZONTAL_ALIGNMENT_LEFT, 22, 12, gold)
+		canvas.draw_rect(Rect2(Vector2(115, 5), Vector2(1, 20)), Color(edge, alpha * 0.45))
+		TavernPropArt.draw_material(canvas, bill.material, Vector2(127, 15), 0.95)
+		canvas.draw_string(font, Vector2(137, 20), "×%d" % bill.material_count, HORIZONTAL_ALIGNMENT_LEFT, 22, 12, gold)
+	canvas.draw_set_transform(Vector2.ZERO)
