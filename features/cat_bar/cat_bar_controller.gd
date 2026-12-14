@@ -4,6 +4,7 @@ class_name CatBarController
 signal mode_changed(mode: CatBarModeController.Mode)
 signal exterior_requested
 signal phone_open_rejected(reason: String)
+signal action_rejected(reason: String)
 
 const HallHud = preload("res://features/cat_bar/cat_bar_hud.gd")
 
@@ -31,6 +32,7 @@ var _window_controller: DesktopWindowController
 var _layout_session: GDSceneEditorRuntime.PlacementSession
 var _service_layout_ready: bool = false
 var _workshop: Window
+var _exterior_transition_pending: bool = false
 
 
 func _ready() -> void:
@@ -58,6 +60,9 @@ func _ready() -> void:
 func setup(save_service: SaveService, window_controller: DesktopWindowController, saved: Dictionary) -> void:
 	_window_controller = window_controller
 	_save_service = save_service
+	_exterior_transition_pending = false
+	if _save_service != null and not _save_service.save_failed.is_connected(_on_save_failed):
+		_save_service.save_failed.connect(_on_save_failed)
 	if business == null:
 		business = CatBarBusiness.new()
 	if _save_service != null:
@@ -68,12 +73,22 @@ func setup(save_service: SaveService, window_controller: DesktopWindowController
 		simulation.restore(saved)
 	business.restore(simulation, saved)
 	_phone_shell.bind_wechat(business.wechat)
-	business.wechat.state_changed.connect(save_now)
+	business.record_time_progress()
+	if not business.wechat.state_changed.is_connected(save_now):
+		business.wechat.state_changed.connect(save_now)
 	_hud.bind_tavern(simulation)
-	_world_view.set_night(simulation.is_night())
-	simulation.notice.connect(_on_notice)
-	simulation.reward_earned.connect(_on_sale)
-	operations.autosave_due.connect(save_now)
+	if not simulation.progress.changed.is_connected(_sync_business_presentation):
+		simulation.progress.changed.connect(_sync_business_presentation)
+	if not simulation.layout_changed.is_connected(_sync_business_presentation):
+		simulation.layout_changed.connect(_sync_business_presentation)
+	if not simulation.notice.is_connected(_on_notice):
+		simulation.notice.connect(_on_notice)
+	if not simulation.reward_earned.is_connected(_on_sale):
+		simulation.reward_earned.connect(_on_sale)
+	if not operations.autosave_due.is_connected(_on_autosave_due):
+		operations.autosave_due.connect(_on_autosave_due)
+	_sync_business_presentation()
+	_apply_focus_owner(_mode_controller.focus_owner)
 	save_now()
 
 
@@ -83,11 +98,53 @@ func _process(delta: float) -> void:
 
 
 func _on_notice(_text: String) -> void:
-	_world_view.set_night(simulation.is_night())
+	if business != null:
+		business.record_time_progress()
+	_sync_business_presentation()
+
+
+func _on_autosave_due() -> void:
+	if business != null:
+		business.record_time_progress()
+	save_now()
 
 
 func _on_sale(_coins: int, _xp: int, _point: Vector2) -> void:
 	business.record_sale()
+	_sync_business_presentation()
+
+
+func _on_save_failed(message: String) -> void:
+	_exterior_transition_pending = false
+	_reject_action(message + "（暂未切换场景）")
+
+
+func _sync_business_presentation() -> void:
+	if simulation == null:
+		return
+	var snap := CatBarStatusPresenter.build_snapshot(simulation)
+	var is_open := bool(snap["is_open"])
+	_world_view.set_night(simulation.is_night())
+	_world_view.set_business_open(is_open)
+	_patron_ambience.set_business_open(is_open)
+	var bartender := _staff_at(bartender_placement_id)
+	if bartender != null:
+		bartender.visible = bool(snap["bartender_visible"])
+		bartender.set_on_duty(bool(snap["bartender_on_duty"]), "")
+	var worker := _staff_at(worker_placement_id)
+	if worker != null:
+		worker.visible = bool(snap["worker_visible"])
+		worker.set_on_duty(bool(snap["worker_on_duty"]), "")
+	_phone_shell.set_shift_memo(
+		str(snap["phone_memo"]),
+		str(snap["phone_headline"]),
+		is_open
+	)
+	_hud.refresh_live_status()
+
+
+func refresh_business_presentation() -> void:
+	_sync_business_presentation()
 
 
 func _configure_service_layout() -> bool:
@@ -125,18 +182,63 @@ func _configure_service_layout() -> bool:
 
 
 func _staff_at(id: int) -> CatBarStaffActor:
+	if _layout_session == null:
+		return null
 	var point := _layout_session.instance_registry.try_get_node(id).get("node") as GDActorSpawnPoint2D
 	return point.spawned_actor as CatBarStaffActor if point != null else null
 
 
+func get_bartender_actor() -> CatBarStaffActor:
+	return _staff_at(bartender_placement_id)
+
+
+func get_worker_actor() -> CatBarStaffActor:
+	return _staff_at(worker_placement_id)
+
+
 func _exit_tree() -> void:
+	if simulation != null:
+		if simulation.progress != null and simulation.progress.changed.is_connected(_sync_business_presentation):
+			simulation.progress.changed.disconnect(_sync_business_presentation)
+		if simulation.layout_changed.is_connected(_sync_business_presentation):
+			simulation.layout_changed.disconnect(_sync_business_presentation)
+		if simulation.notice.is_connected(_on_notice):
+			simulation.notice.disconnect(_on_notice)
+		if simulation.reward_earned.is_connected(_on_sale):
+			simulation.reward_earned.disconnect(_on_sale)
+	if business != null and business.wechat != null and business.wechat.state_changed.is_connected(save_now):
+		business.wechat.state_changed.disconnect(save_now)
+	if _save_service != null and _save_service.save_failed.is_connected(_on_save_failed):
+		_save_service.save_failed.disconnect(_on_save_failed)
 	if _layout_session != null:
 		_layout_session.dispose()
 
 
+func _reject_action(reason: String) -> void:
+	# 手机或研发窗口已覆盖大厅时，不在背景悬挂冗余大厅警告，仅记录诊断原因并发出信号
+	var show_on_hall := _mode_controller.mode == CatBarModeController.Mode.OVERVIEW
+	if _hud != null:
+		_hud.show_feedback_reason(reason, show_on_hall)
+	action_rejected.emit(reason)
+
+
 func enter_mixing() -> bool:
-	if simulation == null or not _mode_controller.request_mode(CatBarModeController.Mode.MIXING):
+	if _exterior_transition_pending:
+		_reject_action("正在切换回桌面外场，请稍候")
 		return false
+	if simulation == null:
+		_reject_action("营业账本尚未就绪，暂时无法打开研发台")
+		return false
+	if _mode_controller.mode == CatBarModeController.Mode.PHONE_OPEN:
+		_reject_action("正在查看手机，请先收起手机再使用研发台")
+		return false
+	if _mode_controller.mode == CatBarModeController.Mode.MIXING:
+		_reject_action("酒水研发台已处于开启状态")
+		return false
+	if not _mode_controller.request_mode(CatBarModeController.Mode.MIXING):
+		return false
+	if _hud != null:
+		_hud.clear_feedback_reason()
 	_workshop = DrinkWorkshop.open(self, simulation.progress, save_now)
 	_workshop.tree_exited.connect(_on_workshop_closed, CONNECT_ONE_SHOT)
 	return true
@@ -146,12 +248,30 @@ func _on_workshop_closed() -> void:
 	_workshop = null
 	if is_inside_tree():
 		_mode_controller.request_mode(CatBarModeController.Mode.OVERVIEW)
+		_sync_business_presentation()
 
 
 func open_phone() -> bool:
-	if not _mode_controller.open_phone():
-		phone_open_rejected.emit("请先关闭研发台")
+	if _exterior_transition_pending:
+		var msg := "正在切换回桌面外场，请稍候"
+		phone_open_rejected.emit(msg)
+		_reject_action(msg)
 		return false
+	if _mode_controller.mode == CatBarModeController.Mode.MIXING:
+		var reason := "研发台开启中，请先关闭研发台再打开手机"
+		phone_open_rejected.emit(reason)
+		_reject_action(reason)
+		return false
+	if _mode_controller.mode == CatBarModeController.Mode.PHONE_OPEN:
+		return false
+	if not _mode_controller.open_phone():
+		var fallback_reason := "请先关闭当前窗口再看手机"
+		phone_open_rejected.emit(fallback_reason)
+		_reject_action(fallback_reason)
+		return false
+	if _hud != null:
+		_hud.clear_feedback_reason()
+	_sync_business_presentation()
 	_phone_shell.set_open(true)
 	_patron_ambience.set_suspended(true)
 	return true
@@ -165,6 +285,21 @@ func close_phone() -> bool:
 	return true
 
 
+func request_exterior() -> bool:
+	if _exterior_transition_pending:
+		return false
+	if _mode_controller.focus_owner != &"world":
+		var blocker := "正在查看手机，请先收起手机再回外场" if _mode_controller.mode == CatBarModeController.Mode.PHONE_OPEN else "研发台开启中，请先关闭研发台再回外场"
+		_reject_action(blocker)
+		return false
+	if not exterior_requested.has_connections():
+		_reject_action("当前为大厅独立调试模式，未挂载桌面外场")
+		return false
+	_exterior_transition_pending = true
+	exterior_requested.emit()
+	return true
+
+
 func get_mode() -> CatBarModeController.Mode:
 	return _mode_controller.mode
 
@@ -175,6 +310,10 @@ func get_focus_owner() -> StringName:
 
 func is_phone_visible() -> bool:
 	return _phone_shell.is_open()
+
+
+func get_last_feedback_reason() -> String:
+	return _hud.get_last_feedback_reason() if _hud != null else ""
 
 
 func make_save_snapshot() -> Dictionary:
@@ -216,9 +355,11 @@ func _apply_focus_owner(owner_id: StringName) -> void:
 	var in_hall := owner_id == &"world"
 	_bar_hotspot.disabled = not in_hall
 	_exterior_door.visible = in_hall and exterior_requested.has_connections()
+	_exterior_door.disabled = not in_hall
 	_phone_shell.set_entry_enabled(in_hall)
+	if _hud != null:
+		_hud.set_hall_interactive(in_hall)
 
 
 func _on_exterior_door_pressed() -> void:
-	if _mode_controller.focus_owner == &"world":
-		exterior_requested.emit()
+	request_exterior()

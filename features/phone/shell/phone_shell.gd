@@ -1,7 +1,11 @@
 extends CanvasLayer
 class_name PhoneShell
 
-## 像素手持手机壳层：纯图标右下角入口、明信片桌面、锁头标识未开放槽位（去除重复“即将开放”文字）。
+## 像素手机壳层（v2）：
+## 1. 恢复既有「微信」及「打车 / 小红书 / 拍照」命名，彻底移除“工作机·本地内网/扩展终端/离线终端”系统文案；
+## 2. 点击未开放应用仅单槽短暂提示「XX」暂未开放，不臆造角色住址等未确立设定，平时不挂常驻提示框；
+## 3. 微信顶层返回键明确标识为「← 手机首页」（避免与桌面外场混淆），会话页为「← 消息 / ← 联系人」，全局唯一返回键。
+
 const PIXEL_THEME = preload("res://features/phone/presentation/phone_pixel_theme.gd")
 
 signal open_requested
@@ -11,17 +15,33 @@ var _service: WechatService
 var _entry_button: Button
 var _unread_pill: PanelContainer
 var _unread_badge: Label
+var _entry_moment_dot: ColorRect
 var _home_unread_pill: PanelContainer
 var _home_unread_label: Label
+var _wechat_latest_msg_label: Label
+var _wechat_latest_moment_label: Label
+var _shift_dot: ColorRect
+var _shift_headline_label: Label
+var _shift_memo_label: Label
+var _top_back_button: Button
+var _top_back_label: Label
+var _top_title_label: Label
+var _close_button: Button
 var _overlay: Control
 var _phone_panel: PanelContainer
 var _home: VBoxContainer
 var _page_host: MarginContainer
 var _wechat_view: WechatView
-var _lock_toast: HBoxContainer
+var _home_notice_plate: PanelContainer
+var _home_notice_label: Label
+var _notice_tween: Tween
 var _status_text: String = ""
 var _lock_locks: Dictionary = {}
-var _page_stack: Array[StringName] = []
+var _page_stack: Array[StringName] = [&"home"]
+var _seen_moment_count: int = 0
+var _shift_memo_text: String = "酒馆状态同步中"
+var _shift_headline_text: String = "酒馆概览"
+var _shift_is_open: bool = true
 
 
 func _ready() -> void:
@@ -30,22 +50,44 @@ func _ready() -> void:
 	set_open(false)
 
 
+func _unhandled_input(event: InputEvent) -> void:
+	if not is_open():
+		return
+	if event.is_action_pressed("ui_cancel") and not event.is_echo():
+		back()
+		get_viewport().set_input_as_handled()
+
+
 func bind_wechat(service: WechatService) -> void:
-	if _service != null and _service.state_changed.is_connected(_update_badge):
-		_service.state_changed.disconnect(_update_badge)
+	if _service != null and _service.state_changed.is_connected(_on_service_state_changed):
+		_service.state_changed.disconnect(_on_service_state_changed)
 	_service = service
 	if _service != null:
-		_service.state_changed.connect(_update_badge)
+		_seen_moment_count = _service.state.moments.size()
+		_service.state_changed.connect(_on_service_state_changed)
 	_wechat_view.bind(service)
-	_update_badge()
+	_refresh_shell_state()
+
+
+func set_shift_memo(memo_text: String, headline_text: String = "", is_open_business: bool = true) -> void:
+	_shift_memo_text = memo_text
+	if not headline_text.is_empty():
+		_shift_headline_text = headline_text
+	_shift_is_open = is_open_business
+	_refresh_shift_card()
 
 
 func set_open(value: bool) -> void:
 	if _overlay == null:
 		return
+	if not value and _wechat_view != null:
+		_wechat_view.release_input_focus()
 	_overlay.visible = value
 	_entry_button.visible = not value
-	if not value:
+	if value:
+		_clear_home_notice()
+		_refresh_shell_state()
+	else:
 		_show_home()
 
 
@@ -60,36 +102,38 @@ func set_entry_enabled(value: bool) -> void:
 
 func open_wechat() -> void:
 	if _service == null:
-		_status_text = "未就绪"
+		_flash_home_notice("微信尚未就绪", PIXEL_THEME.DANGER)
 		return
+	_clear_home_notice()
 	_home.visible = false
 	_page_host.visible = true
 	_wechat_view.visible = true
 	_page_stack = [&"home", &"wechat"]
+	_status_text = ""
+	_sync_top_navigation()
 
 
 func press_unavailable_app(app_name: String) -> void:
-	_status_text = "%s未开放" % app_name
-	if _lock_toast != null:
-		_lock_toast.modulate.a = 1.0
-		_lock_toast.visible = true
-		var tw := _lock_toast.create_tween()
-		tw.tween_interval(0.9)
-		tw.tween_property(_lock_toast, "modulate:a", 0.0, 0.25)
+	var reason := "「%s」当前暂未开放" % app_name
+	_status_text = reason
+	_flash_home_notice(reason, PIXEL_THEME.GOLD)
 	if _lock_locks.has(app_name):
 		var lock_icon: Control = _lock_locks[app_name] as Control
 		var base_x := lock_icon.position.x
 		var shake := lock_icon.create_tween()
-		shake.tween_property(lock_icon, "position:x", base_x - 3.0, 0.05)
-		shake.tween_property(lock_icon, "position:x", base_x + 3.0, 0.05)
-		shake.tween_property(lock_icon, "position:x", base_x, 0.05)
+		shake.tween_property(lock_icon, "position:x", base_x - 2.0, 0.04)
+		shake.tween_property(lock_icon, "position:x", base_x + 2.0, 0.04)
+		shake.tween_property(lock_icon, "position:x", base_x, 0.04)
 
 
 func back() -> void:
 	if _page_stack.size() > 1:
 		if _wechat_view != null and not _wechat_view.selected_contact_id().is_empty():
-			_wechat_view.select_tab(_wechat_view.current_tab())
+			_wechat_view.close_conversation()
+			_sync_top_navigation()
 			return
+		if _wechat_view != null:
+			_wechat_view.release_input_focus()
 		_show_home()
 	else:
 		close_requested.emit()
@@ -107,32 +151,52 @@ func get_status_text() -> String:
 	return _status_text
 
 
+func get_top_back_text() -> String:
+	return _top_back_label.text if _top_back_label != null and _top_back_button != null and _top_back_button.visible else ""
+
+
+func is_top_back_visible() -> bool:
+	return _top_back_button != null and _top_back_button.visible
+
+
 func _build_ui() -> void:
-	# 右下角纯像素手机图标按钮 + 像素红点数字角标
 	_entry_button = Button.new()
 	_entry_button.name = "PhoneEntry"
 	_entry_button.text = ""
+	_entry_button.tooltip_text = "打开手机查看微信消息与朋友圈"
 	_entry_button.anchor_left = 1.0
 	_entry_button.anchor_top = 1.0
 	_entry_button.anchor_right = 1.0
 	_entry_button.anchor_bottom = 1.0
-	_entry_button.offset_left = -64.0
-	_entry_button.offset_top = -56.0
-	_entry_button.offset_right = -16.0
-	_entry_button.offset_bottom = -14.0
+	_entry_button.offset_left = -104.0
+	_entry_button.offset_top = -48.0
+	_entry_button.offset_right = -12.0
+	_entry_button.offset_bottom = -12.0
 	TavernTheme.apply_pixel_theme(_entry_button, 12)
 	PIXEL_THEME.style_button(_entry_button, PIXEL_THEME.GOLD)
-	var entry_icon_holder := CenterContainer.new()
-	entry_icon_holder.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	entry_icon_holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	entry_icon_holder.add_child(PixelIcons.rect(PixelIcons.Id.PHONE, 24))
-	_entry_button.add_child(entry_icon_holder)
+	var entry_row := HBoxContainer.new()
+	entry_row.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	entry_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	entry_row.add_theme_constant_override("separation", 5)
+	entry_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	entry_row.add_child(PixelIcons.rect(PixelIcons.Id.PHONE, 18))
+	entry_row.add_child(_make_label("手机", PIXEL_THEME.GOLD))
+	_entry_button.add_child(entry_row)
 	_entry_button.pressed.connect(open_requested.emit)
 	add_child(_entry_button)
 
-	_unread_pill = _make_badge_pill(Vector2(31, -8))
+	_unread_pill = _make_badge_pill(Vector2(70, -8))
 	_unread_badge = _unread_pill.get_child(0) as Label
 	_entry_button.add_child(_unread_pill)
+
+	_entry_moment_dot = ColorRect.new()
+	_entry_moment_dot.name = "NewMomentDot"
+	_entry_moment_dot.position = Vector2(6, 6)
+	_entry_moment_dot.size = Vector2(6, 6)
+	_entry_moment_dot.color = TavernTheme.CYAN
+	_entry_moment_dot.visible = false
+	_entry_moment_dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_entry_button.add_child(_entry_moment_dot)
 
 	_overlay = Control.new()
 	_overlay.name = "PhoneOverlay"
@@ -142,20 +206,24 @@ func _build_ui() -> void:
 	add_child(_overlay)
 
 	var dim := ColorRect.new()
+	dim.name = "PhoneBackdrop"
 	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	dim.color = Color(0.05, 0.07, 0.14, 0.64)
+	dim.color = Color(0.05, 0.07, 0.14, 0.56)
 	dim.mouse_filter = Control.MOUSE_FILTER_STOP
+	dim.gui_input.connect(_on_backdrop_gui_input)
 	_overlay.add_child(dim)
 
 	_phone_panel = PanelContainer.new()
+	_phone_panel.name = "PhoneBody"
 	_phone_panel.anchor_left = 1.0
 	_phone_panel.anchor_top = 0.5
 	_phone_panel.anchor_right = 1.0
 	_phone_panel.anchor_bottom = 0.5
-	_phone_panel.offset_left = -356.0
-	_phone_panel.offset_top = -246.0
-	_phone_panel.offset_right = -20.0
-	_phone_panel.offset_bottom = 246.0
+	_phone_panel.offset_left = -368.0
+	_phone_panel.offset_top = -252.0
+	_phone_panel.offset_right = -16.0
+	_phone_panel.offset_bottom = 252.0
+	_phone_panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	_phone_panel.add_theme_stylebox_override("panel", TavernTheme.pixel_frame(PIXEL_THEME.INK, PIXEL_THEME.COPPER, 2))
 	_overlay.add_child(_phone_panel)
 
@@ -167,91 +235,235 @@ func _build_ui() -> void:
 	_phone_panel.add_child(margin)
 
 	var outer := VBoxContainer.new()
-	outer.add_theme_constant_override("separation", 8)
+	outer.add_theme_constant_override("separation", 6)
 	margin.add_child(outer)
 
-	# 顶部听筒与返回/关闭像素图标栏（零“猫猫通讯”冗余字）
 	var top := HBoxContainer.new()
+	top.name = "PhoneTopBar"
+	top.custom_minimum_size = Vector2(0, 30)
 	top.add_theme_constant_override("separation", 6)
 	outer.add_child(top)
 
-	var back_button := Button.new()
-	back_button.custom_minimum_size = Vector2(34, 28)
-	PIXEL_THEME.style_button(back_button, PIXEL_THEME.COPPER)
-	var b_center := CenterContainer.new()
-	b_center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	b_center.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	b_center.add_child(PixelIcons.rect(PixelIcons.Id.BACK, 16))
-	back_button.add_child(b_center)
-	back_button.pressed.connect(back)
-	top.add_child(back_button)
+	_top_back_button = Button.new()
+	_top_back_button.name = "TopBackButton"
+	_top_back_button.text = ""
+	_top_back_button.custom_minimum_size = Vector2(98, 28)
+	PIXEL_THEME.style_button(_top_back_button, PIXEL_THEME.COPPER)
+	var b_row := HBoxContainer.new()
+	b_row.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	b_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	b_row.add_theme_constant_override("separation", 4)
+	b_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b_row.add_child(PixelIcons.rect(PixelIcons.Id.BACK, 14))
+	_top_back_label = _make_label("手机首页", PIXEL_THEME.CREAM)
+	b_row.add_child(_top_back_label)
+	_top_back_button.add_child(b_row)
+	_top_back_button.pressed.connect(back)
+	top.add_child(_top_back_button)
 
-	# 像素手机顶部听筒格栅装饰
-	var speaker_wrap := CenterContainer.new()
-	speaker_wrap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	speaker_wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var speaker := ColorRect.new()
-	speaker.custom_minimum_size = Vector2(56, 4)
-	speaker.color = Color("3a456e")
-	speaker.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	speaker_wrap.add_child(speaker)
-	top.add_child(speaker_wrap)
+	var title_wrap := CenterContainer.new()
+	title_wrap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	title_wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_top_title_label = _make_label("手机首页", PIXEL_THEME.CREAM)
+	title_wrap.add_child(_top_title_label)
+	top.add_child(title_wrap)
 
-	var close_button := Button.new()
-	close_button.custom_minimum_size = Vector2(34, 28)
-	PIXEL_THEME.style_button(close_button, PIXEL_THEME.DANGER)
-	var c_center := CenterContainer.new()
-	c_center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	c_center.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	c_center.add_child(PixelIcons.rect(PixelIcons.Id.CLOSE, 16))
-	close_button.add_child(c_center)
-	close_button.pressed.connect(close_requested.emit)
-	top.add_child(close_button)
+	_close_button = Button.new()
+	_close_button.name = "TopCloseButton"
+	_close_button.text = ""
+	_close_button.custom_minimum_size = Vector2(64, 28)
+	PIXEL_THEME.style_button(_close_button, PIXEL_THEME.DANGER)
+	var c_row := HBoxContainer.new()
+	c_row.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	c_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	c_row.add_theme_constant_override("separation", 4)
+	c_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	c_row.add_child(PixelIcons.rect(PixelIcons.Id.CLOSE, 13))
+	c_row.add_child(_make_label("收起", PIXEL_THEME.CREAM))
+	_close_button.add_child(c_row)
+	_close_button.pressed.connect(close_requested.emit)
+	top.add_child(_close_button)
 
 	_home = VBoxContainer.new()
+	_home.name = "PhoneHome"
 	_home.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_home.add_theme_constant_override("separation", 10)
 	outer.add_child(_home)
 
-	var postcard_frame := PanelContainer.new()
-	postcard_frame.add_theme_stylebox_override("panel", TavernTheme.pixel_frame(PIXEL_THEME.PANEL, PIXEL_THEME.COPPER, 1))
-	postcard_frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var postcard_card := PanelContainer.new()
+	postcard_card.name = "ShiftPostcardCard"
+	postcard_card.add_theme_stylebox_override("panel", PIXEL_THEME.panel(PIXEL_THEME.PANEL, PIXEL_THEME.COPPER, 1))
+	postcard_card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var postcard_vbox := VBoxContainer.new()
+	postcard_vbox.add_theme_constant_override("separation", 6)
+	postcard_vbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	postcard_card.add_child(postcard_vbox)
+
 	var postcard := TextureRect.new()
 	postcard.texture = preload("res://assets/cat_bar/ui/station_postcard.png")
 	postcard.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	postcard.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	postcard.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-	postcard.custom_minimum_size.y = 118
+	postcard.custom_minimum_size.y = 104
 	postcard.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	postcard_frame.add_child(postcard)
-	_home.add_child(postcard_frame)
+	postcard_vbox.add_child(postcard)
 
-	var app_grid := GridContainer.new()
-	app_grid.columns = 2
-	app_grid.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	app_grid.add_theme_constant_override("h_separation", 10)
-	app_grid.add_theme_constant_override("v_separation", 10)
-	_home.add_child(app_grid)
+	var shift_head_row := HBoxContainer.new()
+	shift_head_row.add_theme_constant_override("separation", 5)
+	shift_head_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_shift_dot = ColorRect.new()
+	_shift_dot.custom_minimum_size = Vector2(8, 8)
+	_shift_dot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_shift_dot.color = PIXEL_THEME.WECHAT_GREEN
+	_shift_dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	shift_head_row.add_child(_shift_dot)
+	_shift_headline_label = _make_label(_shift_headline_text, PIXEL_THEME.GOLD)
+	_shift_headline_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	shift_head_row.add_child(_shift_headline_label)
+	postcard_vbox.add_child(shift_head_row)
 
-	_add_app_tile(app_grid, "微信", PixelIcons.Id.WECHAT, true, open_wechat)
-	_add_app_tile(app_grid, "打车", PixelIcons.Id.TAXI, false, press_unavailable_app.bind("打车"))
-	_add_app_tile(app_grid, "小红书", PixelIcons.Id.NOTEBOOK_APP, false, press_unavailable_app.bind("小红书"))
-	_add_app_tile(app_grid, "拍照", PixelIcons.Id.CAMERA, false, press_unavailable_app.bind("拍照"))
+	_shift_memo_label = _make_label(_shift_memo_text, PIXEL_THEME.CREAM)
+	_shift_memo_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	postcard_vbox.add_child(_shift_memo_label)
+	_home.add_child(postcard_card)
 
-	_lock_toast = HBoxContainer.new()
-	_lock_toast.alignment = BoxContainer.ALIGNMENT_CENTER
-	_lock_toast.custom_minimum_size.y = 18
-	_lock_toast.modulate.a = 0.0
-	_lock_toast.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_lock_toast.add_child(PixelIcons.rect(PixelIcons.Id.LOCK, 14))
-	_home.add_child(_lock_toast)
+	_build_wechat_hero_card()
+
+	var dock_caption := _make_label("更多应用", PIXEL_THEME.MUTED)
+	_home.add_child(dock_caption)
+
+	var mini_dock := HBoxContainer.new()
+	mini_dock.name = "SecondaryMiniDock"
+	mini_dock.add_theme_constant_override("separation", 6)
+	_home.add_child(mini_dock)
+	_add_locked_dock_chip(mini_dock, "打车", PixelIcons.Id.TAXI)
+	_add_locked_dock_chip(mini_dock, "小红书", PixelIcons.Id.NOTEBOOK_APP)
+	_add_locked_dock_chip(mini_dock, "拍照", PixelIcons.Id.CAMERA)
+
+	# 默认隐藏单槽提示，只在点击未开放应用时短暂显示，绝不常驻无用文案
+	_home_notice_plate = PanelContainer.new()
+	_home_notice_plate.name = "HomeStatusPlate"
+	_home_notice_plate.visible = false
+	_home_notice_plate.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_home_notice_plate.add_theme_stylebox_override("panel", PIXEL_THEME.panel(Color("19203a"), PIXEL_THEME.COPPER, 1))
+	_home_notice_label = _make_label("", PIXEL_THEME.GOLD)
+	_home_notice_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_home_notice_plate.add_child(_home_notice_label)
+	_home.add_child(_home_notice_plate)
 
 	_page_host = MarginContainer.new()
 	_page_host.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	outer.add_child(_page_host)
 	_wechat_view = WechatView.new()
 	_wechat_view.visible = false
+	_wechat_view.navigation_changed.connect(_on_wechat_navigation_changed)
 	_page_host.add_child(_wechat_view)
+	_sync_top_navigation()
+
+
+func _build_wechat_hero_card() -> void:
+	var card := Button.new()
+	card.name = "App_微信"
+	card.text = ""
+	card.clip_contents = true
+	card.custom_minimum_size = Vector2(0, 134)
+	PIXEL_THEME.style_button(card, PIXEL_THEME.WECHAT_GREEN, false)
+	card.pressed.connect(open_wechat)
+
+	var pad := MarginContainer.new()
+	pad.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	pad.add_theme_constant_override("margin_left", 10)
+	pad.add_theme_constant_override("margin_top", 8)
+	pad.add_theme_constant_override("margin_right", 10)
+	pad.add_theme_constant_override("margin_bottom", 8)
+	pad.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	card.add_child(pad)
+
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 6)
+	col.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pad.add_child(col)
+
+	var header := HBoxContainer.new()
+	header.add_theme_constant_override("separation", 8)
+	header.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	col.add_child(header)
+
+	header.add_child(PixelIcons.rect(PixelIcons.Id.WECHAT, 26))
+	var title_col := VBoxContainer.new()
+	title_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	title_col.add_theme_constant_override("separation", 2)
+	title_col.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	title_col.add_child(_make_label("微信", PIXEL_THEME.GOLD))
+	title_col.add_child(_make_label("消息 · 联系人 · 朋友圈", PIXEL_THEME.WECHAT_GREEN))
+	header.add_child(title_col)
+
+	_home_unread_pill = _make_badge_pill(Vector2.ZERO)
+	_home_unread_pill.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_home_unread_label = _home_unread_pill.get_child(0) as Label
+	header.add_child(_home_unread_pill)
+
+	header.add_child(_make_label("进入 ▸", PIXEL_THEME.CREAM))
+
+	var preview_box := PanelContainer.new()
+	preview_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	preview_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	preview_box.add_theme_stylebox_override("panel", TavernTheme.pixel_frame(PIXEL_THEME.INK, PIXEL_THEME.WOOD, 1))
+	var preview_col := VBoxContainer.new()
+	preview_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	preview_col.add_theme_constant_override("separation", 3)
+	preview_col.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	preview_box.add_child(preview_col)
+
+	_wechat_latest_msg_label = _make_label("消息：找店长猫、打工猫或名菜聊聊", PIXEL_THEME.CREAM)
+	_wechat_latest_msg_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_wechat_latest_msg_label.clip_text = true
+	_wechat_latest_msg_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	preview_col.add_child(_wechat_latest_msg_label)
+
+	_wechat_latest_moment_label = _make_label("朋友圈：看看大家的日常动态", PIXEL_THEME.MUTED)
+	_wechat_latest_moment_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_wechat_latest_moment_label.clip_text = true
+	_wechat_latest_moment_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	preview_col.add_child(_wechat_latest_moment_label)
+
+	col.add_child(preview_box)
+	_home.add_child(card)
+
+
+func _add_locked_dock_chip(parent: HBoxContainer, app_key: String, icon_id: PixelIcons.Id) -> void:
+	var button := Button.new()
+	button.name = "App_" + app_key
+	button.text = ""
+	button.custom_minimum_size = Vector2(0, 44)
+	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	PIXEL_THEME.style_button(button, PIXEL_THEME.WOOD, true)
+	button.pressed.connect(press_unavailable_app.bind(app_key))
+
+	var row := HBoxContainer.new()
+	row.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 4)
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	button.add_child(row)
+
+	row.add_child(PixelIcons.rect(icon_id, 15, Color(0.72, 0.76, 0.88, 0.62)))
+	row.add_child(_make_label(app_key, PIXEL_THEME.MUTED.darkened(0.15)))
+	var lock_icon := PixelIcons.rect(PixelIcons.Id.LOCK, 13)
+	row.add_child(lock_icon)
+	_lock_locks[app_key] = lock_icon
+	parent.add_child(button)
+
+
+func _make_label(text: String, color: Color) -> Label:
+	var lbl := Label.new()
+	lbl.text = text
+	lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	lbl.add_theme_font_override("font", TavernTheme.pixel_font())
+	lbl.add_theme_font_size_override("font_size", 12)
+	lbl.add_theme_color_override("font_color", color)
+	return lbl
 
 
 func _make_badge_pill(pos: Vector2) -> PanelContainer:
@@ -264,70 +476,130 @@ func _make_badge_pill(pos: Vector2) -> PanelContainer:
 	style.border_color = TavernTheme.OUTLINE
 	style.set_border_width_all(1)
 	style.anti_aliasing = false
-	style.content_margin_left = 4
-	style.content_margin_right = 4
+	style.content_margin_left = 5
+	style.content_margin_right = 5
 	style.content_margin_top = 1
 	style.content_margin_bottom = 1
 	pill.add_theme_stylebox_override("panel", style)
-	var lbl := Label.new()
-	lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var lbl := _make_label("", Color.WHITE)
 	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	lbl.add_theme_font_override("font", TavernTheme.pixel_font())
-	lbl.add_theme_font_size_override("font_size", 12)
-	lbl.add_theme_color_override("font_color", Color.WHITE)
 	pill.add_child(lbl)
 	return pill
 
 
-func _add_app_tile(parent: GridContainer, app_key: String, icon_id: PixelIcons.Id, available: bool, callback: Callable) -> void:
-	var button := Button.new()
-	button.name = "App_" + app_key
-	button.text = ""
-	button.custom_minimum_size = Vector2(140, 112)
-	button.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	PIXEL_THEME.style_button(button, PIXEL_THEME.WECHAT_GREEN if available else PIXEL_THEME.WOOD, not available)
-	button.pressed.connect(callback)
+func _on_backdrop_gui_input(event: InputEvent) -> void:
+	var mb := event as InputEventMouseButton
+	if mb != null and mb.pressed and mb.button_index == MOUSE_BUTTON_LEFT:
+		get_viewport().set_input_as_handled()
 
-	var center := CenterContainer.new()
-	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var app_icon := PixelIcons.rect(icon_id, 38 if available else 32, Color.WHITE if available else Color(0.72, 0.76, 0.88, 0.55))
-	center.add_child(app_icon)
-	button.add_child(center)
 
-	if available:
-		_home_unread_pill = _make_badge_pill(Vector2(98, 12))
-		_home_unread_label = _home_unread_pill.get_child(0) as Label
-		button.add_child(_home_unread_pill)
-	else:
-		var lock_icon := PixelIcons.rect(PixelIcons.Id.LOCK, 18)
-		lock_icon.anchor_left = 1.0
-		lock_icon.anchor_top = 1.0
-		lock_icon.anchor_right = 1.0
-		lock_icon.anchor_bottom = 1.0
-		lock_icon.offset_left = -28.0
-		lock_icon.offset_top = -28.0
-		lock_icon.offset_right = -10.0
-		lock_icon.offset_bottom = -10.0
-		button.add_child(lock_icon)
-		_lock_locks[app_key] = lock_icon
-	parent.add_child(button)
+func _clear_home_notice() -> void:
+	if _notice_tween != null and _notice_tween.is_valid():
+		_notice_tween.kill()
+	if _home_notice_plate != null:
+		_home_notice_plate.visible = false
+		_home_notice_plate.modulate.a = 0.0
+
+
+func _flash_home_notice(message: String, color: Color) -> void:
+	if _home_notice_plate == null or _home_notice_label == null:
+		return
+	_home_notice_label.text = message
+	_home_notice_label.add_theme_color_override("font_color", color)
+	_home_notice_plate.modulate.a = 1.0
+	_home_notice_plate.visible = true
+	if _notice_tween != null and _notice_tween.is_valid():
+		_notice_tween.kill()
+	_notice_tween = _home_notice_plate.create_tween()
+	_notice_tween.tween_interval(2.0)
+	_notice_tween.tween_property(_home_notice_plate, "modulate:a", 0.0, 0.3)
+	_notice_tween.tween_callback(func() -> void: _home_notice_plate.visible = false)
 
 
 func _show_home() -> void:
 	_page_stack = [&"home"]
-	_home.visible = true
-	_page_host.visible = false
-	_wechat_view.visible = false
+	if _home != null:
+		_home.visible = true
+	if _page_host != null:
+		_page_host.visible = false
+	if _wechat_view != null:
+		_wechat_view.release_input_focus()
+		_wechat_view.visible = false
 	_status_text = ""
+	_clear_home_notice()
+	_refresh_shell_state()
+	_sync_top_navigation()
 
 
-func _update_badge() -> void:
+func _on_wechat_navigation_changed() -> void:
+	if _service != null and _wechat_view != null and _wechat_view.current_tab() == WechatView.Tab.MOMENTS and _wechat_view.selected_contact_id().is_empty():
+		_seen_moment_count = _service.state.moments.size()
+	_refresh_shell_state()
+	_sync_top_navigation()
+
+
+func _sync_top_navigation() -> void:
+	if _top_back_button == null or _top_title_label == null:
+		return
+	if current_page() == &"home":
+		_top_back_button.visible = false
+		_top_title_label.text = "手机首页"
+		return
+	_top_back_button.visible = true
+	_top_title_label.text = "微信"
+	if _wechat_view != null and not _wechat_view.selected_contact_id().is_empty():
+		_top_back_label.text = _wechat_view.origin_tab_title()
+	else:
+		_top_back_label.text = "手机首页"
+
+
+func _on_service_state_changed() -> void:
+	if is_open() and current_page() == &"wechat" and _wechat_view != null and _wechat_view.current_tab() == WechatView.Tab.MOMENTS and _wechat_view.selected_contact_id().is_empty():
+		_seen_moment_count = _service.state.moments.size()
+	_refresh_shell_state()
+
+
+func _refresh_shift_card() -> void:
+	if _shift_dot != null:
+		_shift_dot.color = PIXEL_THEME.WECHAT_GREEN if _shift_is_open else PIXEL_THEME.DANGER
+	if _shift_headline_label != null:
+		_shift_headline_label.text = _shift_headline_text
+	if _shift_memo_label != null:
+		_shift_memo_label.text = _shift_memo_text
+		_shift_memo_label.add_theme_color_override("font_color", PIXEL_THEME.CREAM if _shift_is_open else PIXEL_THEME.GOLD)
+
+
+func _refresh_shell_state() -> void:
+	_refresh_shift_card()
 	var unread := _service.state.unread_total() if _service != null else 0
+	var total_moments := _service.state.moments.size() if _service != null else 0
+	var has_new_moments := total_moments > _seen_moment_count
+
 	if _unread_pill != null and _unread_badge != null:
 		_unread_pill.visible = unread > 0
-		_unread_badge.text = str(unread) if unread > 0 else ""
+		_unread_badge.text = ("99+" if unread > 99 else str(unread)) if unread > 0 else ""
+	if _entry_moment_dot != null:
+		_entry_moment_dot.visible = unread == 0 and has_new_moments
 	if _home_unread_pill != null and _home_unread_label != null:
 		_home_unread_pill.visible = unread > 0
-		_home_unread_label.text = str(unread) if unread > 0 else ""
+		_home_unread_label.text = ("未读 %d" % unread) if unread > 0 else ""
+	if _wechat_view != null:
+		_wechat_view.set_has_new_moments(has_new_moments)
+
+	if _service != null and _wechat_latest_msg_label != null and _wechat_latest_moment_label != null:
+		var summaries := _service.conversation_summaries()
+		if not summaries.is_empty():
+			var latest: Dictionary = summaries[0]
+			var c := _service.get_contact(latest["contact_id"])
+			var cname := c.display_name if c != null else "好友"
+			_wechat_latest_msg_label.text = "消息：%s「%s」" % [cname, str(latest["latest_text"])]
+		else:
+			_wechat_latest_msg_label.text = "消息：去联系人挑一位打声招呼吧"
+
+		if not _service.state.moments.is_empty():
+			var m: WechatMomentInstance = _service.state.moments[0]
+			var mc := _service.get_contact(m.author_id)
+			var mname := mc.display_name if mc != null else "店友"
+			_wechat_latest_moment_label.text = "朋友圈：%s · %s" % [mname, m.text]
+		else:
+			_wechat_latest_moment_label.text = "朋友圈：暂时还没有新动态"

@@ -18,6 +18,8 @@ var _pool: Array[PatronAmbienceActor] = []
 var _next_visitor_id: int = 1
 var activity := PatronActivitySystem.new()
 var _seat_positions: Dictionary[StringName, Vector2] = {}
+var _business_open: bool = true
+var _ui_suspended: bool = false
 
 
 func _ready() -> void:
@@ -63,6 +65,8 @@ func _advance_visitors(delta: float) -> void:
 
 
 func spawn_now() -> PatronAmbienceActor:
+	if not _business_open:
+		return null
 	if _active.size() >= mini(config.max_active, _leases.enabled_capacity()) or _prototypes.is_empty():
 		return null
 	var visitor_id := _next_visitor_id
@@ -79,7 +83,22 @@ func spawn_now() -> PatronAmbienceActor:
 
 
 func set_suspended(value: bool) -> void:
-	activity.set_suspended(value)
+	_ui_suspended = value
+	activity.set_suspended(_ui_suspended or not _business_open)
+
+
+func set_business_open(value: bool) -> void:
+	if _business_open == value:
+		return
+	_business_open = value
+	if not _business_open:
+		for actor: PatronAmbienceActor in _active.duplicate():
+			_release_actor(actor)
+	activity.set_suspended(_ui_suspended or not _business_open)
+
+
+func is_business_open() -> bool:
+	return _business_open
 
 
 func active_count() -> int:

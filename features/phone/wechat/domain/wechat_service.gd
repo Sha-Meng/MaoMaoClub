@@ -4,6 +4,7 @@ class_name WechatService
 signal state_changed
 
 const DEFAULT_CATALOG: WechatContentCatalog = preload("res://features/phone/wechat/configs/default_wechat_catalog.tres")
+const MAX_PLAYER_MESSAGE_LENGTH: int = 180
 
 var catalog: WechatContentCatalog
 var state := WechatState.new()
@@ -64,14 +65,20 @@ func mark_conversation_read(contact_id: StringName) -> void:
 
 
 func send_player_message(contact_id: StringName, raw_text: String) -> WechatMessageInstance:
-	var text := raw_text.strip_edges()
+	var text := raw_text.replace("\u3000", " ").replace("\r", " ").replace("\n", " ").replace("\t", " ").strip_edges()
 	var contact := get_contact(contact_id)
 	if text.is_empty():
 		last_diagnostic = "消息不能为空"
 		return null
+	if text.length() > MAX_PLAYER_MESSAGE_LENGTH:
+		text = text.substr(0, MAX_PLAYER_MESSAGE_LENGTH).strip_edges()
 	if contact == null or not state.unlocked_contact_ids.has(contact_id):
 		last_diagnostic = "联系人不存在或尚未解锁"
 		return null
+
+	var recent_replies := _recent_replies_for(contact_id, 4)
+	var recent_player_texts := _recent_player_texts_for(contact_id, 2)
+
 	var player_message := WechatMessageInstance.new()
 	player_message.sequence = state.allocate_message_sequence()
 	player_message.instance_id = StringName("chat_%d_player_%s" % [player_message.sequence, contact_id])
@@ -83,7 +90,7 @@ func send_player_message(contact_id: StringName, raw_text: String) -> WechatMess
 	state.messages.append(player_message)
 
 	var reply_sequence := state.allocate_message_sequence()
-	var reply_text := _reply_generator.generate_reply(contact, text, state.seed, reply_sequence)
+	var reply_text := _reply_generator.generate_reply(contact, text, state.seed, reply_sequence, recent_replies, recent_player_texts)
 	if reply_text.is_empty():
 		state.messages.pop_back()
 		state.next_message_sequence = maxi(state.next_message_sequence - 2, 0)
@@ -104,6 +111,28 @@ func send_player_message(contact_id: StringName, raw_text: String) -> WechatMess
 	return reply
 
 
+func _recent_replies_for(contact_id: StringName, limit: int) -> PackedStringArray:
+	var out := PackedStringArray()
+	for i: int in range(state.messages.size() - 1, -1, -1):
+		var msg: WechatMessageInstance = state.messages[i]
+		if msg.author_id == contact_id and not msg.from_player:
+			out.append(msg.text)
+			if out.size() >= limit:
+				break
+	return out
+
+
+func _recent_player_texts_for(contact_id: StringName, limit: int) -> PackedStringArray:
+	var out := PackedStringArray()
+	for i: int in range(state.messages.size() - 1, -1, -1):
+		var msg: WechatMessageInstance = state.messages[i]
+		if msg.author_id == contact_id and msg.from_player:
+			out.append(msg.text)
+			if out.size() >= limit:
+				break
+	return out
+
+
 func conversation_summaries() -> Array[Dictionary]:
 	var by_contact: Dictionary[StringName, Dictionary] = {}
 	for message: WechatMessageInstance in state.messages:
@@ -111,7 +140,7 @@ func conversation_summaries() -> Array[Dictionary]:
 			"contact_id": message.author_id, "latest_text": "", "latest_sequence": -1, "unread": 0,
 		})
 		if message.sequence >= int(summary["latest_sequence"]):
-			summary["latest_text"] = message.text
+			summary["latest_text"] = ("我：" + message.text) if message.from_player else message.text
 			summary["latest_sequence"] = message.sequence
 		if message.unread:
 			summary["unread"] = int(summary["unread"]) + 1
@@ -153,13 +182,21 @@ func restore(save_data: Dictionary, deprecated_ids: Dictionary = {}) -> void:
 		moment.author_id = _mapped_id(moment.author_id, deprecated_ids)
 		if moment.instance_id.is_empty() or moment.text.strip_edges().is_empty() or not restored.unlocked_contact_ids.has(moment.author_id) or seen_moments.has(moment.instance_id):
 			continue
+		var inst_str := String(moment.instance_id)
+		if inst_str.ends_with("_moment_mingcai_rain_reflection") and moment.image_ids.has(&"moment_daily_window"):
+			moment.image_ids = [&"ui_station_postcard"]
+		elif inst_str.ends_with("_moment_worker_apron_knot") and moment.image_ids == [&"moment_work_shaker"]:
+			moment.image_ids = []
+		elif inst_str.ends_with("_moment_mingcai_quiet_sip") and moment.image_ids == [&"moment_bar_glass"]:
+			moment.image_ids = [&"environment_cat_bar_hall_generated"]
 		var filtered_images: Array[StringName] = []
 		for image_id: StringName in moment.image_ids:
-			if known_images.has(image_id):
+			if known_images.has(image_id) and not filtered_images.has(image_id):
 				filtered_images.append(image_id)
 		moment.image_ids = filtered_images
 		seen_moments[moment.instance_id] = true
 		restored.moments.append(moment)
+	_deduplicate_adjacent_moment_images(restored.moments)
 	for raw_event_id: Variant in save_data.get("processed_event_ids", []):
 		var event_id := StringName(raw_event_id)
 		if not event_id.is_empty() and not restored.processed_event_ids.has(event_id):
@@ -222,15 +259,40 @@ func _known_image_ids() -> Dictionary[StringName, bool]:
 	return result
 
 
+func _deduplicate_adjacent_moment_images(moments: Array[WechatMomentInstance]) -> void:
+	for i: int in range(moments.size() - 1):
+		var cur := moments[i]
+		var nxt := moments[i + 1]
+		if cur.image_ids.is_empty() or nxt.image_ids.is_empty():
+			continue
+		var shared: Array[StringName] = []
+		for img_id: StringName in cur.image_ids:
+			if nxt.image_ids.has(img_id):
+				shared.append(img_id)
+		if shared.is_empty():
+			continue
+		if cur.image_ids.size() > shared.size() and nxt.image_ids.size() <= shared.size():
+			for dup_id: StringName in shared:
+				cur.image_ids.erase(dup_id)
+		else:
+			for dup_id: StringName in shared:
+				nxt.image_ids.erase(dup_id)
+
+
 func _seed_initial_moments(target_count: int) -> void:
 	if target_count <= 0 or not state.moments.is_empty():
 		return
-	var tags: Array[StringName] = [&"new_day", &"order_delivered"]
+	var primary_tags: Array[StringName] = [&"initial_seed", &"new_day"]
+	var fallback_tags: Array[StringName] = [&"initial_seed", &"new_day", &"order_delivered"]
 	var attempts := 0
-	while state.moments.size() < target_count and attempts < target_count * 4:
-		var moment := _generator.generate_moment(state, catalog, tags[attempts % tags.size()])
+	var generated := 0
+	while state.moments.size() < target_count and attempts < target_count * 6:
+		var use_tags := primary_tags if (generated > 0 or attempts < 4) else fallback_tags
+		var time_lbl := _generator.seed_time_label(generated, target_count)
+		var moment := _generator.generate_moment(state, catalog, use_tags[attempts % use_tags.size()], time_lbl)
 		state.cursor += 1
 		if moment != null:
 			state.moments.push_front(moment)
+			generated += 1
 		attempts += 1
 	_trim_history()

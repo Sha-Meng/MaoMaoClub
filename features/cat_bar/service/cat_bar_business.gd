@@ -4,10 +4,12 @@ extends RefCounted
 ## 大厅使用同一份经营账本；氛围演员和手机仅消费营业事件。
 var simulation: TavernSimulation
 var wechat := WechatService.new()
+var _last_night_state: bool = true
 
 
 func restore(tavern: TavernSimulation, saved: Dictionary) -> void:
 	simulation = tavern
+	_last_night_state = simulation.is_night() if simulation != null else true
 	wechat.restore(saved.get("wechat", {}), SaveService.DEPRECATED_CONTENT_IDS)
 
 
@@ -16,6 +18,21 @@ func record_sale() -> void:
 	var served := simulation.progress.served_total
 	if served == 1 or simulation.sale_stamp() == 0:
 		wechat.consume_event(StringName("tavern_sale_%d" % served), &"order_delivered")
+
+
+func record_time_progress() -> void:
+	if simulation == null:
+		return
+	var now_night := simulation.is_night()
+	var entered_new_night := (not _last_night_state) and now_night
+	_last_night_state = now_night
+	var full_days := int(floor(simulation.clock / TavernSimulation.CYCLE))
+	if full_days > 0:
+		var start_day := maxi(1, full_days - 2)
+		for day_index: int in range(start_day, full_days + 1):
+			wechat.consume_event(StringName("tavern_day_%d" % day_index), &"new_day")
+	elif entered_new_night:
+		wechat.consume_event(&"tavern_day_1", &"new_day")
 
 
 func snapshot() -> Dictionary:

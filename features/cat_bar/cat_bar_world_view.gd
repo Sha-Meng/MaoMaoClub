@@ -23,11 +23,26 @@ var _night: float = 1.0
 var _target: float = 1.0
 var _time: float = 0.0
 var _booths: Dictionary[StringName, Vector2] = {}
+var _business_open: bool = true
 
 
 func set_booth_positions(booths: Dictionary[StringName, Vector2]) -> void:
 	_booths = booths
 	queue_redraw()
+
+
+func set_business_open(active: bool) -> void:
+	if _business_open == active:
+		return
+	_business_open = active
+	var artwork := get_node_or_null("../HallBackground/Artwork") as TextureRect
+	if artwork != null:
+		artwork.self_modulate = Color.WHITE if _business_open else Color(0.76, 0.78, 0.88, 1.0)
+	queue_redraw()
+
+
+func is_business_open() -> bool:
+	return _business_open
 
 
 func _ready() -> void:
@@ -44,6 +59,15 @@ func set_night(active: bool) -> void:
 	if _time == 0.0:
 		_night = _target
 		_lighting.set_shader_parameter(&"night", _night)
+
+
+func advance(delta: float) -> void:
+	if delta <= 0.0:
+		return
+	_time += delta
+	_night = move_toward(_night, _target, delta / FADE_SECONDS)
+	_lighting.set_shader_parameter(&"night", _night)
+	queue_redraw()
 
 
 func _process(delta: float) -> void:
@@ -72,7 +96,8 @@ func _draw() -> void:
 
 
 func _draw_shelves() -> void:
-	var tint := Color.WHITE.lerp(Color("ebd8ff"), _night * 0.35)
+	var base_tint := Color.WHITE if _business_open else Color(0.72, 0.74, 0.85, 1.0)
+	var tint := base_tint.lerp(Color("ebd8ff"), _night * (0.35 if _business_open else 0.16))
 	# 对齐新赛博拟猫大厅左右两侧发光猫耳酒架的三层层板 (x 左: 244..316, x 右: 648..720; y: 108, 144, 180)
 	_bottle_row(246, 108, [2, 0, 1, 4], tint)
 	_bottle_row(650, 108, [4, 1, 3, 2], tint)
@@ -91,7 +116,7 @@ func _bottle_row(x: int, y: int, ids: Array[int], tint: Color) -> void:
 		var h: int = BOTTLE_HEIGHTS[bottle]
 		var center := Vector2(x + index * 22, y)
 		_prop(BOTTLES[bottle], center + Vector2(0, 2), h, tint)
-		var gleam := 1.0 - absf(fposmod(_time + center.x * 0.01 + y, 8.0) - 4.0) * 5.0
+		var gleam := (1.0 - absf(fposmod(_time + center.x * 0.01 + y, 8.0) - 4.0) * 5.0) if _business_open else 0.0
 		if gleam > 0.0:
 			draw_rect(Rect2(center - Vector2(5, 19), Vector2(2, 4)), Color(1, 0.93, 0.7, gleam * 0.75))
 
@@ -102,13 +127,14 @@ func _prop(tex: Texture2D, base: Vector2, height: int, tint: Color) -> void:
 
 
 func _draw_tools() -> void:
-	var tint := Color.WHITE.lerp(Color("f4e2ff"), _night * 0.45)
+	var base_tint := Color.WHITE if _business_open else Color(0.75, 0.77, 0.88, 1.0)
+	var tint := base_tint.lerp(Color("f4e2ff"), _night * (0.45 if _business_open else 0.18))
 	var step_6fps: int = int(floor(_time * 6.0))
 	var idx: int = 0
 	for rect: Rect2 in [Rect2(204, 236, 144, 14), Rect2(624, 236, 136, 14)]:
 		draw_rect(rect.grow(2.0), Color("120e24"))
-		draw_rect(rect, Color("1a2040"))
-		var rim_col: Color = TavernTheme.CYAN if (idx + step_6fps) % 2 == 0 else TavernTheme.NEON_PINK
+		draw_rect(rect, Color("1a2040") if _business_open else Color("171929"))
+		var rim_col: Color = (TavernTheme.CYAN if (idx + step_6fps) % 2 == 0 else TavernTheme.NEON_PINK) if _business_open else Color("6e553b")
 		draw_rect(rect.grow(-2.0), rim_col, false, 1.0)
 		idx += 1
 	_prop(MINT, Vector2(228, 246), 44, tint)
@@ -141,10 +167,12 @@ func _draw_sky() -> void:
 
 
 func _draw_steam() -> void:
-	# 右侧赛博猫头蒸馏塔：上升的电光青与霓虹粉等离子气泡。
-	for i: int in range(8):
-		var age := fposmod(_time * 0.42 + i * 0.125, 1.0)
-		var x := 882 + 6 * sin(age * TAU + _time * 1.9)
-		var center := Vector2(x, 74 - age * 46).round()
-		var col := TavernTheme.CYAN if i % 2 == 0 else TavernTheme.NEON_PINK
-		draw_rect(Rect2(center, Vector2(4, 4)), Color(col.lightened(0.25), 0.55 * sin(age * PI)))
+	# 右侧赛博猫头蒸馏塔：营业时上升电光青与霓虹粉等离子气泡，停业时降至微弱待机呼吸。
+	var bubble_count := 8 if _business_open else 2
+	for i: int in range(bubble_count):
+		var speed := 0.42 if _business_open else 0.14
+		var age := fposmod(_time * speed + i * 0.25, 1.0)
+		var x := 882 + (6 if _business_open else 2) * sin(age * TAU + _time * 1.9)
+		var center := Vector2(x, 74 - age * (46 if _business_open else 18)).round()
+		var col := (TavernTheme.CYAN if i % 2 == 0 else TavernTheme.NEON_PINK) if _business_open else TavernTheme.BRASS
+		draw_rect(Rect2(center, Vector2(4, 4)), Color(col.lightened(0.25), (0.55 if _business_open else 0.22) * sin(age * PI)))

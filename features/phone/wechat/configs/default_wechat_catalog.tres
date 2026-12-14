@@ -1,4 +1,4 @@
-[gd_resource type="Resource" load_steps=16 format=3]
+[gd_resource type="Resource" format=3]
 
 [ext_resource type="Script" path="res://features/phone/wechat/config/wechat_content_catalog.gd" id="1"]
 [ext_resource type="Script" path="res://features/phone/wechat/config/wechat_contact_definition.gd" id="2"]
@@ -12,16 +12,177 @@ display_name = "店长猫"
 avatar_id = &"avatar_manager_cat"
 relationship_label = "店长"
 initially_unlocked = true
-profile_summary = "CatBar 的店长兼首席调酒师，擅长观察客人的情绪，也很在意每一只杯子的状态。"
-interests = PackedStringArray("经典鸡尾酒", "经营", "爵士乐", "猫咪心理")
-hobbies = PackedStringArray("擦杯子", "收藏旧唱片", "深夜记账")
-personality_traits = PackedStringArray("沉稳", "细心", "嘴硬心软")
-reply_style = "句子简洁、像值班交代；先回应重点，再补一句克制的关心。"
-catchphrases = PackedStringArray("先把手头这杯做好。", "慢一点，味道会告诉你答案。")
-greeting_replies = PackedStringArray("在。吧台这边一切正常，你呢？", "晚上好。今天想聊工作，还是聊一杯酒？")
-question_replies = PackedStringArray("我的建议是先看事实，再决定要不要加一份糖。", "可以试，但记得给自己留一点余量。")
-interest_replies = PackedStringArray("说到{topic}，我最近正好在整理一套新的搭配。", "{topic}值得慢慢研究，别急着一次找完答案。")
-general_replies = PackedStringArray("收到。我记着了。", "嗯，我在听。你可以继续说。", "听起来你今天经历了不少。")
+status_line = "话不多，回消息很准时"
+profile_summary = "酒馆店长，性格沉稳实在，说话简短利落，清楚店里规矩但从不越俎代庖。"
+interests = PackedStringArray("调酒", "旧唱片", "记账", "夜班")
+hobbies = PackedStringArray("听爵士", "整理酒架", "盘账")
+personality_traits = PackedStringArray("沉稳", "干脆", "靠谱", "外冷内热")
+reply_style = "简短平实的老搭档口吻，知道多少说多少，不搞客服套话，不替玩家作无法兑现的承诺。"
+catchphrases = PackedStringArray("慢慢来就行。", "手头稳一点。")
+greeting_replies = PackedStringArray("在呢，刚歇口气。", "晚上好，有事直接说。", "嗯，刚看到手机。")
+question_replies = PackedStringArray("拿不准就先小步试试，别一下子折腾太大。", "先看手头现成有什么，再定下一步最稳妥。", "这事不急，想清楚再动手就行。", "两边各有长处，挑你顺手的那条路走。")
+interest_replies = PackedStringArray("{topic}我平时也挺留意的，有空细聊。", "你也关注{topic}？那倒是挺巧。")
+general_replies = PackedStringArray("这方面我没接触过，聊不太上。", "这词触及我盲区了，我平时就盯着店里这点事。", "没研究过这个，我是真外行。", "太深奥了，听着像专业书里才有的东西。")
+negative_replies = PackedStringArray("外头要是忙不过来，回外场多排只猫盯工位会顺畅些。", "露台要是被空杯占满了，回外场安排只保洁猫清桌会快很多。")
+repeat_replies = PackedStringArray("跟刚才那句一模一样，是不是手滑重发了？", "这句刚发过一遍，我都看到了。", "连发两遍同样的话，看来你是真上心。")
+mixed_praise_prefixes = {
+"drink": "酒合口就好；",
+"light": "招牌顺眼就好；"
+}
+topic_buckets = Array[Dictionary]([{
+"is_clue": true,
+"keywords": PackedStringArray("怎么开张", "怎样开张", "如何开张", "怎么开店", "怎样开店", "怎么营业", "怎样营业", "怎么开门", "为什么停业", "为什么歇业", "怎么停业", "怎么歇业", "为何停业", "为何歇业", "没有调酒猫", "没调酒猫", "无调酒猫", "缺调酒猫", "吧台没猫", "没有猫", "没猫", "缺猫", "怎么排班", "没有桌", "没桌", "缺桌", "桌椅已收", "桌椅收", "怎么摆桌", "不接单", "没人点单", "没客人", "没人来"),
+"priority": 18,
+"replies": PackedStringArray("点左墙「回外场」木门出去，在酒摊排一只调酒猫、再摆出至少一套桌椅就会自动开张。", "停业说明门外缺调酒猫或者露台桌椅收起来了，从左门回外场安排妥当就能接单。", "外场得同时有猫守调酒位、有桌椅落位才迎客；要是满席待收杯，补只保洁猫清得更快。"),
+"topic_id": "clue_open_or_closed"
+}, {
+"is_clue": true,
+"keywords": PackedStringArray("缺料", "缺材料", "缺原料", "材料不够", "原料不够", "没材料", "没有材料", "没原料", "材料怎么", "原料怎么", "哪来材料", "怎么攒材料", "扣材料吗", "费料吗", "松木皮", "枸杞", "黑胡椒", "薄荷叶", "咖啡豆", "烟熏梅"),
+"priority": 20,
+"replies": PackedStringArray("客人离店有概率掉对应品种的材料，第五杯也送当单客人的料；高阶料得提外场繁荣度引新客才有。", "光卖基础客掉不出高阶料，外场添装饰提繁荣度才能引来新客群；缺料时也能先试图鉴里的十款免料配方。"),
+"topic_id": "clue_materials"
+}, {
+"is_clue": true,
+"keywords": PackedStringArray("第五杯", "第5杯", "五杯", "5杯", "满堂彩", "红灯笼", "五盏灯", "集章", "双倍金币"),
+"priority": 18,
+"replies": PackedStringArray("右上角满堂彩每卖出一杯亮一盏灯，到第五杯会额外再给一笔等额金币，外加一份当单客人对应的材料。", "外场累计每卖满五杯触发一次满堂彩，那一杯拿双倍金币，还会送一份那位客人的调酒材料。"),
+"topic_id": "clue_fifth_cup"
+}, {
+"is_clue": true,
+"keywords": PackedStringArray("怎么调酒", "怎样调酒", "如何调酒", "怎么试调", "怎样试调", "如何试调", "怎么研发", "怎样研发", "如何研发", "研发台怎么", "怎么配比", "怎么品鉴", "60分", "六十分"),
+"priority": 18,
+"replies": PackedStringArray("点吧台「研发调酒」配基酒、柠檬、糖浆和冰，混合后按铜铃看品鉴笺；满60分且够等级与材料才能定稿。", "台面研发图鉴手账里有十款免料配方，满60分就能录；改老方子得更高分或同分换杯饰才存得上。"),
+"topic_id": "clue_how_to_mix"
+}, {
+"is_clue": true,
+"keywords": PackedStringArray("怎么上架", "怎样上架", "如何上架", "上架", "下架", "换菜单", "换酒单", "怎么卖新酒", "定稿了没卖", "没在卖", "酒单黑板", "菜单黑板", "今日菜单", "今日酒单", "菜单满了", "酒单满了"),
+"priority": 19,
+"replies": PackedStringArray("达标时可点「定稿并上架」；只存了配方的酒，点台面「今日菜单立牌」就能上架，最后一款保底不能撤。", "已录的酒要在研发台「今日菜单立牌」挂进今日营业酒单才卖；满十款先下架旧款再换，至少留一款在售。"),
+"topic_id": "clue_put_on_menu"
+}, {
+"keywords": PackedStringArray("有点累", "好累", "累了", "太累", "累死", "好困", "困了", "疲惫", "加班", "熬夜", "没劲", "头疼", "腰酸"),
+"priority": 14,
+"replies": PackedStringArray("刚盘完账。累了就别硬撑，早点回去睡一觉。", "我这边刚歇手。今天够累了，放下手机去躺会儿吧。", "店里都妥当着呢，累了就早点休息，别熬着。"),
+"topic_id": "casual_tired"
+}, {
+"keywords": PackedStringArray("晚安", "去睡了", "先睡了", "睡啦", "睡觉去了", "早点睡"),
+"priority": 13,
+"replies": PackedStringArray("晚安，早点歇着，好梦。", "晚安，关灯好好睡一觉。", "嗯，晚安，明天见。"),
+"topic_id": "casual_goodnight"
+}, {
+"keywords": PackedStringArray("谢谢", "多谢", "谢啦", "谢了", "感谢", "辛苦了", "辛苦啦", "有心了", "帮大忙"),
+"priority": 13,
+"replies": PackedStringArray("不客气，顺手的事。", "没事，店里本来就该多照应。", "不用客气，有事随时说。"),
+"topic_id": "casual_thanks"
+}, {
+"keywords": PackedStringArray("吃了吗", "吃了没", "吃过没", "饿了", "好饿", "肚子饿", "夜宵", "宵夜", "吃啥", "吃什么", "晚饭"),
+"priority": 11,
+"replies": PackedStringArray("刚垫了半块三明治，还不饿。你吃过没？", "还没顾上夜宵，打算晚点煮碗清汤面。", "傍晚吃过便饭了，饿了的话先去找点热乎的垫垫。"),
+"topic_id": "casual_food"
+}, {
+"keywords": PackedStringArray("天气", "下雨", "雨停", "刮风", "晚风", "吹风", "好冷", "降温", "凉快", "凉爽", "闷热", "月亮", "夜色"),
+"priority": 10,
+"replies": PackedStringArray("今晚外头风挺凉爽，站在门口透口气很舒服。", "夜里稍微有点凉，出门记得多披件衣服。", "这会儿街面天气挺稳，适合安静待着。"),
+"topic_id": "casual_weather"
+}, {
+"keywords": PackedStringArray("在干嘛", "干嘛呢", "忙吗", "忙不忙", "干啥", "做什么", "闲着吗"),
+"priority": 9,
+"replies": PackedStringArray("刚核完一页账，正喝口水歇会儿。", "没忙什么大事，随手擦擦杯子。", "正靠在吧台听张旧唱片，怎么了？"),
+"topic_id": "casual_doing"
+}, {
+"keywords": PackedStringArray("你好", "您好", "嗨", "哈喽", "hello", "hi", "hey", "早安", "早上好", "中午好", "下午好", "晚上好", "在吗", "在不在"),
+"priority": 8,
+"replies": PackedStringArray("在呢，刚歇口气。", "晚上好，有事直接说。", "嗯，刚看到手机。"),
+"topic_id": "casual_greeting"
+}, {
+"keywords": PackedStringArray("哈哈", "嘿嘿", "呵呵", "嗯嗯", "好的", "好嘞", "行呀", "没错"),
+"priority": 6,
+"replies": PackedStringArray("看你心情不错，我也跟着松快点。", "嗯，心里有数就行。", "好，慢慢来不着急。"),
+"topic_id": "casual_ack"
+}, {
+"followup_replies": PackedStringArray("连夸两回，看来这扇猫头窗真合你眼缘。", "耐看就行，当初挑灯色挑了不少时候。"),
+"keywords": PackedStringArray("像素", "招牌", "霓虹", "灯", "窗户", "拱窗", "夜景", "装修", "氛围", "卡座", "烛光", "蜡烛", "好看", "顺眼"),
+"priority": 5,
+"replies": PackedStringArray("当初留这扇猫头窗，就是图夜里透进来的街景耐看。", "外头霓虹好认门，里头卡座留着暖烛光，坐着没那么拘束。", "这抹灯色隔着半条巷子都能认出来，看着踏实。"),
+"topic_id": "signboard_neon"
+}, {
+"followup_replies": PackedStringArray("聊得我都想擦个杯子尝一口了。", "好酒不在花哨，顺口耐喝最要紧。"),
+"keywords": PackedStringArray("酒", "这杯", "配方", "研发", "菜单", "酒单", "冰块", "摇壶", "吧勺", "薄荷", "柠檬", "青柠", "糖浆", "拉格", "麦酒", "味道", "好喝", "顺口", "杯饰", "橙片", "樱桃"),
+"priority": 5,
+"replies": PackedStringArray("松香那股清爽劲儿挺耐喝，夜里点的人不少。", "我收工后常倒小半杯麦酒，简单顺口。", "酸甜平衡的款最稳当，喝完嘴里清爽。"),
+"topic_id": "drinks_mixology"
+}, {
+"followup_replies": PackedStringArray("他们在店里都挺自觉的。", "有空你也可以直接找他们聊聊。"),
+"keywords": PackedStringArray("打工", "同事", "名菜", "常客", "阿墨", "小满", "元宝", "摸鱼", "小鱼干"),
+"priority": 7,
+"replies": PackedStringArray("打工猫话多一点，但手脚其实挺麻利。", "名菜是个守规矩的熟客，每次来都安安静静的。", "店里大家脾气合得来，省了不少心。"),
+"topic_id": "bar_cats_people"
+}, {
+"followup_replies": PackedStringArray("开店是细水长流的事，急不来。", "夜深了看大家安安静静坐着也挺踏实。"),
+"keywords": PackedStringArray("生意", "客人", "顾客", "金币", "小店", "开店", "外场", "露台"),
+"priority": 4,
+"replies": PackedStringArray("小店夜里忙一阵、闲一阵，节奏刚刚好。", "老客喝得舒坦，比光盯着账本数字更长久。"),
+"topic_id": "shift_chat"
+}])
+negative_buckets = Array[Dictionary]([{
+"keywords": PackedStringArray("酒", "喝", "味", "杯", "口", "麦", "拉格", "配方", "酸", "甜", "苦", "涩", "淡", "腻"),
+"priority": 36,
+"replies": PackedStringArray("酒不顺口可以去研发台试试微调看品鉴分；室内角落确实偏暗，外场开张亮起追光会好些。", "手头有别的酒时能在今日菜单立牌换着卖；角落为了留安静劲儿确实压暗了环境光。"),
+"secondary_keywords": PackedStringArray("太暗", "偏暗", "好暗", "有点暗", "挺暗", "真暗", "昏暗", "黑乎乎", "看不清", "不够亮", "不太亮", "不怎么亮", "没那么亮"),
+"target_id": "drink_and_light_dark"
+}, {
+"keywords": PackedStringArray("酒", "喝", "味", "杯", "口", "麦", "拉格", "配方", "酸", "甜", "苦", "涩", "淡", "腻"),
+"priority": 36,
+"replies": PackedStringArray("酒不合口可以去吧台研发调酒试调看看品鉴笺；窗边那圈霓虹对比度高，盯久了确实晃眼。", "口味别扭不妨去研发台试试看能不能提分；霓虹灯带夜里偏亮，看桌面暖光会舒服些。"),
+"secondary_keywords": PackedStringArray("刺眼", "晃眼", "扎眼", "太亮", "偏亮", "好亮", "有点亮", "光污染"),
+"target_id": "drink_and_light_bright"
+}, {
+"keywords": PackedStringArray("酒", "喝", "味", "杯", "口", "麦", "拉格", "配方", "酸", "甜", "苦", "涩", "淡", "腻"),
+"priority": 28,
+"replies": PackedStringArray("布景配色确实挑人，酒要是不顺口可以去研发台试试看品鉴分，不止一款在售时也能换别的卖。", "装修风格改不了，酒倒可以去「研发调酒」多试几回手感看看品鉴笺，练手不扣料。"),
+"secondary_keywords": PackedStringArray("招牌", "灯", "霓虹", "像素", "装修", "配色"),
+"target_id": "drink_and_light_general"
+}, {
+"keywords": PackedStringArray("太酸", "偏酸", "好酸", "有点酸", "发酸", "酸得倒牙"),
+"priority": 22,
+"replies": PackedStringArray("觉得偏酸可以去「研发调酒」试试少放点柠檬汁，按铜铃看看品鉴分。", "酸头重就去研发台调调酸甜比试试，得分更高或同分换杯饰才改得掉旧记录。"),
+"target_id": "drink_sour"
+}, {
+"keywords": PackedStringArray("太甜", "偏甜", "好甜", "有点甜", "发甜", "甜腻", "发腻", "太腻", "有点腻", "好腻"),
+"priority": 22,
+"replies": PackedStringArray("嫌甜就去「研发调酒」试试少放点糖浆，按铜铃看看品鉴分怎么说。", "甜度重了可以去研发台少搁点糖或添块冰试试，提了分才能更新老配方。"),
+"target_id": "drink_sweet"
+}, {
+"keywords": PackedStringArray("太苦", "偏苦", "好苦", "有点苦", "发苦", "太涩", "发涩", "有点涩", "太烈", "太冲", "呛嗓"),
+"priority": 22,
+"replies": PackedStringArray("嫌冲可以去「研发调酒」试试多搁块冰或调轻基酒，按铜铃看看品鉴分。", "觉得苦烈不妨去研发台试调看看品鉴笺怎么评，比原记录分高或换杯饰才能更新。"),
+"target_id": "drink_bitter"
+}, {
+"keywords": PackedStringArray("太淡", "偏淡", "好淡", "有点淡", "寡淡", "没味", "没酒味", "像白水"),
+"priority": 22,
+"replies": PackedStringArray("嫌淡可以去「研发调酒」试试多加份基酒看看品鉴分，提了分才能改老配方。", "味道淡的话去研发台调调份数按铜铃看品鉴笺怎么说，练习不扣材料。"),
+"target_id": "drink_bland"
+}, {
+"keywords": PackedStringArray("太暗", "偏暗", "好暗", "有点暗", "挺暗", "真暗", "昏暗", "黑乎乎", "看不清", "不够亮", "不太亮", "不怎么亮", "没那么亮"),
+"priority": 22,
+"replies": PackedStringArray("角落为了留点夜店安静劲儿确实偏暗，外场开张亮起追光或者到白昼时段会通透些。", "室内故意压低了环境光，尤其外场歇业压灯时会更暗一点。"),
+"target_id": "light_dark"
+}, {
+"keywords": PackedStringArray("刺眼", "晃眼", "扎眼", "太亮", "偏亮", "好亮", "有点亮", "光污染"),
+"priority": 22,
+"replies": PackedStringArray("窗边和酒架那圈霓虹确实偏亮，盯久了容易累眼，视线往桌面暖光挪挪会舒服些。", "夜里霓虹灯带对比度高，正对着看确实有点晃眼。"),
+"target_id": "light_bright"
+}, {
+"keywords": PackedStringArray("酒", "喝", "味", "杯", "口", "麦", "拉格", "配方"),
+"priority": 4,
+"replies": PackedStringArray("哪款不合口？去「研发调酒」试试微调看品鉴分，有别的已录酒也能在今日菜单立牌换着卖。", "喝着别扭就去研发台试试看品鉴笺怎么评；酒单不止一款时也能先换别的顶上。"),
+"target_id": "drink_general"
+}, {
+"keywords": PackedStringArray("招牌", "灯", "霓虹", "像素", "装修", "配色", "窗户"),
+"priority": 4,
+"replies": PackedStringArray("粉青霓虹配老木头确实挑人，有人嫌花哨，我当初主要图它夜里显眼好认门。", "店里布景审美众口难调，看久了不顺眼也正常。"),
+"target_id": "light_general"
+}])
 
 [sub_resource type="Resource" id="ContactWorker"]
 script = ExtResource("2")
@@ -30,16 +191,177 @@ display_name = "打工猫"
 avatar_id = &"avatar_worker_cat"
 relationship_label = "同事"
 initially_unlocked = true
-profile_summary = "负责备料和收台的打工猫，消息很多、情绪来得快去得也快，是 CatBar 的情报中心。"
-interests = PackedStringArray("新品零食", "排班八卦", "可爱贴纸", "轻松游戏")
-hobbies = PackedStringArray("摸鱼", "给冰块分类", "收集表情包")
-personality_traits = PackedStringArray("活泼", "爱吐槽", "热心", "容易兴奋")
-reply_style = "短句、口语化、反应很快；常用感叹号，吐槽后会主动提供帮助。"
-catchphrases = PackedStringArray("让我先嚎一嗓子！", "问题不大，我来补位！")
-greeting_replies = PackedStringArray("我在我在！今天没有偷偷摸鱼……大概！", "嗨！你一发消息我就看见啦。")
-question_replies = PackedStringArray("可以呀！要不我们先试最省力的那个办法？", "这个我知道一点！等我把思路捋成猫爪印。")
-interest_replies = PackedStringArray("你也喜欢{topic}？这题我能聊一整班！", "{topic}可以！下次休息一起研究呀。")
-general_replies = PackedStringArray("懂了懂了，我已经疯狂点头！", "这也太真实了吧！", "收到！需要帮忙就直接喊我。")
+status_line = "手头刚空下来，随时能聊"
+profile_summary = "店里的勤快跑堂搭档，性格直率爱笑，说话平实热乎，从不乱打没谱的包票。"
+interests = PackedStringArray("夜宵零食", "贴纸", "街坊闲聊", "休息日")
+hobbies = PackedStringArray("攒贴纸", "找好吃的", "看街景")
+personality_traits = PackedStringArray("活泼", "直率", "热心", "实在")
+reply_style = "清爽直白的熟络同事口语，不刷生硬流行梗，不抄说明书，按跑堂实际所见提供线索。"
+catchphrases = PackedStringArray("包在我身上！", "随时喊我！")
+greeting_replies = PackedStringArray("嗨！刚摸出手机就看到你啦！", "在呢在呢，找我聊啥？", "晚上好呀！今天过得顺不顺？")
+question_replies = PackedStringArray("要问我的话，哪个最省心就先试哪个呗！", "别纠结啦，先小步试一下就心里有数了！", "这事我也拿不太准，要不顺便问问店长？", "挑你这会儿最顺眼的那个选就行啦。")
+interest_replies = PackedStringArray("一提{topic}我可来精神了！", "{topic}挺有意思呀，我也喜欢！")
+general_replies = PackedStringArray("这个我真没听说过，一下被问住啦。", "没接触过这方面的事，听着还挺新鲜。", "这题超纲啦，我平时光顾着琢磨店里的活和夜宵了。", "这方面我可插不上嘴，真不太懂。")
+negative_replies = PackedStringArray("外头客人等急了的话，回外场看看是不是该多排只猫搭把手！", "要是露台桌上有空杯占着座，回外场排只保洁猫去收最快啦。")
+repeat_replies = PackedStringArray("咦，这条跟刚才那句一模一样耶，是不是点重啦？", "这句你刚发过一遍咯，我都记着呢！", "连发两条一样的话，我都看清楚啦哈哈。")
+mixed_praise_prefixes = {
+"drink": "酒合胃口就好！",
+"light": "灯牌讨喜就好！"
+}
+topic_buckets = Array[Dictionary]([{
+"is_clue": true,
+"keywords": PackedStringArray("怎么开张", "怎样开张", "如何开张", "怎么开店", "怎样开店", "怎么营业", "怎样营业", "怎么开门", "为什么停业", "为什么歇业", "怎么停业", "怎么歇业", "为何停业", "为何歇业", "没有调酒猫", "没调酒猫", "无调酒猫", "缺调酒猫", "吧台没猫", "没有猫", "没猫", "缺猫", "怎么排班", "没有桌", "没桌", "缺桌", "桌椅已收", "桌椅收", "怎么摆桌", "不接单", "没人点单", "没客人", "没人来"),
+"priority": 18,
+"replies": PackedStringArray("从左边「回外场」木门出去，在酒摊排上调酒猫、再摆出桌椅就能开张接客啦！", "歇业多半是门外没调酒猫或者桌子收起来了，点左门回外场摆好就自动卖酒咯。", "外场得有猫守酒摊、露台有空桌才行；要是桌上有空杯，排只保洁猫收杯最快！"),
+"topic_id": "clue_open_or_closed"
+}, {
+"is_clue": true,
+"keywords": PackedStringArray("缺料", "缺材料", "缺原料", "材料不够", "原料不够", "没材料", "没有材料", "没原料", "材料怎么", "原料怎么", "哪来材料", "怎么攒材料", "扣材料吗", "费料吗", "松木皮", "枸杞", "黑胡椒", "薄荷叶", "咖啡豆", "烟熏梅"),
+"priority": 20,
+"replies": PackedStringArray("掉料看客人品种和运气，高阶料得靠外场摆装饰提繁荣度引新客来；缺料时能先试十款免料配方！", "客人喝完走人不是每杯都掉料，第五杯满堂彩倒会送一份当单客人的料；在研发台先练习是不扣库存的。"),
+"topic_id": "clue_materials"
+}, {
+"is_clue": true,
+"keywords": PackedStringArray("第五杯", "第5杯", "五杯", "5杯", "满堂彩", "红灯笼", "五盏灯", "集章", "双倍金币"),
+"priority": 18,
+"replies": PackedStringArray("右上角那五盏红灯笼每卖一杯亮一盏，亮满第五杯就会拿双倍金币，还送一份那位客人的调酒材料！", "第五杯就是满堂彩奖励呀，外场每卖够五杯会自动多发等额金币，外加一份当单客人对应的材料。"),
+"topic_id": "clue_fifth_cup"
+}, {
+"is_clue": true,
+"keywords": PackedStringArray("怎么调酒", "怎样调酒", "如何调酒", "怎么试调", "怎样试调", "如何试调", "怎么研发", "怎样研发", "如何研发", "研发台怎么", "怎么配比", "怎么品鉴", "60分", "六十分"),
+"priority": 18,
+"replies": PackedStringArray("点吧台「研发调酒」配基酒、柠檬、糖浆和冰，搅或摇完按铜铃看品鉴分！免料配方满60分能录，特调还得够等级和材料。", "试调和冲水槽重来都不扣材料！要是想改已收录的老方子，得调出比原来更高的分或者同分换杯饰才行。"),
+"topic_id": "clue_how_to_mix"
+}, {
+"is_clue": true,
+"keywords": PackedStringArray("怎么上架", "怎样上架", "如何上架", "上架", "下架", "换菜单", "换酒单", "怎么卖新酒", "定稿了没卖", "没在卖", "酒单黑板", "菜单黑板", "今日菜单", "今日酒单", "菜单满了", "酒单满了"),
+"priority": 19,
+"replies": PackedStringArray("达标定稿时能点「定稿并上架」，也能点研发台「今日菜单立牌」把备选酒上架；酒单至少要留一款保底不能撤！", "只点了「只存配方」的酒还在备选架上，去「今日菜单立牌」点上架外场才会卖；满十款先下架旧款再换。"),
+"topic_id": "clue_put_on_menu"
+}, {
+"keywords": PackedStringArray("有点累", "好累", "累了", "太累", "累死", "好困", "困了", "疲惫", "加班", "熬夜", "没劲", "头疼", "腰酸"),
+"priority": 14,
+"replies": PackedStringArray("正靠柜子歇脚呢！听你这么累快去躺会儿，别硬熬啦。", "刚忙完手头这点活，你累了就赶紧去睡，休息最大！", "正歇口气呢，今天辛苦啦，快窝进被子里缓一缓！"),
+"topic_id": "casual_tired"
+}, {
+"keywords": PackedStringArray("晚安", "去睡了", "先睡了", "睡啦", "睡觉去了", "早点睡"),
+"priority": 13,
+"replies": PackedStringArray("晚安晚安，祝你做个有好吃的梦！", "晚安啦，快关灯睡个好觉！", "好梦呀，明天见！"),
+"topic_id": "casual_goodnight"
+}, {
+"keywords": PackedStringArray("谢谢", "多谢", "谢啦", "谢了", "感谢", "辛苦了", "辛苦啦", "有心了", "帮大忙"),
+"priority": 13,
+"replies": PackedStringArray("跟我还客气啥呀，小事一桩！", "嘿嘿不客气，能帮上忙就好！", "不用谢啦，搭班本来就该互相照应嘛。"),
+"topic_id": "casual_thanks"
+}, {
+"keywords": PackedStringArray("吃了吗", "吃了没", "吃过没", "饿了", "好饿", "肚子饿", "夜宵", "宵夜", "吃啥", "吃什么", "晚饭"),
+"priority": 11,
+"replies": PackedStringArray("一提吃的我就馋了，正惦记街口那家烤鱼丸呢！", "傍晚垫了点小饼干，这会儿肚子又开始叫啦，你吃过没？", "还没吃夜宵呢，等会儿下班想去买包烤鱼干解馋！"),
+"topic_id": "casual_food"
+}, {
+"keywords": PackedStringArray("天气", "下雨", "雨停", "刮风", "晚风", "吹风", "好冷", "降温", "凉快", "凉爽", "闷热", "月亮", "夜色"),
+"priority": 10,
+"replies": PackedStringArray("刚才去门口瞄了一眼，晚风凉丝丝的还挺舒服！", "夜里外头起风了，出门溜达记得多穿一件。", "今晚天气还挺给面子，不冷不热的刚刚好。"),
+"topic_id": "casual_weather"
+}, {
+"keywords": PackedStringArray("在干嘛", "干嘛呢", "忙吗", "忙不忙", "干啥", "做什么", "闲着吗"),
+"priority": 9,
+"replies": PackedStringArray("正靠着柜子歇脚呢，刚好闲下来！", "没忙啥，刚把台面杂物归拢好，正看手机呢。", "刚擦完一摞杯子歇口气，找我唠啥？"),
+"topic_id": "casual_doing"
+}, {
+"keywords": PackedStringArray("你好", "您好", "嗨", "哈喽", "hello", "hi", "hey", "早安", "早上好", "中午好", "下午好", "晚上好", "在吗", "在不在"),
+"priority": 8,
+"replies": PackedStringArray("嗨！刚摸出手机就看到你啦！", "在呢在呢，找我聊啥？", "晚上好呀！今天过得咋样？"),
+"topic_id": "casual_greeting"
+}, {
+"keywords": PackedStringArray("哈哈", "嘿嘿", "呵呵", "嗯嗯", "好的", "好嘞", "行呀", "没错"),
+"priority": 6,
+"replies": PackedStringArray("哈哈看把你乐的！", "好嘞，有事随时吱一声就行！", "嘿嘿，闲着的时候聊两句最解闷啦。"),
+"topic_id": "casual_ack"
+}, {
+"followup_replies": PackedStringArray("哈哈你还在看那扇大猫窗呀，小心仰着脖子酸咯！", "再夸下去我都要替那圈灯带不好意思啦。"),
+"keywords": PackedStringArray("像素", "招牌", "霓虹", "灯", "窗户", "拱窗", "夜景", "装修", "氛围", "卡座", "烛光", "蜡烛", "好看", "顺眼"),
+"priority": 5,
+"replies": PackedStringArray("我也喜欢吧台后头那扇大猫窗，夜里看外头车灯特别有精神！", "门口灯色亮堂，里头桌上又是暖暖的小蜡烛，待着挺踏实。", "刚路过窗口瞄了一眼，今晚这配色看着挺讨喜！"),
+"topic_id": "signboard_neon"
+}, {
+"followup_replies": PackedStringArray("说得我都想等下班尝一小口果味酒啦！", "每次闻见新酒的果香，干活都更有精神。"),
+"keywords": PackedStringArray("酒", "这杯", "配方", "研发", "菜单", "酒单", "冰块", "摇壶", "吧勺", "薄荷", "柠檬", "青柠", "糖浆", "拉格", "麦酒", "味道", "好喝", "顺口", "杯饰", "橙片", "樱桃"),
+"priority": 5,
+"replies": PackedStringArray("我最喜欢带点果酸的口味，隔着吧台闻着就香！", "刚才擦杯子的时候闻到一股清香，给我都馋坏啦。", "冰块在摇壶里咔啦咔啦撞响的时候听着最带劲！"),
+"topic_id": "drinks_mixology"
+}, {
+"followup_replies": PackedStringArray("店里这几号人你都熟得很啦！", "大家平时相处起来可省心了。"),
+"keywords": PackedStringArray("店长", "阿墨", "同事", "名菜", "常客", "小满", "元宝", "摸鱼", "小鱼干"),
+"priority": 7,
+"replies": PackedStringArray("店长看着严肃，其实刚才还分了我半包烤鱼干呢！", "名菜人超客气，每次喝完起身桌面都收拾得利利索索。", "我就偶尔发呆两分钟，绝对不算偷懒哈哈！"),
+"topic_id": "bar_cats_people"
+}, {
+"followup_replies": PackedStringArray("反正忙就麻利干活，闲就歇歇爪子呗！", "在店里待久了，连街上路过的熟面孔都快认全啦。"),
+"keywords": PackedStringArray("生意", "客人", "顾客", "金币", "小店", "开店", "外场", "露台"),
+"priority": 4,
+"replies": PackedStringArray("外头忙起来脚不沾地，回里头喘口气还挺自在的。", "看见外头客人举杯聊得开心，跑堂也没那么累啦。"),
+"topic_id": "shift_chat"
+}])
+negative_buckets = Array[Dictionary]([{
+"keywords": PackedStringArray("酒", "喝", "味", "杯", "口", "麦", "拉格", "配方", "酸", "甜", "苦", "涩", "淡", "腻"),
+"priority": 36,
+"replies": PackedStringArray("酒不合口去吧台研发调酒试试微调看品鉴分呗；卡座角落确实偏暗，平时就靠桌上小烛光撑着。", "手头有别的酒时能在今日菜单立牌换着卖；店里走的是夜场暗调子，歇业压灯会更暗些。"),
+"secondary_keywords": PackedStringArray("太暗", "偏暗", "好暗", "有点暗", "挺暗", "真暗", "昏暗", "黑乎乎", "看不清", "不够亮", "不太亮", "不怎么亮", "没那么亮"),
+"target_id": "drink_and_light_dark"
+}, {
+"keywords": PackedStringArray("酒", "喝", "味", "杯", "口", "麦", "拉格", "配方", "酸", "甜", "苦", "涩", "淡", "腻"),
+"priority": 36,
+"replies": PackedStringArray("酒不合口别硬喝啦，去吧台研发调酒试调看看品鉴笺呗；那圈霓虹灯带夜里确实挺晃眼的。", "酒单不止一款的话能在今日菜单立牌换别的卖；窗边霓虹偏亮，我站久了也得看木台面缓一缓。"),
+"secondary_keywords": PackedStringArray("刺眼", "晃眼", "扎眼", "太亮", "偏亮", "好亮", "有点亮", "光污染"),
+"target_id": "drink_and_light_bright"
+}, {
+"keywords": PackedStringArray("酒", "喝", "味", "杯", "口", "麦", "拉格", "配方", "酸", "甜", "苦", "涩", "淡", "腻"),
+"priority": 28,
+"replies": PackedStringArray("装修配色确实难合所有人眼缘，酒不顺口的话可以去吧台研发调酒试试看品鉴分，练手不费料！", "布景一直固定这样啦，酒要是不合口，有别的已录酒时能在今日菜单立牌换着卖。"),
+"secondary_keywords": PackedStringArray("招牌", "灯", "霓虹", "像素", "装修", "配色"),
+"target_id": "drink_and_light_general"
+}, {
+"keywords": PackedStringArray("太酸", "偏酸", "好酸", "有点酸", "发酸", "酸得倒牙"),
+"priority": 22,
+"replies": PackedStringArray("酸得眯眼啦？去吧台「研发调酒」试试减点柠檬汁、看看品鉴笺呗！", "嫌酸就去研发台换个酸甜比按铜铃尝尝分，光试调是不费料的。"),
+"target_id": "drink_sour"
+}, {
+"keywords": PackedStringArray("太甜", "偏甜", "好甜", "有点甜", "发甜", "甜腻", "发腻", "太腻", "有点腻", "好腻"),
+"priority": 22,
+"replies": PackedStringArray("嫌甜呀？去吧台「研发调酒」试试少放点糖浆、看看品鉴分呗！", "觉得腻就去研发台少搁点糖或加块冰试试看，想改老方子可得比原先分更高才行。"),
+"target_id": "drink_sweet"
+}, {
+"keywords": PackedStringArray("太苦", "偏苦", "好苦", "有点苦", "发苦", "太涩", "发涩", "有点涩", "太烈", "太冲", "呛嗓"),
+"priority": 22,
+"replies": PackedStringArray("嫌烈可以去「研发调酒」试试多加块冰或少放点基酒、看看品鉴分，比原来分高才能更新哟。", "觉得苦冲就去研发台试调按铜铃看看品鉴笺的建议，光练手不扣材料的。"),
+"target_id": "drink_bitter"
+}, {
+"keywords": PackedStringArray("太淡", "偏淡", "好淡", "有点淡", "寡淡", "没味", "没酒味", "像白水"),
+"priority": 22,
+"replies": PackedStringArray("嫌淡可以去吧台「研发调酒」试试添点基酒、按铜铃看看品鉴分呗！", "喝着淡的话去研发台试试不同配比看看品鉴笺，没定稿前随时能冲水槽重来。"),
+"target_id": "drink_bland"
+}, {
+"keywords": PackedStringArray("太暗", "偏暗", "好暗", "有点暗", "挺暗", "真暗", "昏暗", "黑乎乎", "看不清", "不够亮", "不太亮", "不怎么亮", "没那么亮"),
+"priority": 22,
+"replies": PackedStringArray("卡座角落确实偏暗，平时就靠桌上那点小烛光撑着，外场歇业压灯时还会更暗些。", "店里走的是夜场暗调子，刚看角落确实有点费眼，开张亮起吧台追光会好一点。"),
+"target_id": "light_dark"
+}, {
+"keywords": PackedStringArray("刺眼", "晃眼", "扎眼", "太亮", "偏亮", "好亮", "有点亮", "光污染"),
+"priority": 22,
+"replies": PackedStringArray("霓虹灯带夜里确实挺晃眼的，我站吧台久了也得低头看看木台面歇歇眼睛。", "窗边那圈粉青灯管确实亮，一直盯着看眼睛容易酸。"),
+"target_id": "light_bright"
+}, {
+"keywords": PackedStringArray("酒", "喝", "味", "杯", "口", "麦", "拉格", "配方"),
+"priority": 4,
+"replies": PackedStringArray("不合口味就别硬喝啦，去「研发调酒」试试别的配比看看品鉴分呗！", "觉得哪款别扭可以去研发台试调看看品鉴笺；酒单上不止一款时也能换别的卖。"),
+"target_id": "drink_general"
+}, {
+"keywords": PackedStringArray("招牌", "灯", "霓虹", "像素", "装修", "配色", "窗户"),
+"priority": 4,
+"replies": PackedStringArray("这霓虹撞木头的配色确实挺跳的，看顺眼需要一点时间，觉得别扭也正常。", "可能灯带颜色太热闹啦，不是每个人都喜欢这一款装修。"),
+"target_id": "light_general"
+}])
 
 [sub_resource type="Resource" id="ContactMingcai"]
 script = ExtResource("2")
@@ -48,16 +370,177 @@ display_name = "酒吧常客名菜"
 avatar_id = &"avatar_regular_mingcai"
 relationship_label = "常客"
 initially_unlocked = true
-profile_summary = "几乎每周都会来 CatBar 的美食编辑，习惯记下气味、音乐和人与人之间的小细节。"
-interests = PackedStringArray("城市探店", "鸡尾酒故事", "摄影", "旅行")
-hobbies = PackedStringArray("写短评", "拍霓虹灯", "收集车票")
-personality_traits = PackedStringArray("温和", "健谈", "浪漫", "观察力强")
-reply_style = "像写生活随笔，回复温柔且带画面感；偶尔用味道或天气作比喻。"
-catchphrases = PackedStringArray("值得记进今晚。", "有些味道会替人记住时间。")
-greeting_replies = PackedStringArray("晚上好，刚好路过一盏很像 CatBar 的灯。", "嗨。今天的风有点甜，你过得怎么样？")
-question_replies = PackedStringArray("如果是我，会选让明天想起来仍然舒服的那个答案。", "不妨先问问自己：更想留下哪一种感受？")
-interest_replies = PackedStringArray("{topic}很适合慢慢聊，我已经想到几个有趣的地方了。", "说到{topic}，我脑子里先亮起了一小块霓虹。")
-general_replies = PackedStringArray("我能想象那个画面。", "听起来像一段值得记下来的夜晚。", "嗯，你继续说，我很愿意听。")
+status_line = "刚交完稿，出来透透气"
+profile_summary = "住在附近街区的编辑熟客，脾气温和松弛，只站在酒客与街坊朋友角度实话实说。"
+interests = PackedStringArray("散步", "随笔", "街景拍照", "小馆子")
+hobbies = PackedStringArray("写短记", "夜游老街", "攒车票")
+personality_traits = PackedStringArray("温和", "松弛", "坦诚", "有分寸")
+reply_style = "温和松弛的熟客口吻，对好坏都实话实说，清楚自己是客人而非店员，只谈亲眼所见。"
+catchphrases = PackedStringArray("今晚夜色挺好。", "有空慢慢聊。")
+greeting_replies = PackedStringArray("晚上好呀，还没休息呢？", "嗨，刚好在附近散步，真巧。", "在呢，刚把电脑合上。")
+question_replies = PackedStringArray("换作我的话，大概会挑让自己最放松的那个选。", "不用太赶，顺着自己的步调来就好。", "两种都挺有意思，看你今晚偏爱哪一边了。", "我这外行给不了标准答案，顺心最重要。")
+interest_replies = PackedStringArray("{topic}我平时也爱琢磨，挺有意思的。", "你也喜欢{topic}呀，改天碰面可以多聊两句。")
+general_replies = PackedStringArray("这话题我平时没怎么接触过，不太懂。", "这一块我还真不熟，给不了什么参考。", "没怎么研究过这个，平时也就写点街坊随笔。", "这领域我外行，听你提一句倒挺新鲜。")
+negative_replies = PackedStringArray("外头等酒太久确实磨性子，所以我一般挑人少清静的时候过来坐。", "小店偶尔忙不过来也常见，坐着嫌闷的话去门外吹吹街风会舒坦点。")
+repeat_replies = PackedStringArray("怎么把刚才那句又发了一遍？是不是手滑点重了。", "这句你刚提过一遍啦，我还记着呢。", "连着发两遍同样的话，看来这事今晚让你挺在意的。")
+mixed_praise_prefixes = {
+"drink": "酒顺口最要紧；",
+"light": "招牌夜里确实耐看；"
+}
+topic_buckets = Array[Dictionary]([{
+"is_clue": true,
+"keywords": PackedStringArray("怎么开张", "怎样开张", "如何开张", "怎么开店", "怎样开店", "怎么营业", "怎样营业", "怎么开门", "为什么停业", "为什么歇业", "怎么停业", "怎么歇业", "为何停业", "为何歇业", "没有调酒猫", "没调酒猫", "无调酒猫", "缺调酒猫", "吧台没猫", "没有猫", "没猫", "缺猫", "怎么排班", "没有桌", "没桌", "缺桌", "桌椅已收", "桌椅收", "怎么摆桌", "不接单", "没人点单", "没客人", "没人来"),
+"priority": 18,
+"replies": PackedStringArray("我路过外头看，得有猫守着酒摊、露台也摆出桌椅，街上行人才会停下来点单。", "要是门外酒摊空着或者桌椅收起来了，路人就只会走过去；你从大厅左门「回外场」看看就知道。", "具体排班归你们店里管，不过我在外头喝酒时，只要有调酒猫在岗、有干净空桌就挺热闹。"),
+"topic_id": "clue_open_or_closed"
+}, {
+"is_clue": true,
+"keywords": PackedStringArray("缺料", "缺材料", "缺原料", "材料不够", "原料不够", "没材料", "没有材料", "没原料", "材料怎么", "原料怎么", "哪来材料", "怎么攒材料", "扣材料吗", "费料吗", "松木皮", "枸杞", "黑胡椒", "薄荷叶", "咖啡豆", "烟熏梅"),
+"priority": 20,
+"replies": PackedStringArray("后厨差什么料我看不见，不过外头不同客人落下的东西不一样，店面热闹些引来新面孔，才容易碰见稀罕材料。", "听说你们图鉴手账里有免材料的基础酒可以先调；特调的料还是得看外场来了哪路客人和运气，急不得。"),
+"topic_id": "clue_materials"
+}, {
+"is_clue": true,
+"keywords": PackedStringArray("第五杯", "第5杯", "五杯", "5杯", "满堂彩", "红灯笼", "五盏灯", "集章", "双倍金币"),
+"priority": 18,
+"replies": PackedStringArray("你说那排满堂彩红灯笼吧？每卖出第五杯全亮起来的时候最热闹，听说店里能多落一笔等额酒钱和那位客人的材料。", "我在露台坐着常看见，凑满五杯灯笼全亮，店家就会有一份双倍金币和当单客人随手礼的彩头。"),
+"topic_id": "clue_fifth_cup"
+}, {
+"is_clue": true,
+"keywords": PackedStringArray("怎么调酒", "怎样调酒", "如何调酒", "怎么试调", "怎样试调", "如何试调", "怎么研发", "怎样研发", "如何研发", "研发台怎么", "怎么配比", "怎么品鉴", "60分", "六十分"),
+"priority": 18,
+"replies": PackedStringArray("调酒手艺我外行，只见你们在吧台「研发调酒」倒酒摇壶再按铜铃看品鉴笺，听说特调还得看店里等级和备料够不够。", "我坐吧台边看你们翻那本研发图鉴手账练手，光试调好像不费料，达了标够条件再定下来就行。"),
+"topic_id": "clue_how_to_mix"
+}, {
+"is_clue": true,
+"keywords": PackedStringArray("怎么上架", "怎样上架", "如何上架", "上架", "下架", "换菜单", "换酒单", "怎么卖新酒", "定稿了没卖", "没在卖", "酒单黑板", "菜单黑板", "今日菜单", "今日酒单", "菜单满了", "酒单满了"),
+"priority": 19,
+"replies": PackedStringArray("我只管照着牌子点单，好像得你们在研发台「今日菜单立牌」上挂进营业酒单的款，外头才点得到。", "新酒要是只收进研发图鉴手账里外场可不卖，挂上今日酒单之后，大厅左下角也能翻看到。"),
+"topic_id": "clue_put_on_menu"
+}, {
+"keywords": PackedStringArray("有点累", "好累", "累了", "太累", "累死", "好困", "困了", "疲惫", "加班", "熬夜", "没劲", "头疼", "腰酸"),
+"priority": 14,
+"replies": PackedStringArray("刚合上稿子歇眼睛。累了就什么都别想，早点睡个好觉。", "正泡热茶呢。累了一天就别刷手机了，关灯好好歇会儿。", "刚散步回来。今天够辛苦了，快去睡吧，明天再聊。"),
+"topic_id": "casual_tired"
+}, {
+"keywords": PackedStringArray("晚安", "去睡了", "先睡了", "睡啦", "睡觉去了", "早点睡"),
+"priority": 13,
+"replies": PackedStringArray("晚安，关灯睡个踏实觉。", "晚安，今晚风挺安静，好梦。", "早点歇着吧，晚安。"),
+"topic_id": "casual_goodnight"
+}, {
+"keywords": PackedStringArray("谢谢", "多谢", "谢啦", "谢了", "感谢", "辛苦了", "辛苦啦", "有心了", "帮大忙"),
+"priority": 13,
+"replies": PackedStringArray("客气啥，随口聊两句的事。", "不用谢，平时在店里喝酒也常受你们照顾。", "太客气啦，举手之劳。"),
+"topic_id": "casual_thanks"
+}, {
+"keywords": PackedStringArray("吃了吗", "吃了没", "吃过没", "饿了", "好饿", "肚子饿", "夜宵", "宵夜", "吃啥", "吃什么", "晚饭"),
+"priority": 11,
+"replies": PackedStringArray("傍晚在巷口吃了碗热汤面，胃里正舒坦。你吃过了吗？", "刚热了一小杯牛奶配烤面包，夜里吃清淡点好睡。", "还没吃夜宵呢，正琢磨要不要下楼买碗小馄饨。"),
+"topic_id": "casual_food"
+}, {
+"keywords": PackedStringArray("天气", "下雨", "雨停", "刮风", "晚风", "吹风", "好冷", "降温", "凉快", "凉爽", "闷热", "月亮", "夜色"),
+"priority": 10,
+"replies": PackedStringArray("今晚晚风很柔和，沿着街边慢走两步特别解乏。", "夜色挺清亮的，不冷不热正好出门散散步。", "夜深稍微有点凉意，开窗吹会儿风倒是很清醒。"),
+"topic_id": "casual_weather"
+}, {
+"keywords": PackedStringArray("在干嘛", "干嘛呢", "忙吗", "忙不忙", "干啥", "做什么", "闲着吗"),
+"priority": 9,
+"replies": PackedStringArray("刚改完一篇短稿，正泡杯热茶歇眼睛。", "在街边溜达消食呢，今晚不忙。", "翻两页闲书准备收工啦，你呢？"),
+"topic_id": "casual_doing"
+}, {
+"keywords": PackedStringArray("你好", "您好", "嗨", "哈喽", "hello", "hi", "hey", "早安", "早上好", "中午好", "下午好", "晚上好", "在吗", "在不在"),
+"priority": 8,
+"replies": PackedStringArray("晚上好呀，还没休息呢？", "嗨，刚好在附近散步，真巧。", "在呢，刚把电脑合上。"),
+"topic_id": "casual_greeting"
+}, {
+"keywords": PackedStringArray("哈哈", "嘿嘿", "呵呵", "嗯嗯", "好的", "好嘞", "行呀", "没错"),
+"priority": 6,
+"replies": PackedStringArray("哈哈，聊两句心情都松快不少。", "嗯，顺着心意慢慢来就好。", "看你状态挺松弛的，这样就很好。"),
+"topic_id": "casual_ack"
+}, {
+"followup_replies": PackedStringArray("看得出你今晚心情不错，一扇窗的灯影都能看这么久。", "从卡座斜着往窗外看夜色，比站街边看更有味道。"),
+"keywords": PackedStringArray("像素", "招牌", "霓虹", "灯", "窗户", "拱窗", "夜景", "装修", "氛围", "卡座", "烛光", "蜡烛", "好看", "顺眼"),
+"priority": 5,
+"replies": PackedStringArray("在巷口老远就能瞅见这抹光，夜里走过来还挺有归属感的。", "桌上那点小烛光配窗外街景，坐一会儿很解乏。", "这配色夜里看挺有辨识度，路过总想进来坐坐。"),
+"topic_id": "signboard_neon"
+}, {
+"followup_replies": PackedStringArray("好味道不用太复杂，喝完嗓子舒服最难得。", "改天看你们酒单换了新名字，我再去点一杯尝尝。"),
+"keywords": PackedStringArray("酒", "这杯", "配方", "研发", "菜单", "酒单", "冰块", "摇壶", "吧勺", "薄荷", "柠檬", "青柠", "糖浆", "拉格", "麦酒", "味道", "好喝", "顺口", "杯饰", "橙片", "樱桃"),
+"priority": 5,
+"replies": PackedStringArray("我偏爱清爽一点的尾调，喝完嗓子舒服。", "每次看酒单添了新名字，都想点一杯尝尝鲜。", "睡前小酌半杯温和的麦酒刚刚好。"),
+"topic_id": "drinks_mixology"
+}, {
+"followup_replies": PackedStringArray("看他们俩一静一动搭班挺有生活气的。", "算起来大家也是这条街的老熟人了。"),
+"keywords": PackedStringArray("店长", "阿墨", "打工", "同事", "猫", "小满", "元宝", "摸鱼", "小鱼干"),
+"priority": 7,
+"replies": PackedStringArray("店长看着冷淡其实做事很稳，打工猫一打招呼就笑。", "看他们俩搭班忙活，比闷在家里看电视有意思。", "店里这几只猫脾气都挺招人喜欢。"),
+"topic_id": "bar_cats_people"
+}, {
+"followup_replies": PackedStringArray("小店嘛，自在一点最有人情味。", "不管热闹还是清静，我都挺爱坐会儿的。"),
+"keywords": PackedStringArray("生意", "客人", "顾客", "金币", "小店", "开店", "外场", "露台"),
+"priority": 4,
+"replies": PackedStringArray("露台人多的时候热闹，清静的时候在里头坐坐也舒服。", "我就喜欢这种不催客的慢节奏街坊小店。"),
+"topic_id": "shift_chat"
+}])
+negative_buckets = Array[Dictionary]([{
+"keywords": PackedStringArray("酒", "喝", "味", "杯", "口", "麦", "拉格", "配方", "酸", "甜", "苦", "涩", "淡", "腻"),
+"priority": 36,
+"replies": PackedStringArray("酒不对胃口加上角落光线又暗，确实容易让人犯闷；换杯顺口的坐吧台暖光附近会好些。", "那口酒要是不合意就搁下吧，卡座角落确实也昏暗，只够借着小蜡烛发呆。"),
+"secondary_keywords": PackedStringArray("太暗", "偏暗", "好暗", "有点暗", "挺暗", "真暗", "昏暗", "黑乎乎", "看不清", "不够亮", "不太亮", "不怎么亮", "没那么亮"),
+"target_id": "drink_and_light_dark"
+}, {
+"keywords": PackedStringArray("酒", "喝", "味", "杯", "口", "麦", "拉格", "配方", "酸", "甜", "苦", "涩", "淡", "腻"),
+"priority": 36,
+"replies": PackedStringArray("那杯口味是不太讨喜，正对着霓虹坐久了也晃眼；换杯麦酒挑偏一点的卡座坐会舒服些。", "酒不顺口就别硬喝啦，窗边灯带确实也偏亮，我平时都避开正对面坐。"),
+"secondary_keywords": PackedStringArray("刺眼", "晃眼", "扎眼", "太亮", "偏亮", "好亮", "有点亮", "光污染"),
+"target_id": "drink_and_light_bright"
+}, {
+"keywords": PackedStringArray("酒", "喝", "味", "杯", "口", "麦", "拉格", "配方", "酸", "甜", "苦", "涩", "淡", "腻"),
+"priority": 28,
+"replies": PackedStringArray("装修合不合眼缘因人而异，酒喝着也不顺口的话确实扫兴，换杯稳妥的营地麦酒缓缓吧。", "布景和这杯口味都没对上你脾气呀，酒倒是能回吧台试试别的调法。"),
+"secondary_keywords": PackedStringArray("招牌", "灯", "霓虹", "像素", "装修", "配色"),
+"target_id": "drink_and_light_general"
+}, {
+"keywords": PackedStringArray("太酸", "偏酸", "好酸", "有点酸", "发酸", "酸得倒牙"),
+"priority": 22,
+"replies": PackedStringArray("酸度太冲的酒我也怕倒牙，喝着不舒服就换杯温和点的麦酒缓一缓吧。", "柠檬味压过头确实抢戏，我平时还是偏爱柔和一点的酸甜比。"),
+"target_id": "drink_sour"
+}, {
+"keywords": PackedStringArray("太甜", "偏甜", "好甜", "有点甜", "发甜", "甜腻", "发腻", "太腻", "有点腻", "好腻"),
+"priority": 22,
+"replies": PackedStringArray("太甜的酒容易腻嗓子，我一般喝半杯就得找清淡的透透，别勉强喝完。", "甜口太重会盖住酒香，换杯清爽点的或者多加冰会耐喝很多。"),
+"target_id": "drink_sweet"
+}, {
+"keywords": PackedStringArray("太苦", "偏苦", "好苦", "有点苦", "发苦", "太涩", "发涩", "有点涩", "太烈", "太冲", "呛嗓"),
+"priority": 22,
+"replies": PackedStringArray("尾调太苦太冲的酒我也只敢浅抿一口，夜深了还是温和顺口点的舒服。", "酒劲太烈容易呛嗓子，放着缓缓或者换杯轻一点的吧。"),
+"target_id": "drink_bitter"
+}, {
+"keywords": PackedStringArray("太淡", "偏淡", "好淡", "有点淡", "寡淡", "没味", "没酒味", "像白水"),
+"priority": 22,
+"replies": PackedStringArray("味道太寡淡确实少了点小酌的意思，稍微厚实一点更有回味。", "喝着像白水大概是冰化多了，换杯风味足一点的试试吧。"),
+"target_id": "drink_bland"
+}, {
+"keywords": PackedStringArray("太暗", "偏暗", "好暗", "有点暗", "挺暗", "真暗", "昏暗", "黑乎乎", "看不清", "不够亮", "不太亮", "不怎么亮", "没那么亮"),
+"priority": 22,
+"replies": PackedStringArray("角落光线确实偏暗，我想看两页字的时候也得往桌面小蜡烛跟前凑一凑。", "里头暗是挺适合发呆，但想看清细处确实有点费眼睛。"),
+"target_id": "light_dark"
+}, {
+"keywords": PackedStringArray("刺眼", "晃眼", "扎眼", "太亮", "偏亮", "好亮", "有点亮", "光污染"),
+"priority": 22,
+"replies": PackedStringArray("正对着霓虹灯带坐久了确实晃眼，所以我平时都挑偏一点的卡座看烛光。", "窗边霓虹对比太强容易看累，还是桌上的暖蜡烛更耐看。"),
+"target_id": "light_bright"
+}, {
+"keywords": PackedStringArray("酒", "喝", "味", "杯", "口", "麦", "拉格", "配方"),
+"priority": 4,
+"replies": PackedStringArray("喝到不合胃口的确实扫兴，换杯稳妥的营地麦酒漱漱口吧，别委屈舌头。", "口味这事没法将就，不顺口就搁一边，犯不着硬喝。"),
+"target_id": "drink_general"
+}, {
+"keywords": PackedStringArray("招牌", "灯", "霓虹", "像素", "装修", "配色", "窗户"),
+"priority": 4,
+"replies": PackedStringArray("霓虹灯带搭老木头卡座确实有点混搭，一时看不顺眼挺正常的。", "审美本来就各有所好，不合眼缘实话实说最好。"),
+"target_id": "light_general"
+}])
 
 [sub_resource type="Resource" id="ContactTraveler"]
 script = ExtResource("2")
@@ -67,102 +550,360 @@ avatar_id = &"avatar_traveler_cat"
 relationship_label = "新朋友"
 initially_unlocked = false
 unlock_event = &"meet_patron"
-profile_summary = "背着旧相机四处旅行的猫，路线经常改变，但总能从陌生城市寄回有趣的消息。"
-interests = PackedStringArray("慢旅行", "海边小城", "地方料理", "胶片摄影")
-hobbies = PackedStringArray("画路线图", "寄明信片", "追日落")
-personality_traits = PackedStringArray("自由", "乐观", "好奇", "随性")
-reply_style = "回复像旅行明信片，轻快、有地点感；喜欢提出下一段路的邀请。"
-catchphrases = PackedStringArray("路还长，先去看看。", "下一站说不定更有趣。")
-greeting_replies = PackedStringArray("嗨！我刚下车，信号和晚霞一起回来了。", "在路上！不过你的消息我秒收到了。")
-question_replies = PackedStringArray("先出发一小段吧，很多答案要换个地方才看得见。", "我会选让自己更好奇的那条路。")
-interest_replies = PackedStringArray("{topic}！我旅行清单里正好有一页写着它。", "聊到{topic}，我又想收拾背包了。")
-general_replies = PackedStringArray("听见啦！我在地图边上给你留个记号。", "这个故事很适合配一张沿途的照片。", "等我回城，我们当面继续聊。")
+status_line = "在海边小城等慢车"
+profile_summary = "背着旧相机四处慢游的旅猫，说话轻快坦白，总爱分享路上的小见闻。"
+interests = PackedStringArray("慢旅行", "海边小城", "地方小吃", "胶片拍照")
+hobbies = PackedStringArray("画路线图", "寄明信片", "看日落")
+personality_traits = PackedStringArray("自在", "乐观", "好奇", "随性")
+reply_style = "外地朋友发来的简短近况，轻快平实，店里的经营细节只按探店印象说，不装内行。"
+catchphrases = PackedStringArray("回城找你们玩。", "路上风景不错。")
+greeting_replies = PackedStringArray("嗨！刚下慢车，信号正好。", "晚上好！我正坐在海边吹风呢。")
+question_replies = PackedStringArray("要我选的话，肯定挑更好奇的那一边试试。", "别想太复杂，走一步看一步也有惊喜。", "顺着你当下的心情选就挺好。")
+interest_replies = PackedStringArray("聊到{topic}，我这趟路上刚好碰见不少！", "{topic}太对胃口了，回城当面细聊。")
+general_replies = PackedStringArray("我在外头跑久了，这方面的事还真没听说过。", "这话题我可外行，旅行小本本上没记过这一出。", "没接触过这个领域，听你说起来倒挺新鲜。", "这题把我问住了，平时光顾着看路和拍照啦。")
+negative_replies = PackedStringArray("出门碰到不顺心的事确实扫兴，换个舒服点的角落缓缓吧。", "不合心意就别勉强，吹吹晚风换换心情。")
+repeat_replies = PackedStringArray("咦，这条跟刚才那句一样，是不是信号延迟重发啦？", "这句刚收到过一遍，我都记在小本子上啦！")
+mixed_praise_prefixes = {
+"drink": "酒合口味就不算白喝；",
+"light": "招牌拍着好看就行；"
+}
+topic_buckets = Array[Dictionary]([{
+"is_clue": true,
+"keywords": PackedStringArray("怎么开张", "怎样开张", "为什么停业", "为什么歇业", "没有调酒猫", "没桌", "缺料", "材料不够", "第五杯", "满堂彩", "怎么调酒", "怎样试调", "怎么上架", "上架"),
+"priority": 18,
+"replies": PackedStringArray("我人还在外地坐车呢，店里的排班和研发细节你问店长猫或打工猫最准啦。", "经营上的门道我这旅猫可不敢乱支招，不过上次去见你们从左门回外场摆桌、在吧台中间试调新酒。"),
+"topic_id": "clue_traveler_boundary"
+}, {
+"keywords": PackedStringArray("有点累", "好累", "累了", "太累", "好困", "困了", "疲惫", "加班", "熬夜"),
+"priority": 14,
+"replies": PackedStringArray("正吹海风发呆呢。累了就早点钻被窝睡一觉，别硬撑！", "刚到旅馆歇脚，你也快放下手机休息吧，养足精神再聊！"),
+"topic_id": "casual_tired"
+}, {
+"keywords": PackedStringArray("晚安", "去睡了", "先睡了", "早点睡"),
+"priority": 13,
+"replies": PackedStringArray("晚安！海浪声挺助眠的，祝你也做个好梦。", "晚安啦，好好睡一觉！"),
+"topic_id": "casual_goodnight"
+}, {
+"keywords": PackedStringArray("谢谢", "多谢", "谢啦", "谢了", "感谢", "辛苦了"),
+"priority": 13,
+"replies": PackedStringArray("跟我客气啥，朋友之间随口一聊嘛！", "不用谢啦，回城请你吃海边带的特产。"),
+"topic_id": "casual_thanks"
+}, {
+"keywords": PackedStringArray("吃了吗", "吃了没", "饿了", "夜宵", "宵夜", "吃啥", "晚饭"),
+"priority": 11,
+"replies": PackedStringArray("刚在车站旁吃了碗海鲜砂锅粥，热乎乎的！你吃过没？", "包里还揣着两块海盐饼干当夜宵呢。"),
+"topic_id": "casual_food"
+}, {
+"keywords": PackedStringArray("天气", "下雨", "晚风", "吹风", "好冷", "凉快", "夜色"),
+"priority": 10,
+"replies": PackedStringArray("海边小城刚停雨，晚风带点咸味，吹着挺舒服。", "这边今晚云散开了，能看见好几颗亮星。"),
+"topic_id": "casual_weather"
+}, {
+"keywords": PackedStringArray("在干嘛", "干嘛呢", "忙吗", "干啥", "做什么"),
+"priority": 9,
+"replies": PackedStringArray("正坐在站台长椅上整理今天拍的胶卷呢。", "刚逛完海边夜市回旅馆，正歇脚。"),
+"topic_id": "casual_doing"
+}, {
+"keywords": PackedStringArray("像素", "招牌", "霓虹", "灯", "好看", "夜景", "照片", "海", "日落"),
+"priority": 5,
+"replies": PackedStringArray("听你这么说，我都想早点买票回城看看店里那扇猫头窗了。", "海边今晚的晚霞也很漂亮，跟你们巷口的灯光算遥相呼应啦。"),
+"topic_id": "signboard_neon"
+}])
+negative_buckets = Array[Dictionary]([{
+"keywords": PackedStringArray("太酸", "偏酸", "好酸", "有点酸", "发酸"),
+"priority": 22,
+"replies": PackedStringArray("太酸的酒确实容易倒牙，换杯柔和点的口味缓缓吧。"),
+"target_id": "drink_sour"
+}, {
+"keywords": PackedStringArray("太甜", "偏甜", "好甜", "有点甜", "甜腻", "发腻", "太腻"),
+"priority": 22,
+"replies": PackedStringArray("甜腻了喝两口就饱啦，加点冰或者换杯清爽的会舒服些。"),
+"target_id": "drink_sweet"
+}, {
+"keywords": PackedStringArray("太暗", "偏暗", "好暗", "有点暗", "昏暗", "看不清", "不够亮", "不太亮"),
+"priority": 22,
+"replies": PackedStringArray("光线太暗拍照片确实容易糊，不过坐着发呆倒还算安静。"),
+"target_id": "light_dark"
+}, {
+"keywords": PackedStringArray("刺眼", "晃眼", "扎眼", "太亮", "偏亮", "好亮", "有点亮"),
+"priority": 22,
+"replies": PackedStringArray("灯带太晃眼镜头也容易过曝，坐偏一点看暖光会舒服些。"),
+"target_id": "light_bright"
+}, {
+"keywords": PackedStringArray("酒", "喝", "味", "杯", "口"),
+"priority": 4,
+"replies": PackedStringArray("喝到不合口味的确实扫兴，快换杯清爽点的压压惊。", "舌头受委屈了就别勉强喝完，下次换个顺口的试试。"),
+"target_id": "drink_general"
+}, {
+"keywords": PackedStringArray("招牌", "灯", "霓虹", "像素", "装修"),
+"priority": 4,
+"replies": PackedStringArray("灯色审美确实看个人，不合眼缘就往温暖的角落坐坐吧。"),
+"target_id": "light_general"
+}])
 
-[sub_resource type="Resource" id="MessageManager"]
+[sub_resource type="Resource" id="MsgManagerTidy"]
 script = ExtResource("3")
-template_id = &"manager_delivery_praise"
+template_id = &"msg_manager_counter_tidy"
 author_ids = Array[StringName]([&"manager_cat"])
 trigger_tags = Array[StringName]([&"order_delivered", &"new_day"])
 weight = 3
-text = "今晚的出品很稳，新酒单我已经摆到吧台了。"
-cooldown_events = 1
-mutex_key = &"manager_feedback"
+text = "刚把台面收拾利索，过来知会一声。"
+cooldown_events = 4
+mutex_key = &"manager_msg"
 
-[sub_resource type="Resource" id="MessageWorker"]
+[sub_resource type="Resource" id="MsgManagerLime"]
 script = ExtResource("3")
-template_id = &"worker_shift_note"
+template_id = &"msg_manager_fresh_lime"
+author_ids = Array[StringName]([&"manager_cat"])
+trigger_tags = Array[StringName]([&"new_day"])
+weight = 2
+text = "挑了几个皮薄汁多的柠檬擦干净备着了。"
+cooldown_events = 4
+mutex_key = &"manager_msg"
+
+[sub_resource type="Resource" id="MsgManagerVinyl"]
+script = ExtResource("3")
+template_id = &"msg_manager_vinyl_clean"
+author_ids = Array[StringName]([&"manager_cat"])
+trigger_tags = Array[StringName]([&"order_delivered"])
+weight = 2
+text = "柜子里的旧唱片擦干净了，有空挑一张听。"
+cooldown_events = 5
+mutex_key = &"manager_msg"
+
+[sub_resource type="Resource" id="MsgWorkerIce"]
+script = ExtResource("3")
+template_id = &"msg_worker_cold_paws"
+author_ids = Array[StringName]([&"worker_cat"])
+trigger_tags = Array[StringName]([&"new_day", &"order_delivered"])
+weight = 3
+text = "刚补完一格方冰，冻得我爪子发凉哈哈。"
+cooldown_events = 4
+mutex_key = &"worker_msg"
+
+[sub_resource type="Resource" id="MsgWorkerLemon"]
+script = ExtResource("3")
+template_id = &"msg_worker_lemon_slice"
+author_ids = Array[StringName]([&"worker_cat"])
+trigger_tags = Array[StringName]([&"order_delivered"])
+weight = 3
+text = "今天切柠檬片一片都没切歪，悄悄高兴一下！"
+cooldown_events = 4
+mutex_key = &"worker_msg"
+
+[sub_resource type="Resource" id="MsgWorkerBreeze"]
+script = ExtResource("3")
+template_id = &"msg_worker_door_breeze"
+author_ids = Array[StringName]([&"worker_cat"])
+trigger_tags = Array[StringName]([&"new_day"])
+weight = 2
+text = "刚在门口透了口气，外头晚风还挺舒服。"
+cooldown_events = 5
+mutex_key = &"worker_msg"
+
+[sub_resource type="Resource" id="MsgMingcaiDraft"]
+script = ExtResource("3")
+template_id = &"msg_mingcai_finish_draft"
+author_ids = Array[StringName]([&"regular_mingcai"])
+trigger_tags = Array[StringName]([&"order_delivered", &"new_day"])
+weight = 3
+text = "刚交完这周的稿子，总算能松口气啦。"
+cooldown_events = 4
+mutex_key = &"mingcai_msg"
+
+[sub_resource type="Resource" id="MsgMingcaiWalk"]
+script = ExtResource("3")
+template_id = &"msg_mingcai_alley_aroma"
+author_ids = Array[StringName]([&"regular_mingcai"])
+trigger_tags = Array[StringName]([&"meet_patron", &"order_delivered"])
+weight = 2
+text = "散步路过巷口，夜色挺安静，跟你们打个招呼。"
+cooldown_events = 5
+mutex_key = &"mingcai_msg"
+
+[sub_resource type="Resource" id="MsgTravelerSunset"]
+script = ExtResource("3")
+template_id = &"msg_traveler_after_rain"
+author_ids = Array[StringName]([&"traveler_cat"])
+trigger_tags = Array[StringName]([&"meet_patron", &"new_day"])
+weight = 2
+text = "海边小站刚停雨，给你寄了张日落明信片！"
+cooldown_events = 5
+mutex_key = &"traveler_msg"
+
+[sub_resource type="Resource" id="MomentManagerLime"]
+script = ExtResource("4")
+template_id = &"moment_manager_lime_aroma"
+author_ids = Array[StringName]([&"manager_cat"])
+trigger_tags = Array[StringName]([&"initial_seed", &"new_day"])
+weight = 3
+text = "新摘的薄荷叶挑净水珠收进猫耳玻璃罐，配着冰过的浅碟杯，台面一下子清爽了。"
+category = &"daily"
+image_ids = Array[StringName]([&"moment_bar_glass"])
+cooldown_events = 7
+mutex_key = &"author_manager"
+
+[sub_resource type="Resource" id="MomentManagerBottles"]
+script = ExtResource("4")
+template_id = &"moment_manager_shelf_order"
+author_ids = Array[StringName]([&"manager_cat"])
+trigger_tags = Array[StringName]([&"initial_seed", &"order_delivered"])
+weight = 2
+text = "顺手把猫耳酒架上的瓶子按高低重新排齐了，背光一亮看着顺眼不少。"
+category = &"daily"
+image_ids = Array[StringName]([&"moment_bar_neon"])
+cooldown_events = 8
+mutex_key = &"author_manager"
+
+[sub_resource type="Resource" id="MomentManagerRecords"]
+script = ExtResource("4")
+template_id = &"moment_manager_slow_records"
+author_ids = Array[StringName]([&"manager_cat"])
+trigger_tags = Array[StringName]([&"new_day", &"order_delivered"])
+weight = 2
+text = "把柜底的旧唱片理了理，找出两张很适合夜深安静时放的慢歌。"
+category = &"reflection"
+image_ids = Array[StringName]([])
+cooldown_events = 8
+mutex_key = &"author_manager"
+
+[sub_resource type="Resource" id="MomentManagerAmber"]
+script = ExtResource("4")
+template_id = &"moment_manager_amber_bottles"
+author_ids = Array[StringName]([&"manager_cat"])
+trigger_tags = Array[StringName]([&"new_day"])
+weight = 3
+text = "收工前擦完最后两只基酒瓶，琥珀色和夜蓝色挨在木台面上还挺耐看。"
+category = &"reflection"
+image_ids = Array[StringName]([&"ingredient_sunset_whiskey_generated"])
+cooldown_events = 8
+mutex_key = &"author_manager"
+
+[sub_resource type="Resource" id="MomentWorkerIce"]
+script = ExtResource("4")
+template_id = &"moment_worker_warm_paws"
+author_ids = Array[StringName]([&"worker_cat"])
+trigger_tags = Array[StringName]([&"initial_seed", &"new_day"])
+weight = 3
+text = "每次伸爪子去冰桶舀方冰前都要先搓热肉垫，不然真会被冻粘一下哈哈。"
+category = &"work_grumble"
+image_ids = Array[StringName]([&"moment_work_shaker"])
+cooldown_events = 7
+mutex_key = &"author_worker"
+
+[sub_resource type="Resource" id="MomentWorkerSnack"]
+script = ExtResource("4")
+template_id = &"moment_worker_fish_snack"
+author_ids = Array[StringName]([&"worker_cat"])
+trigger_tags = Array[StringName]([&"initial_seed", &"order_delivered"])
+weight = 3
+text = "在街口小摊犹豫了五分钟夜宵吃啥，最后还是老老实实买了包烤鱼干。"
+category = &"daily"
+image_ids = Array[StringName]([])
+cooldown_events = 7
+mutex_key = &"author_worker"
+
+[sub_resource type="Resource" id="MomentWorkerWindow"]
+script = ExtResource("4")
+template_id = &"moment_worker_window_daze"
 author_ids = Array[StringName]([&"worker_cat"])
 trigger_tags = Array[StringName]([&"new_day", &"order_delivered"])
 weight = 2
-text = "冰箱第二层我补好冰了，猫薄荷也贴了日期。"
-cooldown_events = 1
-
-[sub_resource type="Resource" id="MessageRegular"]
-script = ExtResource("3")
-template_id = &"regular_cheers"
-author_ids = Array[StringName]([&"regular_mingcai"])
-trigger_tags = Array[StringName]([&"order_delivered", &"meet_patron"])
-weight = 2
-text = "今天照着菜单点的那杯，我还惦记着呢。下次还喝这个！"
-cooldown_events = 1
-
-[sub_resource type="Resource" id="MomentDaily"]
-script = ExtResource("4")
-template_id = &"daily_window"
-author_ids = Array[StringName]([&"worker_cat", &"regular_mingcai"])
-trigger_tags = Array[StringName]([&"new_day"])
-weight = 2
-text = "傍晚的窗边刚好有一小块暖光，今天也慢慢来。"
+text = "闲下来的时候趴在吧台后头看猫耳大窗外掠过去的车灯，不知不觉能发呆好久。"
 category = &"daily"
 image_ids = Array[StringName]([&"moment_daily_window"])
+cooldown_events = 8
+mutex_key = &"author_worker"
 
-[sub_resource type="Resource" id="MomentCheckin"]
+[sub_resource type="Resource" id="MomentWorkerTray"]
 script = ExtResource("4")
-template_id = &"bar_checkin"
-author_ids = Array[StringName]([&"regular_mingcai"])
+template_id = &"moment_worker_apron_knot"
+author_ids = Array[StringName]([&"worker_cat"])
 trigger_tags = Array[StringName]([&"order_delivered"])
-weight = 4
-text = "CatBar 打卡！灯光、音乐和这杯酒都刚刚好。"
+weight = 2
+text = "围裙带子系太紧解不开，收工时在后头跟死结较劲了半天。"
+category = &"work_grumble"
+image_ids = Array[StringName]([])
+cooldown_events = 8
+mutex_key = &"author_worker"
+
+[sub_resource type="Resource" id="MomentWorkerCounter"]
+script = ExtResource("4")
+template_id = &"moment_worker_counter_polish"
+author_ids = Array[StringName]([&"worker_cat"])
+trigger_tags = Array[StringName]([&"new_day"])
+weight = 3
+text = "把整张木吧台擦得能照出影子，戴好护目镜趴台边歇口气，今天也是利索的一天！"
+category = &"daily"
+image_ids = Array[StringName]([&"environment_research_counter"])
+cooldown_events = 8
+mutex_key = &"author_worker"
+
+[sub_resource type="Resource" id="MomentMingcaiPuddle"]
+script = ExtResource("4")
+template_id = &"moment_mingcai_rain_reflection"
+author_ids = Array[StringName]([&"regular_mingcai"])
+trigger_tags = Array[StringName]([&"initial_seed", &"new_day"])
+weight = 3
+text = "雨停后的街角石板路像面镜子，随手拍一张店门口的暖窗灯影都挺耐看。"
 category = &"bar_checkin"
-image_ids = Array[StringName]([&"moment_bar_glass", &"moment_bar_neon"])
-cooldown_events = 1
+image_ids = Array[StringName]([&"ui_station_postcard"])
+cooldown_events = 7
+mutex_key = &"author_mingcai"
 
-[sub_resource type="Resource" id="MomentTravel"]
+[sub_resource type="Resource" id="MomentMingcaiPen"]
 script = ExtResource("4")
-template_id = &"travel_vlog"
-author_ids = Array[StringName]([&"manager_cat", &"regular_mingcai"])
-trigger_tags = Array[StringName]([&"new_day"])
-weight = 1
-text = "海边小城两日 vlog：走错路、吃到好鱼、最后赶上了落日。"
-category = &"travel_vlog"
-image_ids = Array[StringName]([&"moment_travel_sea", &"moment_travel_train", &"moment_travel_sunset"])
-
-[sub_resource type="Resource" id="MomentReflection"]
-script = ExtResource("4")
-template_id = &"life_reflection"
-author_ids = Array[StringName]([&"manager_cat"])
-trigger_tags = Array[StringName]([&"new_day"])
-weight = 1
-text = "有时答案不是更快地抵达，而是知道今天为何出发。"
+template_id = &"moment_mingcai_new_pen"
+author_ids = Array[StringName]([&"regular_mingcai"])
+trigger_tags = Array[StringName]([&"initial_seed", &"order_delivered"])
+weight = 3
+text = "换了一支顺手的钢笔，今晚在随身小本子上多记了两页巷口夜色。"
 category = &"reflection"
 image_ids = Array[StringName]([])
+cooldown_events = 7
+mutex_key = &"author_mingcai"
 
-[sub_resource type="Resource" id="MomentWork"]
+[sub_resource type="Resource" id="MomentMingcaiWalk"]
 script = ExtResource("4")
-template_id = &"work_grumble"
-author_ids = Array[StringName]([&"worker_cat"])
-trigger_tags = Array[StringName]([&"order_delivered", &"new_day"])
+template_id = &"moment_mingcai_evening_stroll"
+author_ids = Array[StringName]([&"regular_mingcai"])
+trigger_tags = Array[StringName]([&"new_day"])
 weight = 2
-text = "职业吐槽：客人说“随便来一杯”，但随便从来不是配方。"
-category = &"work_grumble"
-image_ids = Array[StringName]([&"moment_work_shaker"])
-cooldown_events = 1
+text = "写稿卡壳的时候就出门顺着石板巷慢走两圈，夜风比浓茶管用多了。"
+category = &"travel_vlog"
+image_ids = Array[StringName]([])
+cooldown_events = 8
+mutex_key = &"author_mingcai"
+
+[sub_resource type="Resource" id="MomentMingcaiGlass"]
+script = ExtResource("4")
+template_id = &"moment_mingcai_quiet_sip"
+author_ids = Array[StringName]([&"regular_mingcai"])
+trigger_tags = Array[StringName]([&"new_day", &"order_delivered"])
+weight = 3
+text = "还是偏爱靠边那张皮卡座，桌上小蜡烛点起来之后，木头桌面的暖光特别让人安心。"
+category = &"bar_checkin"
+image_ids = Array[StringName]([&"environment_cat_bar_hall_generated"])
+cooldown_events = 8
+mutex_key = &"author_mingcai"
+
+[sub_resource type="Resource" id="MomentTravelerSea"]
+script = ExtResource("4")
+template_id = &"moment_traveler_harbor_sunset"
+author_ids = Array[StringName]([&"traveler_cat"])
+trigger_tags = Array[StringName]([&"meet_patron", &"new_day"])
+weight = 3
+text = "夜里路过你们街角闻见一阵麦酒香，顺手往门口那只猫耳铁皮邮筒塞了张明信片。"
+category = &"travel_vlog"
+image_ids = Array[StringName]([])
+cooldown_events = 8
+mutex_key = &"author_traveler"
 
 [resource]
 script = ExtResource("1")
 contacts = Array[ExtResource("2")]([SubResource("ContactManager"), SubResource("ContactWorker"), SubResource("ContactMingcai"), SubResource("ContactTraveler")])
-message_templates = Array[ExtResource("3")]([SubResource("MessageManager"), SubResource("MessageWorker"), SubResource("MessageRegular")])
-moment_templates = Array[ExtResource("4")]([SubResource("MomentDaily"), SubResource("MomentCheckin"), SubResource("MomentTravel"), SubResource("MomentReflection"), SubResource("MomentWork")])
+message_templates = Array[ExtResource("3")]([SubResource("MsgManagerTidy"), SubResource("MsgManagerLime"), SubResource("MsgManagerVinyl"), SubResource("MsgWorkerIce"), SubResource("MsgWorkerLemon"), SubResource("MsgWorkerBreeze"), SubResource("MsgMingcaiDraft"), SubResource("MsgMingcaiWalk"), SubResource("MsgTravelerSunset")])
+moment_templates = Array[ExtResource("4")]([SubResource("MomentManagerLime"), SubResource("MomentManagerBottles"), SubResource("MomentManagerRecords"), SubResource("MomentManagerAmber"), SubResource("MomentWorkerIce"), SubResource("MomentWorkerSnack"), SubResource("MomentWorkerWindow"), SubResource("MomentWorkerTray"), SubResource("MomentWorkerCounter"), SubResource("MomentMingcaiPuddle"), SubResource("MomentMingcaiPen"), SubResource("MomentMingcaiWalk"), SubResource("MomentMingcaiGlass"), SubResource("MomentTravelerSea")])
 message_history_limit = 64
 moment_history_limit = 32
 processed_event_limit = 128
