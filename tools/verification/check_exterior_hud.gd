@@ -611,6 +611,32 @@ func _stats_plank_gauges() -> Array:
 	return gauges
 
 
+func _assert_stats_bottom_row_pinned_and_visible(tag: String) -> void:
+	_expect(_hud._pinned_bottom != null and _hud._pinned_bottom.visible, tag + "：经营页固定底栏 PinnedBottom 未显示")
+	if _hud._pinned_bottom != null:
+		_expect(_hud._pinned_bottom.get_parent() != _hud._scroll, tag + "：经营页固定底栏误放入 ScrollContainer")
+	var ratio_lbl := _find_label_with_prefix(_hud._pinned_bottom, "画面比例") if _hud._pinned_bottom != null else null
+	_expect(ratio_lbl != null and ratio_lbl.is_visible_in_tree(), tag + "：经营页固定底栏缺少「画面比例」标签")
+	if DisplayServer.get_name() != "headless":
+		var panel_sr := _ctrl_screen_rect(_hud.get_node("TavernPanel") as Control)
+		var scroll_sr := _ctrl_screen_rect(_hud._scroll)
+		var win_sr := Rect2(Vector2.ZERO, Vector2(root.size))
+		if ratio_lbl != null:
+			var r_sr := _ctrl_screen_rect(ratio_lbl)
+			_expect(r_sr.position.y >= scroll_sr.end.y - 0.5 and r_sr.end.y <= panel_sr.end.y - 1.5 and win_sr.encloses(r_sr),
+				"%s：经营页「画面比例」文字未完整固定在面板底栏内 (%s vs panel=%s)" % [tag, r_sr, panel_sr])
+		for b_name: String in ["Scale0", "Scale1", "Scale2", "Minimize", "Quit"]:
+			var b_ctrl := _hud.find_child(b_name, true, false) as Control
+			_expect(b_ctrl != null and b_ctrl.is_visible_in_tree(), "%s：经营页缺少按钮 %s" % [tag, b_name])
+			if b_ctrl != null:
+				_expect(not _hud._scroll.is_ancestor_of(b_ctrl), "%s：按钮 %s 仍在滚动容器内" % [tag, b_name])
+				var b_sr := _ctrl_screen_rect(b_ctrl)
+				_expect(b_sr.position.y >= scroll_sr.end.y - 0.5,
+					"%s：滚动区遮压底部固定按钮 %s (btn_y=%.1f < scroll_end=%.1f)" % [tag, b_name, b_sr.position.y, scroll_sr.end.y])
+				_expect(b_sr.end.y <= panel_sr.end.y - 1.5 and b_sr.end.y <= win_sr.end.y - 1.5 and panel_sr.grow(-0.5).encloses(b_sr),
+					"%s：经营页底部按钮 %s 下缘被面板或窗口裁切 (btn=%s, panel=%s, win=%s)" % [tag, b_name, b_sr, panel_sr, win_sr])
+
+
 func _make_lv5_closed_snapshot() -> Dictionary:
 	var builder := TavernSimulation.new(77)
 	builder.progress.coins = 860
@@ -756,7 +782,7 @@ func _run() -> void:
 			})
 
 	var report := {
-		"version": "v6",
+		"version": "v7",
 		"engine": Engine.get_version_info(),
 		"display_driver": DisplayServer.get_name(),
 		"video_adapter": RenderingServer.get_video_adapter_name(),
@@ -1370,12 +1396,7 @@ func _run() -> void:
 		and not day80_blob.contains("适合收集稀有原料"),
 		"33号高销量(210杯) 80% 缩放白天诊断未如实体现 85%→95%封顶(高10个百分点): " + day80_blob)
 	_expect(_hud._scroll.scroll_vertical == 0, "33号经营页首屏不应发生初始滚动")
-	if DisplayServer.get_name() != "headless":
-		var scroll_sr33 := _ctrl_screen_rect(_hud._scroll)
-		for b_name: String in ["Scale0", "Scale1", "Scale2", "Minimize", "Quit"]:
-			var b_ctrl := _hud.find_child(b_name, true, false) as Control
-			_expect(b_ctrl != null and scroll_sr33.grow(1.5).encloses(_ctrl_screen_rect(b_ctrl)),
-				"33号 80%% 缩放经营页底部按钮 %s 被滚动框裁切 (%s vs %s)" % [b_name, _ctrl_screen_rect(b_ctrl) if b_ctrl else Rect2(), scroll_sr33])
+	_assert_stats_bottom_row_pinned_and_visible("33号80%缩放经营页固定底栏")
 	_assert_no_entrance_occlusion("80%缩放白天清闲经营页33")
 	await _capture_png("screenshots/33_scale_80_midgame_daytime_rules.png")
 	if DisplayServer.get_name() != "headless":
@@ -1439,7 +1460,7 @@ func _run() -> void:
 		{"id": "1080p_dpi125_HiDPI_taskbar60", "usable": Rect2i(0, 0, 1920, 1020), "scales": [0.8, 1.0, 1.2]},
 		{"id": "1080p_dpi150_HiDPI_taskbar72", "usable": Rect2i(0, 0, 1920, 1008), "scales": [0.8, 1.0, 1.2]},
 		{"id": "1080p_dpi125_DWM_1536x824", "usable": Rect2i(0, 0, 1536, 824), "scales": [0.8, 1.0, 1.2], "shot_100": "screenshots/35_dpi125_dwm_1536x224_scale100.png"},
-		{"id": "720p_or_1080p_dpi150_DWM_1280x680", "usable": Rect2i(0, 0, 1280, 680), "scales": [1.0, 1.2]},
+		{"id": "720p_or_1080p_dpi150_DWM_1280x680", "usable": Rect2i(0, 0, 1280, 680), "scales": [0.8, 1.0, 1.2]},
 		{"id": "2K_2560x1440_dpi100_HiDPI", "usable": Rect2i(0, 0, 2560, 1392), "scales": [0.8, 1.0, 1.2], "shot_80": "screenshots/36_2k_2560x299_scale80.png"},
 		{"id": "2K_dpi125_DWM_2048x1104", "usable": Rect2i(0, 0, 2048, 1104), "scales": [0.8, 1.0, 1.2], "shot_80": "screenshots/37_2k_dpi125_dwm_2048x239_scale80.png"},
 	]
@@ -1987,6 +2008,234 @@ func _run() -> void:
 		"scale_80pct_and_narrow_1280_verified": true,
 	}
 
+	# =========================================================================
+	# 演练 9（v7 新增 1280×680 低高度工作区 80%/100%/120% 实机像素笔画 1:1 校验与五页全操作闭环）：
+	# 对应 E2E 实拍 05_lowres_1280_scale80_counter_scaled_ui.png (1280×149 物理像素) 与 06_lowres_1280_scale120.png (1280×224)
+	# =========================================================================
+	await _mount_tavern({}, 1920.0, "10_v7_lowres_1280x680_glyph_parity.cfg")
+	_sim.auto_spawn = false
+	_sim.progress.coins = 5148
+	_sim.progress.business_xp = 1280
+	_sim.progress.served_total = 165
+	_sim.progress.tutorial_step = 5
+	_sim.progress.materials = {
+		"pine_bark": 1248, "goji": 860, "black_pepper": 640,
+		"mint_leaf": 0, "coffee_bean": 0, "smoked_plum": 0,
+	}
+	_sim.progress.recipes.assign(["camp_ale", "pine_lager", "goji_tonic", "pepper_mule", "overtime_fizz", "mint_breeze", "midnight_brew"])
+	_sim.progress.menu.assign(["camp_ale", "overtime_fizz", "mint_breeze"])
+	_sim.buy_table_set()
+	_sim.buy_decor("camp_flags")
+	_sim.assign_cat(1, "bar_1")
+	_hud.pulse_assets()
+
+	# 先在 1920×1040 @ 100% (1920×280 1:1 基准窗口) 采集关键金额、岗位属性与动作按钮的点亮前景像素数
+	var usable_1280_low := Rect2i(0, 0, 1280, 680)
+	_apply_strip_geometry(Rect2i(0, 0, 1920, 1040), 1.0)
+	_hud.show_tab("猫猫")
+	await _settle_frames(2)
+	var lowres_ref_100 := {}
+	if DisplayServer.get_name() != "headless":
+		var img_base100: Image = root.get_texture().get_image()
+		var base_probes := {
+			"wallet_5148": _hud._wallet as Control,
+			"plate_coin_5148": _hud._plate_coin as Control,
+			"craft_label": _find_label_with_prefix(_hud._content, "调酒"),
+			"tidy_label": _find_label_with_prefix(_hud._content, "保洁"),
+			"charm_label": _find_label_with_prefix(_hud._content, "魅力"),
+			"recruit_btn": _hud.find_child("Recruit", true, false) as Control,
+			"bench_btn": _hud.get_node("OpenWorkshop") as Control,
+		}
+		for pk: String in base_probes:
+			var cn := base_probes[pk] as Control
+			_expect(cn != null, "1920×280 基准缺少控件: " + pk)
+			if cn != null:
+				var sr0 := Rect2i(_ctrl_screen_rect(cn).position.round(), _ctrl_screen_rect(cn).size.round())
+				var bg0 := TavernTheme.GOLD if pk == "recruit_btn" else (TavernTheme.DEEP if pk == "plate_coin_5148" else TavernTheme.PANEL)
+				lowres_ref_100[pk] = {"size": sr0.size, "lit": _count_foreground_pixels(img_base100, sr0, bg0)}
+
+	# 切换到 1280×680 工作区 @ 80%（实际物理窗口 1280×149，逻辑画布 2400×280，ui_scale ≈ 1.875×1.879）
+	var geom_low80 := _apply_strip_geometry(usable_1280_low, 0.8)
+	await _settle_frames(2)
+	_expect((geom_low80["rect"] as Rect2i).size == Vector2i(1280, 149),
+		"1280×680 @ 80%% 条带尺寸应保持 1280×149，实际为 %s" % [(geom_low80["rect"] as Rect2i).size])
+	if DisplayServer.get_name() != "headless":
+		_expect(_hud._ultra_compact_panel, "1280×149 物理高度未启用超矮条带紧凑账本模式")
+
+	# 48：猫猫页 —— 像素级逐控件比对 1280×149 物理窗口与 1920×280 100% 窗口的前景笔画像素一致性（杜绝 0.75x 断笔！）
+	_hud.show_tab("猫猫")
+	_hud.pulse_assets()
+	_world.show_reward(46, 18, _sim.layout.shop_bounds().get_center())
+	_world._sales.add_bonus(46, "goji", 1, _sim.layout.shop_bounds().get_center())
+	await _settle_frames(2)
+	if DisplayServer.get_name() != "headless":
+		_expect(_ctrl_screen_rect(_hud._scroll).size.y >= 42.0,
+			"1280×149 猫猫页列表可视物理高度不足 42px: %.1f" % _ctrl_screen_rect(_hud._scroll).size.y)
+	_assert_no_entrance_occlusion("1280x149_80%猫猫页与左叠满堂彩小票_48", true)
+	await _capture_png("screenshots/48_lowres_1280x149_scale80_cats_tab.png")
+
+	var lowres_80_parity := {}
+	if DisplayServer.get_name() != "headless":
+		var img_low80: Image = root.get_texture().get_image()
+		_expect(img_low80.get_size() == Vector2i(1280, 149), "48号图未在真实 1280×149 物理窗口渲染: %s" % [img_low80.get_size()])
+		var low_probes := {
+			"wallet_5148": _hud._wallet as Control,
+			"plate_coin_5148": _hud._plate_coin as Control,
+			"craft_label": _find_label_with_prefix(_hud._content, "调酒"),
+			"tidy_label": _find_label_with_prefix(_hud._content, "保洁"),
+			"charm_label": _find_label_with_prefix(_hud._content, "魅力"),
+			"recruit_btn": _hud.find_child("Recruit", true, false) as Control,
+			"bench_btn": _hud.get_node("OpenWorkshop") as Control,
+		}
+		for pk2: String in low_probes:
+			var c_low := low_probes[pk2] as Control
+			if c_low != null and lowres_ref_100.has(pk2):
+				var sr_low := Rect2i(_ctrl_screen_rect(c_low).position.round(), _ctrl_screen_rect(c_low).size.round())
+				var sz_ref: Vector2i = lowres_ref_100[pk2]["size"]
+				var lit_ref: int = int(lowres_ref_100[pk2]["lit"])
+				var bg_low := TavernTheme.GOLD if pk2 == "recruit_btn" else (TavernTheme.DEEP if pk2 == "plate_coin_5148" else TavernTheme.PANEL)
+				var lit_low: int = _count_foreground_pixels(img_low80, sr_low, bg_low)
+				var parity_r: float = float(lit_low) / float(maxi(1, lit_ref))
+				_expect(absi(sr_low.size.x - sz_ref.x) <= 2 and absi(sr_low.size.y - sz_ref.y) <= 3,
+					"1280×149 (80%%) 控件 %s 物理像素尺寸未保持 1:1 (%s vs 基准 %s)" % [pk2, sr_low.size, sz_ref])
+				_expect(parity_r >= 0.94 and parity_r <= 1.06,
+					"1280×149 (80%%) 控件 %s 字形笔画像素数丢失 (149px=%d vs 280px=%d, parity=%.3f)" % [pk2, lit_low, lit_ref, parity_r])
+				lowres_80_parity[pk2] = {
+					"phys_size_1920x280": str(sz_ref),
+					"phys_size_1280x149": str(sr_low.size),
+					"lit_pixels_1920x280": lit_ref,
+					"lit_pixels_1280x149": lit_low,
+					"stroke_pixel_parity": parity_r,
+				}
+		var ps48 := _ctrl_screen_rect(_hud.get_node("TavernPanel") as Control)
+		_capture_crop_png("crops/crop_48_lowres_1280x149_cats_skills_1to1.png",
+			Rect2i(ps48.position.round(), ps48.size.round()).grow(1))
+
+	# 47：经营页（直接对应 E2E 实拍 05_lowres_1280_scale80_counter_scaled_ui.png 场景！常态首屏零滚动，底部 80%/100%/120%/最小化/保存退出 整行含按钮下缘固定完整可见）
+	_hud.show_tab("经营")
+	_hud.pulse_assets()
+	await _settle_frames(2)
+	_expect(_hud._scroll.scroll_vertical == 0, "1280×149 经营页初始不应滚动")
+	_assert_stats_bottom_row_pinned_and_visible("1280x149_80%常态经营页_47")
+	_assert_no_entrance_occlusion("1280x149_80%经营页_47", true)
+	await _capture_png("screenshots/47_lowres_1280x149_scale80_business_tab.png")
+	if DisplayServer.get_name() != "headless":
+		var ps47 := _ctrl_screen_rect(_hud.get_node("TavernPanel") as Control)
+		_capture_crop_png("crops/crop_47_lowres_1280x149_business_1to1.png",
+			Rect2i(ps47.position.round(), ps47.size.round()).grow(1))
+
+	# 55：在 1280×149 下切换为较长多行告警/白天说明态并滚动内容区，验证仅上方告警与统计区可滚，底部比例与退出整行依然固定完整可见
+	_sim.day_clock = TavernSimulation.NIGHT + 120.0
+	_hud.refresh()
+	await _settle_frames(2)
+	_hud._scroll.scroll_vertical = 9999
+	await _settle_frames(2)
+	_assert_stats_bottom_row_pinned_and_visible("1280x149_80%长说明滚动态经营页_55")
+	_assert_no_entrance_occlusion("1280x149_80%长说明滚动态经营页_55")
+	await _capture_png("screenshots/55_lowres_1280x149_scale80_business_long_alert_scroll.png")
+	_sim.day_clock = 90.0
+	_hud._scroll.scroll_vertical = 0
+	_hud.refresh()
+	await _settle_frames(2)
+
+	# 核验在 1280×149 (80%) 窗口下直接用真实物理鼠标点击固定底栏「120%」按钮，能准确切回 1280×224 (120%)，再切回 80% 继续后续四页验证
+	var lowres_scale_events: Array[float] = []
+	var lowres_scale_cb := func(val: float) -> void:
+		lowres_scale_events.append(val)
+		_apply_strip_geometry(usable_1280_low, val)
+	_hud.scale_requested.connect(lowres_scale_cb)
+	await _click_control_via_window_input(_hud.find_child("Scale2", true, false) as Control, "1280×149(80%)真实鼠标点击固定底栏120%切回1280×224")
+	_expect(not lowres_scale_events.is_empty() and is_equal_approx(lowres_scale_events.back(), 1.2) and is_equal_approx(_sim.display_scale, 1.2),
+		"1280×149(80%) 点击固定底栏 120% 按钮未能切回 1.2 档")
+	if DisplayServer.get_name() != "headless":
+		_expect(root.size == Vector2i(1280, 224), "从 1280×149 点击 120%% 后物理窗口未变为 1280×224 (实际=%s)" % [root.size])
+	_assert_stats_bottom_row_pinned_and_visible("从80%点击切回120%后经营页_1280x224")
+	_assert_no_entrance_occlusion("从80%点击切回120%后经营页_1280x224")
+	await _capture_png("screenshots/56_lowres_1280_clicked_80_back_to_120.png")
+	await _click_control_via_window_input(_hud.find_child("Scale0", true, false) as Control, "1280×224(120%)真实鼠标点击80%切回1280×149")
+	_expect(lowres_scale_events.size() >= 2 and is_equal_approx(lowres_scale_events.back(), 0.8), "从 120% 点击切回 80% 未命中")
+	_hud.scale_requested.disconnect(lowres_scale_cb)
+	await _settle_frames(2)
+
+	# 49：酒单页 —— 1280×149 下真实鼠标点击切页、滚到底点选未上架「深夜冷萃」看全固定详情并真实鼠标点击「上架」
+	await _click_control_via_window_input(_hud.find_child("Tab酒单", true, false) as Control, "1280×149点击酒单页签")
+	_expect(_hud._tab == "酒单", "1280×149 点击酒单页签未生效")
+	if DisplayServer.get_name() != "headless":
+		_expect(_ctrl_screen_rect(_hud._scroll).size.y >= 54.0,
+			"1280×149 酒单页列表可视物理高度不足 54px: %.1f" % _ctrl_screen_rect(_hud._scroll).size.y)
+	_hud._focus_menu_drink = "midnight_brew"
+	_hud._dirty = true
+	_hud.refresh()
+	await _settle_frames(2)
+	_hud._scroll.scroll_vertical = 9999
+	await _settle_frames(2)
+	var brew_btn49 := _hud.find_child("Menu_midnight_brew", true, false) as Button
+	_expect(brew_btn49 != null and brew_btn49.text == "上架", "1280×149 酒单末行深夜冷萃上架键异常")
+	await _click_control_via_window_input(brew_btn49, "1280×149真实鼠标点击上架深夜冷萃")
+	_expect("midnight_brew" in _sim.progress.menu, "1280×149 真实鼠标点击上架深夜冷萃未生效")
+	_assert_no_entrance_occlusion("1280x149_80%酒单滚到底上架_49")
+	await _capture_png("screenshots/49_lowres_1280x149_scale80_menu_scroll_operate.png")
+
+	# 50：研发页 —— 1280×149 下核验 6 种原料库存数字、去布置按钮与配方缺口详情清晰可读无裁切
+	await _click_control_via_window_input(_hud.find_child("Tab研发", true, false) as Control, "1280×149点击研发页签")
+	_expect(_hud._tab == "研发", "1280×149 点击研发页签未生效")
+	if DisplayServer.get_name() != "headless":
+		_expect(_ctrl_screen_rect(_hud._scroll).size.y >= 48.0,
+			"1280×149 研发页列表可视物理高度不足 48px: %.1f" % _ctrl_screen_rect(_hud._scroll).size.y)
+	_assert_no_entrance_occlusion("1280x149_80%研发页_50")
+	await _capture_png("screenshots/50_lowres_1280x149_scale80_research_tab.png")
+
+	# 51：建造页 —— 1280×149 下真实鼠标点击「收起餐桌」→「摆出库存桌」闭环
+	await _click_control_via_window_input(_hud.find_child("Tab建造", true, false) as Control, "1280×149点击建造页签")
+	_expect(_hud._tab == "建造", "1280×149 点击建造页签未生效")
+	if DisplayServer.get_name() != "headless":
+		_expect(_ctrl_screen_rect(_hud._scroll).size.y >= 44.0,
+			"1280×149 建造页列表可视物理高度不足 44px: %.1f" % _ctrl_screen_rect(_hud._scroll).size.y)
+	var tables_before51: int = _sim.layout.sets.size()
+	await _click_control_via_window_input(_hud.find_child("StoreTableSet", true, false) as Control, "1280×149点击收起餐桌")
+	_expect(_sim.layout.sets.size() == tables_before51 - 1 and _sim.stored_table_sets() == 1, "1280×149 点击收起餐桌未生效")
+	_assert_no_entrance_occlusion("1280x149_80%建造收桌后显示摆出库存桌_51")
+	await _capture_png("screenshots/51_lowres_1280x149_scale80_build_store_restore.png")
+	await _click_control_via_window_input(_hud.find_child("PlaceTableSet", true, false) as Control, "1280×149点击摆出库存桌")
+	_expect(_sim.layout.sets.size() == tables_before51 and _sim.stored_table_sets() == 0, "1280×149 点击摆出库存桌未恢复")
+
+	# 52 & 53：1280×680 @ 100%（实际物理窗口 1280×187，ui_scale ≈ 1.50）全五页防遮挡与原生截图
+	var geom_low100 := _apply_strip_geometry(usable_1280_low, 1.0)
+	await _settle_frames(2)
+	_expect((geom_low100["rect"] as Rect2i).size == Vector2i(1280, 187),
+		"1280×680 @ 100%% 条带尺寸应为 1280×187，实际为 %s" % [(geom_low100["rect"] as Rect2i).size])
+	_world.show_reward(52, 20, _sim.layout.shop_bounds().get_center())
+	_world._sales.add_bonus(52, "pine_bark", 1, _sim.layout.shop_bounds().get_center())
+	_hud.pulse_assets()
+	for t_check100: String in ["酒单", "研发", "猫猫", "建造", "经营"]:
+		_hud.show_tab(t_check100)
+		await _settle_frames(2)
+		_assert_no_entrance_occlusion("1280x187_100%%_%s" % t_check100, true)
+		if t_check100 == "猫猫":
+			await _capture_png("screenshots/53_lowres_1280x187_scale100_cats_tab.png")
+		elif t_check100 == "经营":
+			await _capture_png("screenshots/52_lowres_1280x187_scale100_business_and_receipt.png")
+
+	# 54：1280×680 @ 120%（实际物理窗口 1280×224，对应 E2E 06_lowres_1280_scale120.png）全五页防遮挡与原生截图
+	var geom_low120 := _apply_strip_geometry(usable_1280_low, 1.2)
+	await _settle_frames(2)
+	_expect((geom_low120["rect"] as Rect2i).size == Vector2i(1280, 224),
+		"1280×680 @ 120%% 条带尺寸应为 1280×224，实际为 %s" % [(geom_low120["rect"] as Rect2i).size])
+	_hud.pulse_assets()
+	for t_check120: String in ["酒单", "研发", "猫猫", "建造", "经营"]:
+		_hud.show_tab(t_check120)
+		await _settle_frames(2)
+		_assert_no_entrance_occlusion("1280x224_120%%_%s" % t_check120, true)
+		if t_check120 == "经营":
+			await _capture_png("screenshots/54_lowres_1280x224_scale120_business_and_receipt.png")
+
+	report["scenarios"]["v7_lowres_1280x680_all_scales_glyph_parity"] = {
+		"window_80pct": "1280x149",
+		"window_100pct": "1280x187",
+		"window_120pct": "1280x224",
+		"stroke_parity_1280x149_vs_1920x280": lowres_80_parity,
+	}
+
 	_teardown_tavern()
 
 	report["scenarios"]["extreme_scroll_and_narrow"] = {
@@ -2022,7 +2271,7 @@ func _run() -> void:
 			DirAccess.remove_absolute(tmp_dir)
 
 	if _failures.is_empty():
-		print("通过：外场 HUD v6 专项验证共 %d 项断言全部成功（截图 %d 张，1:1局部原图 %d 张，连续帧 %d 帧）。" % [
+		print("通过：外场 HUD v7 专项验证共 %d 项断言全部成功（截图 %d 张，1:1局部原图 %d 张，连续帧 %d 帧）。" % [
 			_checks_passed, _screenshots.size(), _crops.size(), _frames.size()
 		])
 	quit(0 if _failures.is_empty() else 1)

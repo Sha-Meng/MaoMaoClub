@@ -20,7 +20,8 @@ const TAB_ICONS: Array[PixelIcons.Id] = [
 	PixelIcons.Id.BUSINESS,
 ]
 const PANEL_SIZE := Vector2(448.0, 272.0)
-const MIN_PANEL_HEIGHT: float = 196.0
+const MIN_PANEL_HEIGHT: float = 138.0
+const ULTRA_COMPACT_THRESHOLD: float = 204.0
 const TEXT: Color = TavernTheme.TEXT
 const DIM: Color = TavernTheme.MUTED
 const GOOD: Color = TavernTheme.SAGE
@@ -104,6 +105,7 @@ var _header_xp: PixelGauge
 var _header_alert: Label
 var _wallet: Label
 var _pinned: VBoxContainer
+var _pinned_bottom: VBoxContainer
 var _scroll: ScrollContainer
 var _content: VBoxContainer
 var _tab_buttons: Dictionary = {}
@@ -131,8 +133,16 @@ var _focus_cat_uid: int = 0
 var _focus_decor_id: String = ""
 var _reset_scroll_next_build: bool = false
 var _panel_column: VBoxContainer
+var _header_row: HBoxContainer
+var _tabs_row: HBoxContainer
+var _compact_tail_box: HBoxContainer
+var _compact_lv_box: HBoxContainer
+var _compact_lv_lbl: Label
+var _close_btn: Button
 var _target_panel_height: float = PANEL_SIZE.y
 var _compact_panel: bool = false
+var _ultra_compact_panel: bool = false
+var _placed_strip_rects: Array[Rect2] = []
 var _last_win_size: Vector2i = Vector2i.ZERO
 
 
@@ -237,15 +247,37 @@ func _canvas_rect(ctrl: Control) -> Rect2:
 func _apply_panel_density() -> void:
 	if _panel_column == null:
 		return
-	_panel_column.add_theme_constant_override("separation", 2 if _compact_panel else 3)
+	_panel_column.add_theme_constant_override("separation", 1 if _ultra_compact_panel else (2 if _compact_panel else 3))
 	if _pinned != null:
 		_pinned.add_theme_constant_override("separation", 1 if _compact_panel else 2)
 	if _content != null:
 		_content.add_theme_constant_override("separation", 1 if _compact_panel else 2)
+	if _header_row != null and _tabs_row != null and _compact_tail_box != null:
+		if _ultra_compact_panel:
+			_header_row.visible = false
+			if _compact_lv_box != null:
+				_compact_lv_box.visible = true
+			if _compact_tail_box.get_parent() != _tabs_row:
+				_compact_tail_box.get_parent().remove_child(_compact_tail_box)
+				_tabs_row.add_child(_compact_tail_box)
+		else:
+			_header_row.visible = true
+			if _compact_lv_box != null:
+				_compact_lv_box.visible = false
+			if _compact_tail_box.get_parent() != _header_row:
+				_compact_tail_box.get_parent().remove_child(_compact_tail_box)
+				_header_row.add_child(_compact_tail_box)
+	var panel_sb := _panel.get_theme_stylebox("panel") as StyleBox
+	if panel_sb != null:
+		panel_sb.content_margin_top = 2 if _ultra_compact_panel else 4
+		panel_sb.content_margin_bottom = 2 if _ultra_compact_panel else 4
+	if _close_btn != null:
+		_close_btn.custom_minimum_size = Vector2(21, 18) if _ultra_compact_panel else Vector2(24, 20)
 	for key: String in _tab_buttons:
 		var btn := _tab_buttons[key] as Button
 		if btn != null:
-			btn.custom_minimum_size.y = 22.0 if _compact_panel else 24.0
+			btn.custom_minimum_size.y = 18.0 if _ultra_compact_panel else (22.0 if _compact_panel else 24.0)
+	_signature = ""
 
 
 func set_canvas_width(width: float) -> void:
@@ -546,7 +578,13 @@ func _place_strip(strip: PanelContainer, center_x: float, bottom: float) -> floa
 	if strip != _plate and _bench != null and _bench.visible:
 		if Rect2(Vector2(cand_x, cand_y), scaled_strip).intersects(bench_r.grow(2.0)):
 			cand_y = maxf(2.0, bench_r.position.y - scaled_strip.y - 3.0)
+	for prev_r: Rect2 in _placed_strip_rects:
+		if Rect2(Vector2(cand_x, cand_y), scaled_strip).intersects(prev_r.grow(1.0)):
+			var left_alt: float = prev_r.position.x - scaled_strip.x - 6.0
+			if left_alt >= min_left:
+				cand_x = left_alt
 	strip.position = _snap_ui_pos(Vector2(cand_x, cand_y), px)
+	_placed_strip_rects.append(Rect2(strip.position, scaled_strip))
 	return strip.position.y - 2.0
 
 
@@ -593,15 +631,18 @@ func refresh() -> void:
 	for ctrl: Control in [_panel, _plate, _banner, _toast, _bench]:
 		if ctrl != null and ctrl.scale != ui_s:
 			ctrl.scale = ui_s
-	var avail_unscaled_h: float = floorf((size.y - 2.5) / ui_s.y)
+	var avail_unscaled_h: float = floorf((size.y - 1.0) / ui_s.y)
 	_target_panel_height = clampf(minf(PANEL_SIZE.y, avail_unscaled_h), MIN_PANEL_HEIGHT, PANEL_SIZE.y)
 	var want_compact: bool = _target_panel_height < 245.0
-	if want_compact != _compact_panel:
+	var want_ultra: bool = _target_panel_height < ULTRA_COMPACT_THRESHOLD
+	if want_compact != _compact_panel or want_ultra != _ultra_compact_panel:
 		_compact_panel = want_compact
+		_ultra_compact_panel = want_ultra
 		_apply_panel_density()
 	_panel.custom_minimum_size = Vector2(PANEL_SIZE.x, _target_panel_height)
 	_panel.size = Vector2(PANEL_SIZE.x, _target_panel_height)
 
+	_placed_strip_rects.clear()
 	_sync_reopen_tracking()
 	var shop: Rect2 = simulation.layout.shop_bounds()
 	var stack_bottom: float = shop.position.y - 4.0
@@ -625,7 +666,7 @@ func refresh() -> void:
 		var bench_sz := _bench.size * ui_s
 		var scaled_bx := maxf(shop.end.x + 14.0, (plate_r.end.x + 8.0) if _plate.visible else 0.0)
 		var scaled_by := maxf(2.0, shop.position.y - bench_sz.y - 4.0)
-		if _dock_right and panel_open and (shop.end.x + 14.0 + bench_sz.x + 8.0 + panel_w > size.x - 6.0):
+		if _dock_right and panel_open and (scaled_bx + bench_sz.x + 8.0 + panel_w > size.x - 6.0):
 			scaled_bx = maxf(4.0, shop.end.x - bench_sz.x)
 			_bench.position = _snap_ui_pos(Vector2(scaled_bx, scaled_by), px)
 			if _plate.visible and _canvas_rect(_plate).intersects(_canvas_rect(_bench).grow(4.0)):
@@ -674,6 +715,8 @@ func _refresh_panel_header() -> void:
 	var progress: TavernProgress = simulation.progress
 	var lv: int = progress.level()
 	_header_lv.text = "%d级" % lv
+	if _compact_lv_lbl != null:
+		_compact_lv_lbl.text = "%d级" % lv
 	var ceiling: int = progress.xp_ceiling()
 	if ceiling < 0:
 		_header_xp.set_value(1.0, GOLD)
@@ -737,6 +780,7 @@ func _build_panel() -> void:
 	_panel.add_child(column)
 
 	var header := HBoxContainer.new()
+	_header_row = header
 	header.add_theme_constant_override("separation", 5)
 	column.add_child(header)
 	header.add_child(PixelIcons.rect(PixelIcons.Id.STAR, 14))
@@ -747,12 +791,24 @@ func _build_panel() -> void:
 	var spacer := Control.new()
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	header.add_child(spacer)
-	header.add_child(PixelIcons.rect(PixelIcons.Id.COIN, 15))
-	_wallet = _inline_label(header, GOLD)
-	var close_btn := _icon_button("PanelClose", PixelIcons.Id.CLOSE, header, Vector2(24, 20), 14)
+
+	_compact_tail_box = HBoxContainer.new()
+	_compact_tail_box.add_theme_constant_override("separation", 3)
+	header.add_child(_compact_tail_box)
+	_compact_lv_box = HBoxContainer.new()
+	_compact_lv_box.add_theme_constant_override("separation", 2)
+	_compact_lv_box.visible = false
+	_compact_tail_box.add_child(_compact_lv_box)
+	_compact_lv_box.add_child(PixelIcons.rect(PixelIcons.Id.STAR, 13))
+	_compact_lv_lbl = _inline_label(_compact_lv_box, GOLD)
+	_compact_tail_box.add_child(PixelIcons.rect(PixelIcons.Id.COIN, 14))
+	_wallet = _inline_label(_compact_tail_box, GOLD)
+	var close_btn := _icon_button("PanelClose", PixelIcons.Id.CLOSE, _compact_tail_box, Vector2(24, 20), 14)
+	_close_btn = close_btn
 	close_btn.pressed.connect(func() -> void: set_panel_open(false))
 
 	var tabs := HBoxContainer.new()
+	_tabs_row = tabs
 	tabs.add_theme_constant_override("separation", 3)
 	column.add_child(tabs)
 	for idx: int in TABS.size():
@@ -798,6 +854,13 @@ func _build_panel() -> void:
 	_content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_content.add_theme_constant_override("separation", 2)
 	_scroll.add_child(_content)
+
+	_pinned_bottom = VBoxContainer.new()
+	_pinned_bottom.name = "PinnedBottom"
+	_pinned_bottom.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_pinned_bottom.add_theme_constant_override("separation", 1)
+	_pinned_bottom.visible = false
+	column.add_child(_pinned_bottom)
 
 
 func _default_tab() -> String:
@@ -889,7 +952,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 
 func _tab_signature() -> String:
 	var progress: TavernProgress = simulation.progress
-	var density_tag := "|c%d" % int(_compact_panel)
+	var density_tag := "|c%d_u%d" % [int(_compact_panel), int(_ultra_compact_panel)]
 	match _tab:
 		"酒单":
 			return "%s|%s|%s|%d%s" % [progress.recipes, progress.menu, progress.formulas, progress.prosperity_level(), density_tag]
@@ -921,8 +984,13 @@ func _rebuild_tab() -> void:
 	_reset_scroll_next_build = false
 	_clear_children(_pinned)
 	_clear_children(_content)
+	if _pinned_bottom != null:
+		_clear_children(_pinned_bottom)
+		_pinned_bottom.visible = _tab == "经营"
 	_updaters.clear()
 	_pinned.visible = _tab != "经营"
+	if _content != null:
+		_content.add_theme_constant_override("separation", 0 if (_ultra_compact_panel and _tab == "经营") else (1 if _compact_panel else 2))
 	match _tab:
 		"酒单": _build_menu_tab()
 		"研发": _build_research_tab()
@@ -958,34 +1026,43 @@ func _build_menu_tab() -> void:
 	var progress: TavernProgress = simulation.progress
 	_ensure_menu_focus(progress)
 
-	var top := _hbox(_pinned, 5)
-	top.add_child(PixelIcons.rect(PixelIcons.Id.MENU, 14))
-	_inline_label(top, GOLD).text = "在售 %d/%d 款" % [progress.menu.size(), TavernCatalog.MENU_LIMIT]
-	top.add_child(MenuSlotPegs.new(progress.menu.size(), TavernCatalog.MENU_LIMIT))
-	var top_sp := Control.new()
-	top_sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	top.add_child(top_sp)
-	var rule_note := "至少保留 1 款在售" if progress.menu.size() <= 1 else (
-		"已满10款，先下架再换" if progress.menu.size() >= TavernCatalog.MENU_LIMIT else "点选酒款查看详情"
-	)
-	_inline_label(top, WARN if progress.menu.size() >= TavernCatalog.MENU_LIMIT else DIM).text = rule_note
+	if not _ultra_compact_panel:
+		var top := _hbox(_pinned, 5)
+		top.add_child(PixelIcons.rect(PixelIcons.Id.MENU, 14))
+		_inline_label(top, GOLD).text = "在售 %d/%d 款" % [progress.menu.size(), TavernCatalog.MENU_LIMIT]
+		top.add_child(MenuSlotPegs.new(progress.menu.size(), TavernCatalog.MENU_LIMIT))
+		var top_sp := Control.new()
+		top_sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		top.add_child(top_sp)
+		var rule_note := "至少保留 1 款在售" if progress.menu.size() <= 1 else (
+			"已满10款，先下架再换" if progress.menu.size() >= TavernCatalog.MENU_LIMIT else "点选酒款查看详情"
+		)
+		_inline_label(top, WARN if progress.menu.size() >= TavernCatalog.MENU_LIMIT else DIM).text = rule_note
 
 	if not _focus_menu_drink.is_empty():
 		var detail_box := _detail_strip(_pinned)
 		var d_l1 := _inline_label(detail_box, GOLD)
-		var d_l2 := _inline_label(detail_box, TEXT)
-		var d_l3 := _inline_label(detail_box, CYAN)
+		var d_l2 := _inline_label(detail_box, CYAN if _ultra_compact_panel else TEXT)
 		d_l1.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		d_l2.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		d_l3.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		var d_l3: Label = null
+		if not _ultra_compact_panel:
+			d_l3 = _inline_label(detail_box, CYAN)
+			d_l3.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		_updaters.append(func() -> void:
 			_ensure_menu_focus(progress)
 			if _focus_menu_drink.is_empty():
 				return
 			var info: Dictionary = ExteriorHudPresenter.selected_menu_drink_detail(simulation, _focus_menu_drink)
-			d_l1.text = str(info["line1"])
-			d_l2.text = str(info["line2"])
-			d_l3.text = str(info["line3"]))
+			if _ultra_compact_panel:
+				var m_head := "在售%d/%d · %s" % [progress.menu.size(), TavernCatalog.MENU_LIMIT, str(info["line1"]).replace("\n", " ")]
+				d_l1.text = ExteriorHudPresenter.balance_clauses(m_head, 34.5, 5.0)
+				d_l2.text = str(info["line3"])
+			else:
+				d_l1.text = str(info["line1"])
+				d_l2.text = str(info["line2"])
+				if d_l3 != null:
+					d_l3.text = str(info["line3"]))
 
 	_add_hairline(_pinned)
 
@@ -1065,14 +1142,19 @@ func _build_research_tab() -> void:
 	var s_sp := Control.new()
 	s_sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	stock_bar.add_child(s_sp)
+	var pros_notice: Dictionary = ExteriorHudPresenter.research_prosperity_notice(simulation)
+	if _ultra_compact_panel and bool(pros_notice["show"]):
+		var n_btn_inline := _button("ResearchLinkJump", str(pros_notice["jump_label"]), stock_bar)
+		n_btn_inline.custom_minimum_size = Vector2(52, 18)
+		TavernTheme.style_button(n_btn_inline, false, GOLD)
+		n_btn_inline.pressed.connect(_select_tab.bind(str(pros_notice["jump_tab"])))
 	var free_btn := _button("FreeMix", "自由试调", stock_bar)
-	free_btn.custom_minimum_size = Vector2(72, 20)
+	free_btn.custom_minimum_size = Vector2(66 if _ultra_compact_panel else 72, 18 if _ultra_compact_panel else 20)
 	TavernTheme.style_button(free_btn, true, GOLD)
 	free_btn.pressed.connect(research_requested.emit.bind(DrinkTrial.HOUSE[0]))
 
 	# 当高阶原料因繁荣度未到门槛无法产出时，用一句自然中文说清“还差多少繁荣”与“去布置”
-	var pros_notice: Dictionary = ExteriorHudPresenter.research_prosperity_notice(simulation)
-	if bool(pros_notice["show"]):
+	if not _ultra_compact_panel and bool(pros_notice["show"]):
 		var notice_row := _hbox(_pinned, 5)
 		notice_row.add_child(PixelIcons.rect(PixelIcons.Id.SPARKLE, 13))
 		var n_lbl := _inline_label(notice_row, WARN)
@@ -1101,8 +1183,8 @@ func _build_research_tab() -> void:
 			if _focus_research_drink.is_empty():
 				return
 			var rep: Dictionary = ExteriorHudPresenter.selected_recipe_detail(simulation, _focus_research_drink)
-			r_l1.text = str(rep["line1"])
-			r_l2.text = str(rep["line2"])
+			r_l1.text = str(rep["line1"]).replace("\n", " ") if _ultra_compact_panel else str(rep["line1"])
+			r_l2.text = ExteriorHudPresenter.balance_clauses(str(rep["line2"]).replace("\n", " "), 34.0, 5.0) if _ultra_compact_panel else str(rep["line2"])
 			r_l2.add_theme_color_override("font_color", GOOD if bool(rep["ready"]) else TEXT)
 			var j_tab: String = str(rep["jump_tab"])
 			r_jump.visible = not j_tab.is_empty() and j_tab != top_jump_tab
@@ -1228,47 +1310,71 @@ func _build_cats_tab() -> void:
 			WARN if empty_bar_stop else (GOLD if occupant != null else TavernTheme.RIM),
 			1
 		)
-		st_style.content_margin_top = 2
-		st_style.content_margin_bottom = 2
+		st_style.content_margin_top = 1 if _ultra_compact_panel else 2
+		st_style.content_margin_bottom = 1 if _ultra_compact_panel else 2
 		st_style.content_margin_left = 4
 		st_style.content_margin_right = 4
 		slot_card.add_theme_stylebox_override("panel", st_style)
 		slots_row.add_child(slot_card)
-		var s_col := VBoxContainer.new()
-		s_col.add_theme_constant_override("separation", 1)
-		slot_card.add_child(s_col)
-		var s_head := _hbox(s_col, 3)
-		s_head.add_child(PixelIcons.rect(PixelIcons.Id.LOCK if not unlocked else (s_def["icon"] as PixelIcons.Id), 12))
 		var is_empty_unlocked: bool = unlocked and occupant == null
 		var short_slot := "1号窗" if st_id == "bar_0" else ("2号窗" if st_id == "bar_1" else "保洁位")
-		if occupant != null:
-			_inline_label(s_head, TEXT).text = "%s ×%.2f" % [short_slot, occupant.cat.work_speed(str(s_def["skill"]))]
-		else:
-			_inline_label(s_head, TEXT if unlocked else DIM).text = (str(s_def["title"]) + "·空缺") if is_empty_unlocked else str(s_def["title"])
-		var s_body := _hbox(s_col, 3)
-		if not unlocked:
-			_inline_label(s_body, WARN).text = "%d级开放" % int(TavernCatalog.STATIONS[st_id]["level"])
-		elif occupant != null:
-			var ava := TavernIcon.make("cat", occupant.cat.body, 14.0)
-			ava.self_modulate = occupant.cat.tint_color()
-			s_body.add_child(ava)
-			var occ_lbl := _inline_label(s_body, GOLD)
-			occ_lbl.text = occupant.cat.name
-			occ_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			occ_lbl.clip_text = true
-		else:
-			var candidate: TavernCat = ExteriorHudPresenter.pick_candidate_for_station(simulation, st_id, reserved_candidate_uid)
-			if candidate != null:
-				if st_id == "bar_0":
-					reserved_candidate_uid = candidate.uid
-				var q_btn := _button("QuickAssign_" + st_id, "派" + candidate.name, s_body)
-				q_btn.custom_minimum_size = Vector2(0, 19)
-				q_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-				q_btn.clip_text = true
-				TavernTheme.style_button(q_btn, empty_bar_stop, GOLD)
-				q_btn.pressed.connect(_assign_with_feedback.bind(candidate, st_id))
+		var ultra_slot := "1号" if st_id == "bar_0" else ("2号" if st_id == "bar_1" else "保洁")
+		if _ultra_compact_panel:
+			var s_inline := _hbox(slot_card, 3)
+			s_inline.add_child(PixelIcons.rect(PixelIcons.Id.LOCK if not unlocked else (s_def["icon"] as PixelIcons.Id), 12))
+			if not unlocked:
+				_inline_label(s_inline, WARN).text = "%s·%d级开" % [short_slot, int(TavernCatalog.STATIONS[st_id]["level"])]
+			elif occupant != null:
+				var occ_inline := _inline_label(s_inline, GOLD)
+				occ_inline.text = "%s %s" % [ultra_slot, occupant.cat.name]
+				occ_inline.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			else:
-				_inline_label(s_body, WARN if st_id.begins_with("bar") else DIM).text = "暂无空闲猫"
+				var cand_u: TavernCat = ExteriorHudPresenter.pick_candidate_for_station(simulation, st_id, reserved_candidate_uid)
+				if cand_u != null:
+					if st_id == "bar_0":
+						reserved_candidate_uid = cand_u.uid
+					var q_u := _button("QuickAssign_" + st_id, "%s·派%s" % [ultra_slot, cand_u.name], s_inline)
+					q_u.custom_minimum_size = Vector2(0, 17)
+					q_u.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+					q_u.clip_text = true
+					TavernTheme.style_button(q_u, empty_bar_stop, GOLD)
+					q_u.pressed.connect(_assign_with_feedback.bind(cand_u, st_id))
+				else:
+					_inline_label(s_inline, WARN if st_id.begins_with("bar") else DIM).text = "%s·空缺" % short_slot
+		else:
+			var s_col := VBoxContainer.new()
+			s_col.add_theme_constant_override("separation", 1)
+			slot_card.add_child(s_col)
+			var s_head := _hbox(s_col, 3)
+			s_head.add_child(PixelIcons.rect(PixelIcons.Id.LOCK if not unlocked else (s_def["icon"] as PixelIcons.Id), 12))
+			if occupant != null:
+				_inline_label(s_head, TEXT).text = "%s ×%.2f" % [short_slot, occupant.cat.work_speed(str(s_def["skill"]))]
+			else:
+				_inline_label(s_head, TEXT if unlocked else DIM).text = (str(s_def["title"]) + "·空缺") if is_empty_unlocked else str(s_def["title"])
+			var s_body := _hbox(s_col, 3)
+			if not unlocked:
+				_inline_label(s_body, WARN).text = "%d级开放" % int(TavernCatalog.STATIONS[st_id]["level"])
+			elif occupant != null:
+				var ava := TavernIcon.make("cat", occupant.cat.body, 14.0)
+				ava.self_modulate = occupant.cat.tint_color()
+				s_body.add_child(ava)
+				var occ_lbl := _inline_label(s_body, GOLD)
+				occ_lbl.text = occupant.cat.name
+				occ_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+				occ_lbl.clip_text = true
+			else:
+				var candidate: TavernCat = ExteriorHudPresenter.pick_candidate_for_station(simulation, st_id, reserved_candidate_uid)
+				if candidate != null:
+					if st_id == "bar_0":
+						reserved_candidate_uid = candidate.uid
+					var q_btn := _button("QuickAssign_" + st_id, "派" + candidate.name, s_body)
+					q_btn.custom_minimum_size = Vector2(0, 19)
+					q_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+					q_btn.clip_text = true
+					TavernTheme.style_button(q_btn, empty_bar_stop, GOLD)
+					q_btn.pressed.connect(_assign_with_feedback.bind(candidate, st_id))
+				else:
+					_inline_label(s_body, WARN if st_id.begins_with("bar") else DIM).text = "暂无空闲猫"
 
 	# 名册规模、待机揽客/伴坐小费与招募新猫准确费用说明
 	var rec_row := _hbox(_pinned, 4)
@@ -1428,30 +1534,35 @@ func _build_build_tab() -> void:
 	p_line1.add_child(PixelIcons.rect(PixelIcons.Id.DRAG_LR, 13))
 	_inline_label(p_line1, DIM).text = "可拖动"
 
-	var pros_res_lbl := _inline_label(_pinned, CYAN)
-	pros_res_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var pros_res_lbl: Label = null
+	if not _ultra_compact_panel:
+		pros_res_lbl = _inline_label(_pinned, CYAN)
+		pros_res_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 
 	_updaters.append(func() -> void:
 		var rep: Dictionary = ExteriorHudPresenter.prosperity_milestone_report(progress)
 		pros_prog_lbl.text = str(rep["progress_text"])
 		pros_bar.set_value(float(rep["ratio"]), GOLD if int(rep["next"]) < 0 else CYAN)
-		pros_res_lbl.text = str(rep["result_text"])
-		pros_res_lbl.add_theme_color_override("font_color", GOLD if int(rep["next"]) < 0 else CYAN))
+		if pros_res_lbl != null:
+			pros_res_lbl.text = str(rep["result_text"])
+			pros_res_lbl.add_theme_color_override("font_color", GOLD if int(rep["next"]) < 0 else CYAN))
 
-	_add_hairline(_pinned)
+	if not _ultra_compact_panel:
+		_add_hairline(_pinned)
 
 	# 2. 露台餐桌行（买桌、摆出库存、换外观、占座禁收一目了然）
 	var set_ids: Array[String] = layout.set_ids()
 	var active_set_id: String = selected_id if layout.sets.has(selected_id) else (set_ids[0] if not set_ids.is_empty() else "")
 	var active_look: int = int(layout.sets[active_set_id]["look"]) if not active_set_id.is_empty() else 0
 
-	var t_line1 := _hbox(_pinned, 4)
-	t_line1.add_child(TavernIcon.make("table", str(active_look), 18.0))
+	var t_line1 := _hbox(_pinned, 3 if _ultra_compact_panel else 4)
+	t_line1.add_child(TavernIcon.make("table", str(active_look), 16.0 if _ultra_compact_panel else 18.0))
 	var table_count := _inline_label(t_line1, TEXT)
 	for idx: int in set_ids.size():
 		var sid: String = set_ids[idx]
-		var pick_btn := _button("Pick_" + sid, "%d号桌" % (idx + 1), t_line1)
-		pick_btn.custom_minimum_size = Vector2(44, 19)
+		var pick_lbl := ("%d号" % (idx + 1)) if _ultra_compact_panel else ("%d号桌" % (idx + 1))
+		var pick_btn := _button("Pick_" + sid, pick_lbl, t_line1)
+		pick_btn.custom_minimum_size = Vector2(34, 18) if _ultra_compact_panel else Vector2(44, 19)
 		TavernTheme.style_button(pick_btn, sid == active_set_id, GOLD if sid == active_set_id else TavernTheme.RIM)
 		pick_btn.pressed.connect(func() -> void:
 			selected_id = sid
@@ -1462,14 +1573,14 @@ func _build_build_tab() -> void:
 	t_line1.add_child(t_sp)
 
 	var place := _button("PlaceTableSet", "", t_line1)
-	place.custom_minimum_size = Vector2(88, 20)
+	place.custom_minimum_size = Vector2(76, 18) if _ultra_compact_panel else Vector2(88, 20)
 	place.pressed.connect(func() -> void:
 		selected_id = simulation.place_table_set()
 		world.selected_id = selected_id
 		_edited())
 
 	var buy := _button("BuyTableSet", "", t_line1)
-	buy.custom_minimum_size = Vector2(96, 20)
+	buy.custom_minimum_size = Vector2(84, 18) if _ultra_compact_panel else Vector2(96, 20)
 	buy.pressed.connect(func() -> void:
 		selected_id = simulation.buy_table_set()
 		world.selected_id = selected_id
@@ -1478,24 +1589,26 @@ func _build_build_tab() -> void:
 	var cap_note := _inline_label(t_line1, DIM)
 
 	if not active_set_id.is_empty():
-		var t_line2 := _hbox(_pinned, 5)
-		var look_info: Dictionary = TavernCatalog.TABLE_LOOKS[active_look]
-		var tip_pct := roundi(float(look_info["tip"]) * 100.0)
-		var look_lbl := _inline_label(t_line2, DIM)
-		look_lbl.text = "桌椅外观：%s%s" % [str(look_info["name"]), ("（离店小费+%d%%）" % tip_pct) if tip_pct > 0 else "（基础款）"]
-		look_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		look_lbl.clip_text = true
+		var t_line2: HBoxContainer = t_line1 if _ultra_compact_panel else _hbox(_pinned, 5)
+		if not _ultra_compact_panel:
+			var look_info: Dictionary = TavernCatalog.TABLE_LOOKS[active_look]
+			var tip_pct := roundi(float(look_info["tip"]) * 100.0)
+			var look_lbl := _inline_label(t_line2, DIM)
+			look_lbl.text = "桌椅外观：%s%s" % [str(look_info["name"]), ("（离店小费+%d%%）" % tip_pct) if tip_pct > 0 else "（基础款）"]
+			look_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			look_lbl.clip_text = true
 
 		var max_look: int = progress.max_table_look()
-		var cycle := _button("CycleLook", "切换外观" if max_look > 0 else "满25繁荣换装", t_line2)
-		cycle.custom_minimum_size = Vector2(64 if max_look > 0 else 86, 19)
+		var cyc_txt := ("换外观" if max_look > 0 else "25繁换装") if _ultra_compact_panel else ("切换外观" if max_look > 0 else "满25繁荣换装")
+		var cycle := _button("CycleLook", cyc_txt, t_line2)
+		cycle.custom_minimum_size = (Vector2(50, 18) if max_look > 0 else Vector2(64, 18)) if _ultra_compact_panel else Vector2(64 if max_look > 0 else 86, 19)
 		cycle.disabled = max_look == 0
 		cycle.pressed.connect(func() -> void:
 			simulation.set_table_look(active_set_id, (active_look + 1) % (progress.max_table_look() + 1))
 			_edited())
 
 		var store := _button("StoreTableSet", "", t_line2)
-		store.custom_minimum_size = Vector2(82, 19)
+		store.custom_minimum_size = Vector2(74, 18) if _ultra_compact_panel else Vector2(82, 19)
 		store.pressed.connect(func() -> void:
 			if simulation.store_table_set(active_set_id):
 				selected_id = ""
@@ -1517,7 +1630,7 @@ func _build_build_tab() -> void:
 	_updaters.append(func() -> void:
 		var cap: int = progress.max_table_sets()
 		var stored: int = simulation.stored_table_sets()
-		table_count.text = "餐桌 %d/%d套（%d座）" % [layout.sets.size(), cap, layout.sets.size() * 2]
+		table_count.text = ("餐桌%d/%d套" % [layout.sets.size(), cap]) if _ultra_compact_panel else ("餐桌 %d/%d套（%d座）" % [layout.sets.size(), cap, layout.sets.size() * 2])
 		table_count.add_theme_color_override("font_color", WARN if layout.sets.is_empty() else TEXT)
 		place.visible = stored > 0
 		if place.visible:
@@ -1530,7 +1643,7 @@ func _build_build_tab() -> void:
 			buy.disabled = not ok_buy
 			buy.text = ("买新桌 %d金" % cost) if ok_buy else ("还差 %d金" % (cost - progress.coins))
 			TavernTheme.style_button(buy, ok_buy, GOLD if ok_buy else WARN)
-		cap_note.visible = not place.visible and not buy.visible
+		cap_note.visible = (not _ultra_compact_panel) and not place.visible and not buy.visible
 		if cap_note.visible:
 			cap_note.text = "3级开放第3桌" if cap < 3 else ("5级开放第4桌" if cap < 4 else "已摆满4桌"))
 
@@ -1654,7 +1767,8 @@ func _build_stats_tab() -> void:
 	lamp_row.add_child(PixelIcons.rect(PixelIcons.Id.COIN, 13))
 	var rev_lbl := _inline_label(lamp_row, TEXT)
 
-	_add_hairline(_content)
+	if not _ultra_compact_panel:
+		_add_hairline(_content)
 
 	# 3. 三块木板纯状态行（客流 / 出杯 / 座位，清爽无嵌套方框、无重复按钮）
 	var planks := [
@@ -1729,7 +1843,8 @@ func _build_stats_tab() -> void:
 		plank_vals[2].text = str(s_info["text"])
 		plank_vals[2].add_theme_color_override("font_color", WARN if (hl == "seat" or not bool(s_info["formed"])) else TEXT))
 
-	_add_hairline(_content)
+	if not _ultra_compact_panel:
+		_add_hairline(_content)
 
 	# 4. 昼夜状态（如实展示白天掉率与出杯加成）与窗口缩放/最小化/保存退出
 	var day_row := _hbox(_content, 5)
@@ -1753,12 +1868,14 @@ func _build_stats_tab() -> void:
 			time_lbl.text = "白天 %s（%s）" % [clock_short(), ExteriorHudPresenter.daytime_rule_summary(progress)]
 		skip.visible = not night_now)
 
-	var win_row := _hbox(_content, 4)
+	_add_hairline(_pinned_bottom)
+	var win_btn_h: float = 17.0 if _ultra_compact_panel else 20.0
+	var win_row := _hbox(_pinned_bottom, 4)
 	_inline_label(win_row, DIM).text = "画面比例"
 	for index: int in range(SCALES.size()):
 		var active_s := is_equal_approx(simulation.display_scale, SCALES[index])
 		var choice: Button = _button("Scale%d" % index, "%d%%" % roundi(SCALES[index] * 100.0), win_row)
-		choice.custom_minimum_size = Vector2(40, 20)
+		choice.custom_minimum_size = Vector2(40, win_btn_h)
 		TavernTheme.style_button(choice, active_s, GOLD if active_s else TavernTheme.RIM)
 		choice.pressed.connect(func() -> void:
 			simulation.display_scale = SCALES[index]
@@ -1769,11 +1886,11 @@ func _build_stats_tab() -> void:
 	win_row.add_child(w_sp)
 
 	var min_btn := _button("Minimize", "最小化", win_row)
-	min_btn.custom_minimum_size = Vector2(52, 20)
+	min_btn.custom_minimum_size = Vector2(52, win_btn_h)
 	min_btn.pressed.connect(func() -> void: minimize_requested.emit())
 
 	var quit_btn := _button("Quit", "保存退出", win_row)
-	quit_btn.custom_minimum_size = Vector2(64, 20)
+	quit_btn.custom_minimum_size = Vector2(64, win_btn_h)
 	TavernTheme.style_button(quit_btn, false, WARN)
 	quit_btn.pressed.connect(func() -> void: quit_requested.emit())
 
@@ -1798,8 +1915,8 @@ func _detail_strip(parent: Node = null) -> VBoxContainer:
 	flat.anti_aliasing = false
 	flat.content_margin_left = 6
 	flat.content_margin_right = 5
-	flat.content_margin_top = 2 if _compact_panel else 3
-	flat.content_margin_bottom = 2 if _compact_panel else 3
+	flat.content_margin_top = 1 if _ultra_compact_panel else (2 if _compact_panel else 3)
+	flat.content_margin_bottom = 1 if _ultra_compact_panel else (2 if _compact_panel else 3)
 	wrap.add_theme_stylebox_override("panel", flat)
 	host.add_child(wrap)
 	var col := VBoxContainer.new()
@@ -1817,8 +1934,8 @@ func _selectable_row_dynamic(is_focused: Callable, is_active: Callable, on_pick:
 	flat.border_width_bottom = 1
 	flat.content_margin_left = 5
 	flat.content_margin_right = 10
-	flat.content_margin_top = 2
-	flat.content_margin_bottom = 2
+	flat.content_margin_top = 1 if _ultra_compact_panel else 2
+	flat.content_margin_bottom = 1 if _ultra_compact_panel else 2
 	wrap.add_theme_stylebox_override("panel", flat)
 	var sync_style := func() -> void:
 		var f: bool = bool(is_focused.call())
@@ -1860,7 +1977,7 @@ func _button(id: String, text: String, parent: Node) -> Button:
 	var result := Button.new()
 	result.name = id
 	result.text = text
-	result.custom_minimum_size.y = 19.0 if _compact_panel else 20.0
+	result.custom_minimum_size.y = 18.0 if _ultra_compact_panel else (19.0 if _compact_panel else 20.0)
 	result.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	result.add_theme_font_size_override("font_size", 12)
 	TavernTheme.style_button(result, false, TavernTheme.RIM)

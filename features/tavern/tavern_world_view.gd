@@ -81,7 +81,7 @@ func _physical_scale() -> Vector2:
 func _overlay_ui_scale() -> Vector2:
 	var px := _physical_scale()
 	if px.y < 0.99 or px.x < 0.99:
-		var max_z: float = (TavernLayout.HEIGHT - 4.0) / 196.0
+		var max_z: float = (TavernLayout.HEIGHT - 4.0) / 136.0
 		return Vector2(clampf(1.0 / maxf(0.1, px.x), 1.0, max_z), clampf(1.0 / maxf(0.1, px.y), 1.0, max_z))
 	return Vector2.ONE
 
@@ -92,7 +92,8 @@ func _snap_overlay_pos(p: Vector2) -> Vector2:
 
 
 func _sync_sales_constraints() -> void:
-	_sales.set_layout_constraints(size.x, _panel_block, _overlay_ui_scale(), _physical_scale())
+	var c_rect: Rect2 = object_bounds(CLEANING) if simulation != null else Rect2()
+	_sales.set_layout_constraints(size.x, _panel_block, _overlay_ui_scale(), _physical_scale(), c_rect)
 
 
 func set_canvas_width(width: float) -> void:
@@ -125,7 +126,9 @@ func active_door_sign_rect() -> Rect2:
 	var ui_s := _overlay_ui_scale()
 	var scaled_sz := Vector2(46.0, 20.0) * ui_s
 	var shop_origin: Vector2 = simulation.layout.shop_bounds().position.round()
-	var plaque_pos := _snap_overlay_pos(shop_origin + Vector2(68.0, 146.0) - scaled_sz * 0.5)
+	var raw_pos := shop_origin + Vector2(68.0, 146.0) - scaled_sz * 0.5
+	raw_pos.y = minf(raw_pos.y, size.y - scaled_sz.y - 2.0)
+	var plaque_pos := _snap_overlay_pos(raw_pos)
 	return Rect2(plaque_pos, scaled_sz).grow(1.0)
 
 
@@ -1032,7 +1035,9 @@ func _draw_door_sign(origin: Vector2) -> void:
 	var base_sz := Vector2(46.0, 20.0)
 	var scaled_sz := base_sz * ui_s
 	var door_center := origin + Vector2(68.0, 146.0)
-	var plaque_pos := _snap_overlay_pos(door_center - scaled_sz * 0.5)
+	var raw_plaque := door_center - scaled_sz * 0.5
+	raw_plaque.y = minf(raw_plaque.y, size.y - scaled_sz.y - 2.0)
+	var plaque_pos := _snap_overlay_pos(raw_plaque)
 	draw_set_transform(plaque_pos, 0.0, ui_s)
 	var plaque := Rect2(Vector2.ZERO, base_sz)
 	draw_rect(plaque.grow(1), Color("120e24"))

@@ -24,16 +24,18 @@ class Receipt:
 
 var _receipts: Array[Receipt] = []
 var _panel_block: Rect2 = Rect2()
+var _clean_block: Rect2 = Rect2()
 var _canvas_width: float = TavernLayout.DEFAULT_WIDTH
 var _ui_scale: Vector2 = Vector2.ONE
 var _px_scale: Vector2 = Vector2.ONE
 
 
-func set_layout_constraints(canvas_width: float, panel_rect: Rect2, ui_scale: Vector2 = Vector2.ONE, px_scale: Vector2 = Vector2.ONE) -> void:
+func set_layout_constraints(canvas_width: float, panel_rect: Rect2, ui_scale: Vector2 = Vector2.ONE, px_scale: Vector2 = Vector2.ONE, clean_rect: Rect2 = Rect2()) -> void:
 	_canvas_width = maxf(320.0, canvas_width)
 	_panel_block = panel_rect
 	_ui_scale = Vector2(maxf(1.0, ui_scale.x), maxf(1.0, ui_scale.y))
 	_px_scale = Vector2(maxf(0.1, px_scale.x), maxf(0.1, px_scale.y))
+	_clean_block = clean_rect
 
 
 func _snap_pos(p: Vector2) -> Vector2:
@@ -99,19 +101,27 @@ func add_bounds(origin: Vector2, rects: Array[Rect2]) -> void:
 func _ticket_origin(origin: Vector2, index: int) -> Vector2:
 	var sz: Vector2 = _ticket_size(_receipts[index])
 	var step_y: float = (RECEIPT.size.y + 12.0) * _ui_scale.y
-	var lift_y: float = maxf(0.0, (_ui_scale.y - 1.2) * 110.0)
-	var y: float = maxf(4.0, origin.y + RECEIPT.position.y - lift_y) + float(index) * step_y
+	var max_y: float = maxf(4.0, TavernLayout.HEIGHT - sz.y - 4.0)
+	var right_y: float = clampf(origin.y + RECEIPT.position.y + float(index) * step_y, 4.0, max_y)
 	var right_x: float = origin.x + RECEIPT.position.x
-	var right_candidate := Rect2(Vector2(right_x, y), sz)
+	var right_candidate := Rect2(Vector2(right_x, right_y), sz)
 	var blocked_on_right: bool = (right_candidate.end.x > _canvas_width - 4.0) or (
 		_panel_block.size.x > 0.0 and _panel_block.intersects(right_candidate.grow(2.0))
 	)
 	if blocked_on_right:
+		var clean_top: float = _clean_block.position.y if _clean_block.size.y > 0.0 else (TavernLayout.GROUND - TavernPropArt.CLEANING_HEIGHT)
+		var clean_left: float = _clean_block.position.x if _clean_block.size.x > 0.0 else (origin.x - 44.0 - TavernLayout.CLEAN_HALF)
 		var left_x: float = maxf(4.0, origin.x - sz.x - 12.0)
-		var left_candidate := Rect2(Vector2(left_x, y), sz)
+		var left_y: float = clampf(origin.y + RECEIPT.position.y + float(index) * step_y, 4.0, max_y)
+		if left_y + sz.y > clean_top - 4.0 and left_x + sz.x > clean_left - 4.0:
+			if clean_left - sz.x - 8.0 >= 4.0:
+				left_x = clean_left - sz.x - 8.0
+			else:
+				left_y = clampf(clean_top - sz.y - 6.0 - float(1 - index) * step_y, 4.0, max_y)
+		var left_candidate := Rect2(Vector2(left_x, left_y), sz)
 		if _panel_block.size.x <= 0.0 or not _panel_block.intersects(left_candidate.grow(2.0)):
-			return _snap_pos(Vector2(left_x, y))
-	return _snap_pos(Vector2(clampf(right_x, 4.0, maxf(4.0, _canvas_width - sz.x - 4.0)), y))
+			return _snap_pos(Vector2(left_x, left_y))
+	return _snap_pos(Vector2(clampf(right_x, 4.0, maxf(4.0, _canvas_width - sz.x - 4.0)), right_y))
 
 
 ## 门楣五盏赛博猫爪集章霓虹灯。第五杯成交后，灯带短暂全亮再开始新一轮。
