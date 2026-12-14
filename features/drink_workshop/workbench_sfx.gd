@@ -1,9 +1,9 @@
 extends Node
 class_name WorkbenchSfx
 
-## 轻量多声道程序化调酒与弹性交互音效，纯内存合成，无外部音频依赖。
+## 轻量多声道程序化调酒与器物文书音效，纯内存合成，无外部音频依赖。
 const MIX_RATE: int = 22050
-const POOL_SIZE: int = 5
+const POOL_SIZE: int = 6
 const PENTATONIC: Array[float] = [1.0, 1.122, 1.260, 1.498, 1.682, 2.0]
 
 var _players: Array[AudioStreamPlayer] = []
@@ -29,6 +29,10 @@ func _ready() -> void:
 	_streams[&"bell"] = _make_wave(0.36, _wave_bell)
 	_streams[&"fanfare"] = _make_wave(0.42, _wave_fanfare)
 	_streams[&"rinse"] = _make_wave(0.20, _wave_rinse)
+	_streams[&"undo"] = _make_wave(0.12, _wave_undo)
+	_streams[&"warn"] = _make_wave(0.14, _wave_warn)
+	_streams[&"stamp"] = _make_wave(0.18, _wave_stamp)
+	_streams[&"page"] = _make_wave(0.10, _wave_page)
 
 
 func _exit_tree() -> void:
@@ -128,3 +132,27 @@ func _wave_rinse(t: float, _dur: float) -> float:
 	var splash := sin(t * 2600.0 + cos(t * 890.0) * 4.0) * 0.42
 	var drop := sin(t * TAU * lerpf(620.0, 240.0, clampf(t * 5.0, 0.0, 1.0))) * 0.5
 	return (splash + drop) * exp(-12.0 * t)
+
+
+func _wave_undo(t: float, _dur: float) -> float:
+	var freq := lerpf(680.0, 310.0, clampf(t * 10.0, 0.0, 1.0))
+	return sin(t * TAU * freq) * exp(-18.0 * t) * 0.72
+
+
+func _wave_warn(t: float, _dur: float) -> float:
+	var hit := 0.0 if (t > 0.055 and t < 0.070) else 1.0
+	var local_t := t if t < 0.065 else (t - 0.070)
+	var freq := 260.0 if t < 0.065 else 210.0
+	return hit * (sin(local_t * TAU * freq) + 0.35 * sin(local_t * TAU * freq * 2.0)) * exp(-28.0 * maxf(0.0, local_t)) * 0.76
+
+
+func _wave_stamp(t: float, _dur: float) -> float:
+	var thump := sin(t * TAU * lerpf(185.0, 78.0, clampf(t * 14.0, 0.0, 1.0))) * exp(-19.0 * t) * 0.85
+	var paper := sin(t * 3400.0 + sin(t * 910.0) * 2.2) * exp(-46.0 * t) * 0.35
+	return thump + paper
+
+
+func _wave_page(t: float, _dur: float) -> float:
+	var rustle := sin(t * 3900.0 + cos(t * 1240.0) * 3.8) * 0.48
+	var sweep := sin(t * TAU * lerpf(420.0, 780.0, clampf(t * 10.0, 0.0, 1.0))) * 0.32
+	return (rustle + sweep) * exp(-22.0 * t)
