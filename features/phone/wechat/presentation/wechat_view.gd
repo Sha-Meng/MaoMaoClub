@@ -25,6 +25,8 @@ var _tab: Tab = Tab.MESSAGES
 var _selected_contact_id: StringName = &""
 var _scroll_positions: Dictionary[int, int] = {}
 var _tab_bar: HBoxContainer
+var _chat_header: HBoxContainer
+var _composer_bar: HBoxContainer
 var _scroll: ScrollContainer
 var _list: VBoxContainer
 var _tabs: Array[Button] = []
@@ -73,6 +75,8 @@ func submit_chat_text(text: String) -> bool:
 		return false
 	var sent := _service.send_player_message(_selected_contact_id, text) != null
 	if sent:
+		if _chat_input != null:
+			_chat_input.text = ""
 		_scroll_conversation_to_bottom()
 	return sent
 
@@ -131,6 +135,11 @@ func _build_ui() -> void:
 		_tab_bar.add_child(button)
 		_tabs.append(button)
 
+	_chat_header = HBoxContainer.new()
+	_chat_header.visible = false
+	_chat_header.add_theme_constant_override("separation", 6)
+	root.add_child(_chat_header)
+
 	_scroll = ScrollContainer.new()
 	TavernTheme.style_scroll(_scroll)
 	_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -141,17 +150,43 @@ func _build_ui() -> void:
 	_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_list.add_theme_constant_override("separation", 6)
 	_scroll.add_child(_list)
+
+	_composer_bar = HBoxContainer.new()
+	_composer_bar.visible = false
+	_composer_bar.custom_minimum_size = Vector2(0, 36)
+	_composer_bar.add_theme_constant_override("separation", 5)
+	_chat_input = LineEdit.new()
+	_chat_input.placeholder_text = "..."
+	_chat_input.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_chat_input.max_length = 280
+	PIXEL_THEME.style_line_edit(_chat_input)
+	_chat_input.text_submitted.connect(func(text: String) -> void: submit_chat_text(text))
+	_composer_bar.add_child(_chat_input)
+	var send := Button.new()
+	send.custom_minimum_size = Vector2(40, 34)
+	PIXEL_THEME.style_button(send, PIXEL_THEME.WECHAT_GREEN)
+	var s_center := CenterContainer.new()
+	s_center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	s_center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	s_center.add_child(PixelIcons.rect(PixelIcons.Id.SEND, 18))
+	send.add_child(s_center)
+	send.pressed.connect(func() -> void: submit_chat_text(_chat_input.text if _chat_input != null else ""))
+	_composer_bar.add_child(send)
+	root.add_child(_composer_bar)
 	_render()
 
 
 func _render() -> void:
-	_chat_input = null
 	for child: Node in _list.get_children():
 		_list.remove_child(child)
 		child.queue_free()
 	var in_chat := not _selected_contact_id.is_empty()
 	if _tab_bar != null:
 		_tab_bar.visible = not in_chat
+	if _chat_header != null:
+		_chat_header.visible = in_chat
+	if _composer_bar != null:
+		_composer_bar.visible = in_chat
 	for index: int in range(_tabs.size()):
 		var active := not in_chat and index == _tab
 		_tabs[index].disabled = active
@@ -229,10 +264,10 @@ func _render_messages() -> void:
 
 
 func _render_conversation() -> void:
+	for child: Node in _chat_header.get_children():
+		_chat_header.remove_child(child)
+		child.queue_free()
 	var contact := _service.get_contact(_selected_contact_id)
-	# 顶部会话条：[←] [头像] 名字
-	var header_bar := HBoxContainer.new()
-	header_bar.add_theme_constant_override("separation", 6)
 	var back := Button.new()
 	back.custom_minimum_size = Vector2(34, 28)
 	PIXEL_THEME.style_button(back, PIXEL_THEME.COPPER)
@@ -242,61 +277,42 @@ func _render_conversation() -> void:
 	b_center.add_child(PixelIcons.rect(PixelIcons.Id.BACK, 16))
 	back.add_child(b_center)
 	back.pressed.connect(func() -> void: _selected_contact_id = &""; _render())
-	header_bar.add_child(back)
+	_chat_header.add_child(back)
 	if contact != null:
 		var av := _picture(contact.avatar_id, Vector2(24, 24))
 		if av != null:
-			header_bar.add_child(av)
-		header_bar.add_child(_pixel_label(contact.display_name, PIXEL_THEME.GOLD))
-	_list.add_child(header_bar)
+			_chat_header.add_child(av)
+		_chat_header.add_child(_pixel_label(contact.display_name, PIXEL_THEME.GOLD))
 
 	var count := 0
 	for message: WechatMessageInstance in _service.state.messages:
 		if message.author_id != _selected_contact_id:
 			continue
 		var wrap := HBoxContainer.new()
+		wrap.add_theme_constant_override("separation", 6)
 		wrap.alignment = BoxContainer.ALIGNMENT_END if message.from_player else BoxContainer.ALIGNMENT_BEGIN
+		if not message.from_player and contact != null:
+			var mini_av := _picture(contact.avatar_id, Vector2(22, 22))
+			if mini_av != null:
+				mini_av.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+				wrap.add_child(mini_av)
 		var bubble := PanelContainer.new()
-		bubble.custom_minimum_size = Vector2(180, 0)
-		bubble.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		bubble.add_theme_stylebox_override(
 			"panel",
-			PIXEL_THEME.panel(Color("284c45"), PIXEL_THEME.WECHAT_GREEN, 1)
+			PIXEL_THEME.panel(Color("244a42"), PIXEL_THEME.WECHAT_GREEN, 1)
 			if message.from_player
 			else PIXEL_THEME.panel(PIXEL_THEME.PANEL_RAISED, PIXEL_THEME.WOOD, 1)
 		)
+		var max_w := mini(216, maxi(48, message.text.length() * 13 + 16))
 		var label := _pixel_label(message.text, PIXEL_THEME.CREAM)
+		label.custom_minimum_size.x = max_w
 		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT if message.from_player else HORIZONTAL_ALIGNMENT_LEFT
 		bubble.add_child(label)
 		wrap.add_child(bubble)
 		_list.add_child(wrap)
 		count += 1
 	if count == 0:
 		_add_empty_icon(PixelIcons.Id.WECHAT)
-
-	var composer := HBoxContainer.new()
-	composer.custom_minimum_size = Vector2(0, 36)
-	composer.add_theme_constant_override("separation", 5)
-	_chat_input = LineEdit.new()
-	_chat_input.placeholder_text = "..."
-	_chat_input.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_chat_input.max_length = 280
-	PIXEL_THEME.style_line_edit(_chat_input)
-	_chat_input.text_submitted.connect(func(text: String) -> void: submit_chat_text(text))
-	composer.add_child(_chat_input)
-
-	var send := Button.new()
-	send.custom_minimum_size = Vector2(40, 34)
-	PIXEL_THEME.style_button(send, PIXEL_THEME.WECHAT_GREEN)
-	var s_center := CenterContainer.new()
-	s_center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	s_center.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	s_center.add_child(PixelIcons.rect(PixelIcons.Id.SEND, 18))
-	send.add_child(s_center)
-	send.pressed.connect(func() -> void: submit_chat_text(_chat_input.text if _chat_input != null else ""))
-	composer.add_child(send)
-	_list.add_child(composer)
 
 
 func _render_contacts() -> void:

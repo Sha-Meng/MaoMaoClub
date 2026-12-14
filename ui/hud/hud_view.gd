@@ -333,8 +333,10 @@ func _place_strip(strip: PanelContainer, center_x: float, bottom: float) -> floa
 	strip.reset_size()
 	var strip_size: Vector2 = strip.get_combined_minimum_size()
 	strip.size = strip_size
+	var min_left := (_panel.position.x + PANEL_SIZE.x + 8.0) if panel_open else 4.0
+	var max_left := maxf(min_left, size.x - strip_size.x - 4.0)
 	strip.position = Vector2(
-		roundf(clampf(center_x - strip_size.x * 0.5, 4.0, maxf(4.0, size.x - strip_size.x - 4.0))),
+		roundf(clampf(center_x - strip_size.x * 0.5, min_left, max_left)),
 		roundf(maxf(2.0, bottom - strip_size.y))
 	)
 	return strip.position.y - 3.0
@@ -371,6 +373,7 @@ func refresh() -> void:
 	var shop: Rect2 = simulation.layout.shop_bounds()
 	var stack_bottom: float = shop.position.y - 4.0
 	var clear_view: bool = _carrying_cat()
+	_panel.position = Vector2(roundf(clampf(shop.position.x - PANEL_SIZE.x - 10.0, 6.0, maxf(6.0, size.x - PANEL_SIZE.x - 6.0))), 6.0)
 	_bench.visible = not clear_view
 	_bench.position = Vector2(roundf(clampf(shop.end.x + 14.0, 4.0, size.x - _bench.size.x - 4.0)), roundf(maxf(4.0, shop.position.y - 34.0)))
 	_plate.visible = not clear_view and (panel_open or world.shop_hovered or _plate_hold > 0.0)
@@ -389,7 +392,6 @@ func refresh() -> void:
 		_toast_label.text = _toasts[0]
 		_place_strip(_toast, shop.get_center().x, stack_bottom)
 	_update_pointer_cue()
-	_panel.position = Vector2(roundf(clampf(shop.position.x - PANEL_SIZE.x - 10.0, 6.0, maxf(6.0, size.x - PANEL_SIZE.x - 6.0))), 6.0)
 	if not panel_open:
 		return
 	_header_lv.text = "Lv.%d" % simulation.progress.level()

@@ -3,7 +3,7 @@ extends RefCounted
 ## 去文字化像素收银票据：以酒杯原画、飞币、经验星与赠料像素图标表达每单结算与满堂彩奖励。
 const LIGHTS: int = TavernSimulation.STAMPS_PER_BONUS
 const LIFETIME: float = TavernSimulation.RECEIPT_DURATION
-const RECEIPT := Rect2(364, 14, 136, 30)
+const RECEIPT := Rect2(364, 14, 116, 30)
 const LAMP := Vector2(46, 23)
 const AMBER := Color("ffd377")
 const CREAM := Color("fff5d6")
@@ -55,7 +55,7 @@ func add_bounds(origin: Vector2, rects: Array[Rect2]) -> void:
 
 
 func _ticket_size(bill: Receipt) -> Vector2:
-	return Vector2(174.0 if bill.material_count > 0 else RECEIPT.size.x, RECEIPT.size.y)
+	return Vector2(158.0 if bill.material_count > 0 else RECEIPT.size.x, RECEIPT.size.y)
 
 
 func _ticket_origin(origin: Vector2, index: int) -> Vector2:
@@ -137,14 +137,14 @@ func _draw_receipt(canvas: CanvasItem, font: Font, bill: Receipt, pos: Vector2, 
 	drink_col.a = alpha
 	TavernPropArt.draw_glass(canvas, p + Vector2(14, 24), drink_col, 0.9, 1.2)
 
-	canvas.draw_texture_rect(PixelIcons.tex(PixelIcons.Id.COIN), Rect2(p + Vector2(26, 7), Vector2(16, 16)), false, tint)
+	canvas.draw_texture_rect(PixelIcons.tex(PixelIcons.Id.COIN), Rect2(p + Vector2(25, 7), Vector2(16, 16)), false, tint)
 	var income := "+%d" % (bill.price + bill.extra)
-	canvas.draw_string(font, p + Vector2(44, 20), income, HORIZONTAL_ALIGNMENT_LEFT, 42, 12, gold)
+	canvas.draw_string(font, p + Vector2(42, 20), income, HORIZONTAL_ALIGNMENT_LEFT, 36, 12, gold)
 
-	canvas.draw_texture_rect(PixelIcons.tex(PixelIcons.Id.STAR), Rect2(p + Vector2(84, 7), Vector2(16, 16)), false, tint)
-	canvas.draw_string(font, p + Vector2(101, 20), "+%d" % bill.xp, HORIZONTAL_ALIGNMENT_LEFT, 32, 12, text)
+	canvas.draw_texture_rect(PixelIcons.tex(PixelIcons.Id.STAR), Rect2(p + Vector2(74, 7), Vector2(16, 16)), false, tint)
+	canvas.draw_string(font, p + Vector2(91, 20), "+%d" % bill.xp, HORIZONTAL_ALIGNMENT_LEFT, 26, 12, text)
 
 	if bill.material_count > 0 and not bill.material.is_empty():
-		canvas.draw_rect(Rect2(p + Vector2(131, 5), Vector2(1, 20)), Color(edge, alpha * 0.45))
-		TavernPropArt.draw_material(canvas, bill.material, p + Vector2(143, 15), 0.95)
-		canvas.draw_string(font, p + Vector2(153, 20), "×%d" % bill.material_count, HORIZONTAL_ALIGNMENT_LEFT, 22, 12, gold)
+		canvas.draw_rect(Rect2(p + Vector2(115, 5), Vector2(1, 20)), Color(edge, alpha * 0.45))
+		TavernPropArt.draw_material(canvas, bill.material, p + Vector2(127, 15), 0.95)
+		canvas.draw_string(font, p + Vector2(137, 20), "×%d" % bill.material_count, HORIZONTAL_ALIGNMENT_LEFT, 22, 12, gold)
