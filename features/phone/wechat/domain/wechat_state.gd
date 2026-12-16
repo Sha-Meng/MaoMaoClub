@@ -40,6 +40,15 @@ func mark_conversation_read(contact_id: StringName) -> void:
 			message.unread = false
 
 
+func mark_all_read() -> int:
+	var cleared := 0
+	for message: WechatMessageInstance in messages:
+		if message.unread:
+			message.unread = false
+			cleared += 1
+	return cleared
+
+
 func allocate_message_sequence() -> int:
 	var result := next_message_sequence
 	next_message_sequence += 1

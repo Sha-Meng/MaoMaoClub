@@ -22,10 +22,10 @@ const CATEGORY_LABELS: Dictionary = {
 }
 
 const AVATARS: Dictionary[StringName, Texture2D] = {
-	&"avatar_manager_cat": preload("res://assets/cat_bar/wechat/avatar_manager_cat.svg"),
-	&"avatar_worker_cat": preload("res://assets/cat_bar/wechat/avatar_worker_cat.svg"),
-	&"avatar_regular_mingcai": preload("res://assets/cat_bar/wechat/avatar_regular_mingcai.svg"),
-	&"avatar_traveler_cat": preload("res://assets/cat_bar/wechat/avatar_traveler_cat.svg"),
+	&"avatar_manager_cat": preload("res://assets/cat_bar/wechat/avatar_manager_cat.png"),
+	&"avatar_worker_cat": preload("res://assets/cat_bar/wechat/avatar_worker_cat.png"),
+	&"avatar_regular_mingcai": preload("res://assets/cat_bar/wechat/avatar_regular_mingcai.png"),
+	&"avatar_traveler_cat": preload("res://assets/cat_bar/wechat/avatar_traveler_cat.png"),
 }
 
 const TEX_STATION_POSTCARD: Texture2D = preload("res://assets/cat_bar/ui/station_postcard.png")
@@ -45,6 +45,11 @@ const MOMENT_PHOTO_SPECS: Dictionary = {
 		"region": Rect2(4, 4, 144, 96),
 		"props": [],
 	},
+	&"ingredient_daybreak_white_rum_generated": {
+		"base": "station_postcard",
+		"region": Rect2(150, 4, 144, 96),
+		"props": [],
+	},
 	&"moment_daily_window": {
 		"base": "hall_scene",
 		"region": Rect2(174, 14, 132, 88),
@@ -59,6 +64,13 @@ const MOMENT_PHOTO_SPECS: Dictionary = {
 		"base": "hall_scene",
 		"region": Rect2(6, 180, 126, 84),
 		"props": [],
+	},
+	&"glass_coupe_placeholder": {
+		"base": "hall_scene",
+		"region": Rect2(342, 180, 126, 84),
+		"props": [
+			{"tex": "coupe_glass", "rect": Rect2(42, 22, 42, 44)},
+		],
 	},
 	&"environment_research_counter": {
 		"base": "research_counter",
@@ -121,6 +133,11 @@ var _last_send_contact: StringName = &""
 var _composer_notice: String = ""
 var _drafts: Dictionary[StringName, String] = {}
 var _syncing_input: bool = false
+var _quick_topic_bar: HBoxContainer
+var _quick_topic_buttons: Array[Button] = []
+var _quick_topic_prompts: Array[String] = ["", "", ""]
+var _quick_topic_cycle_btn: Button
+var _quick_topic_offsets: Dictionary[StringName, int] = {}
 
 
 func _ready() -> void:
@@ -135,6 +152,7 @@ func bind(service: WechatService) -> void:
 		_service.state_changed.disconnect(refresh)
 	_service = service
 	_drafts.clear()
+	_quick_topic_offsets.clear()
 	_selected_contact_id = &""
 	_restore_current_draft()
 	if _service != null:
@@ -393,6 +411,31 @@ func _build_ui() -> void:
 	_composer_panel.visible = false
 	_composer_panel.add_theme_constant_override("separation", 3)
 
+	_quick_topic_bar = HBoxContainer.new()
+	_quick_topic_bar.name = "QuickTopicBar"
+	_quick_topic_bar.add_theme_constant_override("separation", 4)
+	_quick_topic_buttons.clear()
+	for chip_idx: int in range(3):
+		var chip_btn := Button.new()
+		chip_btn.name = "QuickTopic_%d" % chip_idx
+		chip_btn.text = ""
+		chip_btn.clip_text = true
+		chip_btn.custom_minimum_size = Vector2(0, 24)
+		chip_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		_style_quick_chip(chip_btn, PIXEL_THEME.WOOD)
+		chip_btn.pressed.connect(_on_quick_topic_pressed.bind(chip_idx))
+		_quick_topic_bar.add_child(chip_btn)
+		_quick_topic_buttons.append(chip_btn)
+	_quick_topic_cycle_btn = Button.new()
+	_quick_topic_cycle_btn.name = "QuickTopicCycle"
+	_quick_topic_cycle_btn.text = "换词"
+	_quick_topic_cycle_btn.tooltip_text = "换一批快捷话题"
+	_quick_topic_cycle_btn.custom_minimum_size = Vector2(40, 24)
+	_style_quick_chip(_quick_topic_cycle_btn, PIXEL_THEME.COPPER)
+	_quick_topic_cycle_btn.pressed.connect(cycle_quick_topics)
+	_quick_topic_bar.add_child(_quick_topic_cycle_btn)
+	_composer_panel.add_child(_quick_topic_bar)
+
 	_composer_hint_label = _pixel_label("", PIXEL_THEME.MUTED)
 	_composer_hint_label.visible = false
 	_composer_hint_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -496,6 +539,8 @@ func _render() -> void:
 		PIXEL_THEME.style_tab(_tabs[index], active)
 	_update_tab_captions()
 	_refresh_composer_hint()
+	if in_chat:
+		_refresh_quick_topics()
 	if _service == null:
 		_add_empty_state(PixelIcons.Id.WECHAT, "通讯服务尚未连接")
 		return
@@ -528,6 +573,23 @@ func _render_messages() -> void:
 	if summaries.is_empty():
 		_add_empty_state(PixelIcons.Id.WECHAT, "暂无聊天记录 · 去「联系人」找店员或熟客打声招呼吧")
 		return
+	var total_unread := _service.state.unread_total()
+	if total_unread > 0:
+		var action_bar := HBoxContainer.new()
+		action_bar.name = "UnreadActionBar"
+		action_bar.add_theme_constant_override("separation", 6)
+		var unread_summary_lbl := _pixel_label("未读消息 %d 条" % total_unread, PIXEL_THEME.GOLD)
+		unread_summary_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		action_bar.add_child(unread_summary_lbl)
+		var mark_all_btn := Button.new()
+		mark_all_btn.name = "MarkAllReadButton"
+		mark_all_btn.text = "全部已读"
+		mark_all_btn.tooltip_text = "将所有联系人的未读消息一键标记为已读"
+		mark_all_btn.custom_minimum_size = Vector2(72, 24)
+		_style_quick_chip(mark_all_btn, PIXEL_THEME.WECHAT_GREEN)
+		mark_all_btn.pressed.connect(_on_mark_all_read_pressed)
+		action_bar.add_child(mark_all_btn)
+		_list.add_child(action_bar)
 	for summary: Dictionary in summaries:
 		var contact := _service.get_contact(summary["contact_id"])
 		if contact == null:
@@ -750,7 +812,55 @@ func _render_moments() -> void:
 					card.add_child(images)
 				else:
 					images.free()
+
+		var like_bar := HBoxContainer.new()
+		like_bar.add_theme_constant_override("separation", 6)
+		var like_note_text := ("♥ 我与" + _moment_like_reply(moment.author_id)) if moment.liked else ""
+		var like_note := _pixel_label(like_note_text, TavernTheme.CORAL if moment.liked else PIXEL_THEME.MUTED)
+		like_note.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		like_note.clip_text = true
+		like_note.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		like_bar.add_child(like_note)
+
+		var like_btn := Button.new()
+		like_btn.name = "MomentLike_%s" % moment.instance_id
+		like_btn.text = "♥ 已赞" if moment.liked else "♡ 点赞"
+		like_btn.custom_minimum_size = Vector2(64, 22)
+		like_btn.focus_mode = Control.FOCUS_NONE
+		PIXEL_THEME.style_button(like_btn, TavernTheme.CORAL if moment.liked else PIXEL_THEME.WOOD)
+		like_btn.pressed.connect(_on_moment_like_pressed.bind(moment.instance_id))
+		like_bar.add_child(like_btn)
+		card.add_child(like_bar)
+
 		_list.add_child(card_panel)
+
+
+func _moment_like_reply(author_id: StringName) -> String:
+	match author_id:
+		&"manager_cat":
+			return "店长猫回敬了一枚猫爪印"
+		&"worker_cat":
+			return "打工猫开心地晃了晃耳朵"
+		&"regular_mingcai":
+			return "常客明财举杯致意"
+		&"traveler_cat":
+			return "旅行猫阿岚寄来晚风问候"
+	return "街坊好友觉得很赞"
+
+
+func _on_moment_like_pressed(instance_id: StringName) -> void:
+	if _service == null:
+		return
+	var saved_scroll := _scroll.scroll_vertical if _scroll != null else 0
+	_service.toggle_moment_like(instance_id)
+	if _scroll != null:
+		_scroll.scroll_vertical = saved_scroll
+		_restore_moment_scroll.call_deferred(saved_scroll)
+
+
+func _restore_moment_scroll(val: int) -> void:
+	if _scroll != null and is_inside_tree() and _tab == Tab.MOMENTS and _selected_contact_id.is_empty():
+		_scroll.scroll_vertical = maxi(0, val)
 
 
 func _pixel_label(text: String, color: Color) -> Label:
@@ -954,6 +1064,12 @@ func _moment_photo(id: StringName, dimensions: Vector2) -> Control:
 	return frame
 
 
+func _on_mark_all_read_pressed() -> void:
+	if _service == null:
+		return
+	_service.mark_all_read()
+
+
 func _on_contact_gui_input(event: InputEvent, contact_id: StringName) -> void:
 	var mouse_button := event as InputEventMouseButton
 	if mouse_button == null or mouse_button.button_index != MOUSE_BUTTON_LEFT:
@@ -969,3 +1085,96 @@ func _scroll_conversation_to_bottom() -> void:
 	await get_tree().process_frame
 	if _scroll != null and is_instance_valid(_scroll):
 		_scroll.scroll_vertical = roundi(_scroll.get_v_scroll_bar().max_value)
+
+
+func _style_quick_chip(button: Button, accent: Color) -> void:
+	PIXEL_THEME.style_button(button, accent)
+	for state_key: String in ["normal", "hover", "pressed", "disabled"]:
+		var existing := button.get_theme_stylebox(state_key)
+		if existing != null:
+			var sb := existing.duplicate() as StyleBox
+			sb.content_margin_left = 4.0
+			sb.content_margin_right = 4.0
+			sb.content_margin_top = 2.0
+			sb.content_margin_bottom = 2.0
+			button.add_theme_stylebox_override(state_key, sb)
+
+
+func _refresh_quick_topics() -> void:
+	if _quick_topic_bar == null:
+		return
+	if _service == null or _selected_contact_id.is_empty():
+		_quick_topic_bar.visible = false
+		return
+	var contact := _service.get_contact(_selected_contact_id)
+	if contact == null:
+		_quick_topic_bar.visible = false
+		return
+	var topics := contact.resolved_quick_topics()
+	if topics.is_empty():
+		_quick_topic_bar.visible = false
+		return
+	_quick_topic_bar.visible = true
+	var offset: int = posmod(int(_quick_topic_offsets.get(_selected_contact_id, 0)), topics.size())
+	var slot_count := mini(_quick_topic_buttons.size(), topics.size())
+	for idx: int in range(_quick_topic_buttons.size()):
+		var btn := _quick_topic_buttons[idx]
+		if idx < slot_count:
+			var item: Dictionary = topics[(offset + idx) % topics.size()]
+			var lbl := str(item.get("label", "")).strip_edges()
+			var prm := str(item.get("prompt", "")).strip_edges()
+			btn.visible = true
+			btn.disabled = false
+			btn.text = lbl
+			btn.tooltip_text = prm
+			_quick_topic_prompts[idx] = prm
+		else:
+			btn.visible = false
+			btn.disabled = true
+			btn.text = ""
+			btn.tooltip_text = ""
+			_quick_topic_prompts[idx] = ""
+	if _quick_topic_cycle_btn != null:
+		_quick_topic_cycle_btn.visible = topics.size() > 3
+
+
+func cycle_quick_topics() -> void:
+	if _service == null or _selected_contact_id.is_empty():
+		return
+	var contact := _service.get_contact(_selected_contact_id)
+	if contact == null:
+		return
+	var topics := contact.resolved_quick_topics()
+	if topics.size() <= 1:
+		return
+	var step := 3 if topics.size() > 3 else 1
+	var cur := int(_quick_topic_offsets.get(_selected_contact_id, 0))
+	_quick_topic_offsets[_selected_contact_id] = posmod(cur + step, topics.size())
+	_refresh_quick_topics()
+
+
+func _on_quick_topic_pressed(slot_idx: int) -> void:
+	if slot_idx < 0 or slot_idx >= _quick_topic_prompts.size():
+		return
+	var prompt := _quick_topic_prompts[slot_idx].strip_edges()
+	if prompt.is_empty() or _selected_contact_id.is_empty():
+		return
+	var target_cid := _selected_contact_id
+	var preserved_draft := _chat_input.text if (_chat_input != null and not _normalize_text(_chat_input.text).is_empty()) else ""
+	var cur := int(_quick_topic_offsets.get(target_cid, 0))
+	_quick_topic_offsets[target_cid] = cur + 1
+	if submit_chat_text(prompt) and not preserved_draft.is_empty() and _selected_contact_id == target_cid and _chat_input != null:
+		_drafts[target_cid] = preserved_draft
+		_syncing_input = true
+		_chat_input.text = preserved_draft
+		_chat_input.caret_column = preserved_draft.length()
+		_syncing_input = false
+	_refresh_quick_topics()
+
+
+func visible_quick_topic_labels() -> PackedStringArray:
+	var out := PackedStringArray()
+	for btn: Button in _quick_topic_buttons:
+		if btn != null and btn.visible and not btn.text.is_empty():
+			out.append(btn.text)
+	return out

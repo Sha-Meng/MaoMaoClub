@@ -281,6 +281,20 @@ func _verify_v4_catalog_and_multi_seed_matrix() -> void:
 			for bad: String in banned_phrases:
 				_expect(not line.contains(bad), "%s 语料含虚假承诺/客服模板/流行词(%s): %s" % [c.contact_id, bad, line])
 		_expect(c.general_replies.size() >= 4, "%s 未知话题兜底条数不足 4 条，易产生复读" % c.contact_id)
+		var q_topics := c.resolved_quick_topics()
+		_expect(q_topics.size() >= 6, "%s 快捷话题胶囊数量不足 6 条: %d" % [c.contact_id, q_topics.size()])
+		for qt: Dictionary in q_topics:
+			var ql := str(qt.get("label", "")).strip_edges()
+			var qp := str(qt.get("prompt", "")).strip_edges()
+			_expect(not ql.is_empty() and ql.length() <= 4 and not qp.is_empty(),
+				"%s 快捷话题胶囊标签过长或语句为空: %s -> %s" % [c.contact_id, ql, qp])
+			for bad: String in banned_phrases:
+				_expect(not ql.contains(bad) and not qp.contains(bad),
+					"%s 快捷话题含禁用词(%s): %s / %s" % [c.contact_id, bad, ql, qp])
+	var custom_def := WechatContactDefinition.new()
+	custom_def.contact_id = &"custom_guest"
+	custom_def.interests = PackedStringArray(["爵士黑胶", "深夜热汤"])
+	_expect(custom_def.resolved_quick_topics().size() >= 4, "未显式配置 quick_topics 的新增联系人未能自动推导快捷话题")
 	for mom_tpl: WechatMomentTemplate in base_svc.catalog.moment_templates:
 		for bad: String in banned_phrases:
 			_expect(not mom_tpl.text.contains(bad), "朋友圈模板含流行词或禁用语(%s): %s" % [bad, mom_tpl.text])
@@ -676,7 +690,81 @@ func _verify_v4_runtime_hall_regression_and_dialogue_captures() -> void:
 		layout_by_id[int(pl.get("instance_id"))] = pl.get("position") as Vector3
 	_expect(layout_by_id.get(10001, Vector3.ZERO).is_equal_approx(Vector3(764, 412, 0)) and layout_by_id.get(10002, Vector3.ZERO).is_equal_approx(Vector3(196, 412, 0)),
 		"大厅左右弧形卡座挂点未对齐新背景沙发区: %s / %s" % [layout_by_id.get(10001), layout_by_id.get(10002)])
+	var hall_world := bar.get_node("%WorldView") as CatBarWorldView
+	var expected_menu_cols: Array[Color] = [
+		TavernCatalog.drink("camp_ale")["color"] as Color,
+		TavernCatalog.drink("pine_lager")["color"] as Color,
+	]
+	_expect(hall_world != null and hall_world.showcase_drink_colors() == expected_menu_cols and patrons.get_menu_colors() == expected_menu_cols,
+		"大厅吧台酒杯或卡座酒色未同步外场在售菜单色彩")
+	var seated_patrons: Array[PatronAmbienceActor] = patrons.get_active_actors()
+	_expect(not seated_patrons.is_empty() and seated_patrons[0].drink_color == expected_menu_cols[0],
+		"就座卡座顾客饮品酒色未映射菜单首款酒色")
+	var jukebox_btn := hall_hud.find_child("JukeboxButton", true, false) as Button
+	_expect(jukebox_btn != null and jukebox_btn.visible and open_blob.contains("♪雨夜电钢") and bar.audio.current_bgm_track() == 0,
+		"大厅底栏点唱机微牌初始状态或首曲曲目异常")
+	if jukebox_btn != null:
+		jukebox_btn.pressed.emit()
+		bar.audio._process(0.05)
+		_expect(bar.simulation.progress.bgm_track == 1 and _visible_blob(jukebox_btn).contains("♪琥珀爵士") and bar.audio.current_bgm_track() == 1,
+			"点唱机切至琥珀爵士失败")
+		jukebox_btn.pressed.emit()
+		bar.audio._process(0.05)
+		_expect(bar.simulation.progress.bgm_track == 2 and _visible_blob(jukebox_btn).contains("♪星尘八音") and bar.audio.current_bgm_track() == 2,
+			"点唱机切至星尘八音失败")
+		jukebox_btn.pressed.emit()
+		bar.audio._process(0.05)
+		_expect(bar.simulation.progress.bgm_track == 0 and _visible_blob(jukebox_btn).contains("♪雨夜电钢") and bar.audio.current_bgm_track() == 0,
+			"点唱机三曲循环回雨夜电钢失败")
+		jukebox_btn.pressed.emit()
+		bar.audio._process(0.05)
+	_expect(hall_world.is_jukebox_visualizing() and hall_world.jukebox_visualizer_track() == 1,
+		"营业开启背景乐时吧台赛博点唱机频谱器未激活或未同步曲目索引")
+	_expect(not seated_patrons.is_empty() and seated_patrons[0].is_cheering(),
+		"切歌后在座卡座顾客未触发举杯音符共鸣")
+	patrons.advance(1.8)
+	_expect(not seated_patrons[0].is_cheering(), "卡座顾客举杯音符微粒超时后未自动消退")
 	await _capture_screenshot("01_hall_outer_open_regression")
+
+	var bartender_spot := hall_hud.find_child("BartenderSpot", true, false) as Button
+	var worker_spot := hall_hud.find_child("WorkerSpot", true, false) as Button
+	var trophy_spot := hall_hud.find_child("TrophySpot", true, false) as Button
+	var research_spot := hall_hud.find_child("BarHotspot", true, false) as Button
+	_expect(bartender_spot != null and bartender_spot.visible and not bartender_spot.disabled, "营业中主调师轻交互热区未启用")
+	_expect(worker_spot != null and worker_spot.visible and not worker_spot.disabled, "营业中跑堂猫轻交互热区未启用")
+	_expect(trophy_spot != null and not trophy_spot.visible and trophy_spot.disabled, "未满级店铺不应提前启用名店金杯热区")
+	if bartender_spot != null and research_spot != null:
+		_expect(not bartender_spot.get_rect().intersects(research_spot.get_rect()), "主调师热区不得与吧台研发调酒立牌重叠")
+	if worker_spot != null and research_spot != null:
+		_expect(not worker_spot.get_rect().intersects(research_spot.get_rect()), "跑堂猫热区不得与吧台研发调酒立牌重叠")
+	var coins_before_tap := bar.simulation.progress.coins
+	var xp_before_tap := bar.simulation.progress.business_xp
+	var last_reason_before_tap := bar.get_last_feedback_reason()
+	if bartender_spot != null:
+		bartender_spot.pressed.emit()
+		var expected_trend_name := bar.simulation.progress.drink_name(bar.simulation.progress.trending_drink_id())
+		_expect(bar.get_last_coaster_toast().contains("今夜酒签") and bar.get_last_coaster_toast().contains(expected_trend_name) and hall_world.active_burst_count() > 0,
+			"点击主调师猫未生成同源街坊热搜今夜酒签或爱心微粒: " + bar.get_last_coaster_toast())
+	if worker_spot != null:
+		worker_spot.pressed.emit()
+		_expect(bar.get_last_coaster_toast().contains("跑堂快讯"),
+			"点击跑堂猫未生成门外街区情报: " + bar.get_last_coaster_toast())
+	bar.simulation.progress.demo_cleared = true
+	bar.refresh_business_presentation()
+	_expect(trophy_spot != null and trophy_spot.visible and not trophy_spot.disabled, "满级名店金杯轻交互热区未随金杯陈列启用")
+	if trophy_spot != null:
+		trophy_spot.pressed.emit()
+		_expect(bar.get_last_coaster_toast().contains("名店金杯铭文") and bar.get_last_coaster_toast().contains("宗师金印"),
+			"点击名店金杯未展示荣誉铭文: " + bar.get_last_coaster_toast())
+	bar.simulation.progress.demo_cleared = false
+	bar.refresh_business_presentation()
+	_expect(bar.simulation.progress.coins == coins_before_tap and bar.simulation.progress.business_xp == xp_before_tap,
+		"大厅轻交互不应修改金币或经营值")
+	_expect(bar.get_last_feedback_reason() == last_reason_before_tap,
+		"大厅轻交互不应污染受阻诊断记录 _last_reason")
+	hall_world.advance(1.2)
+	_expect(hall_world.active_burst_count() == 0, "大厅微粒在生命周期结束后未自动清空")
+	hall_hud.clear_feedback_reason()
 
 	# --- 2. 门外无调酒猫歇业（持杯双猫退场、单处歇业提示回归） ---
 	for cat: TavernCat in bar.simulation.progress.cats:
@@ -686,14 +774,157 @@ func _verify_v4_runtime_hall_regression_and_dialogue_captures() -> void:
 	await _pump_frames(3, true, true)
 	_expect(_visible_blob(hall_hud).contains("外场歇业 · 门外无调酒猫") and not bar.get_bartender_actor().visible and not bar.get_worker_actor().visible,
 		"歇业持杯猫退场回归失败")
+	_expect(bartender_spot != null and not bartender_spot.visible and bartender_spot.disabled and bar.interact_bartender() == "",
+		"歇业退场后主调师轻交互热区未自动隐藏停用")
+	_expect(worker_spot != null and not worker_spot.visible and worker_spot.disabled and bar.interact_worker() == "",
+		"歇业退场后跑堂猫轻交互热区未自动隐藏停用")
+	_expect(not hall_world.is_jukebox_visualizing(),
+		"外场歇业后吧台赛博点唱机频谱器未回落静态待机")
 	await _capture_screenshot("02_hall_closed_no_bartender_regression")
 
-	# --- 3. 手机首页回归 ---
+	# M30: CatBar 大厅全景键盘热键（J 切歌 / M 静音恢复 / F1 提示 / P 开手机及手机开启态焦点避让）校验
+	var track_pre_hk := bar.simulation.progress.bgm_track
+	var reason_pre_hk := bar.get_last_feedback_reason()
+	_expect(bar.handle_hall_hotkey(KEY_F1) and bar.get_last_coaster_toast().contains("大厅热键"), "大厅 F1 热键未展示快捷键速查浮牌")
+	_expect(bar.handle_hall_hotkey(KEY_J) and bar.simulation.progress.bgm_track == posmod(track_pre_hk + 1, 3), "大厅 J 热键未切换点唱机曲目")
+	_expect(bar.get_last_coaster_toast().contains("·"), "点唱机切歌未展示曲风意境短评: " + bar.get_last_coaster_toast())
+	bar.handle_hall_hotkey(KEY_J)
+	bar.handle_hall_hotkey(KEY_J)
+	_expect(bar.simulation.progress.bgm_track == track_pre_hk, "大厅 J 热键三连切未循环回原曲目")
+	var w_pre_hk := bar.simulation.progress.weather_mode
+	_expect(bar.handle_hall_hotkey(KEY_W) and bar.simulation.progress.weather_mode != w_pre_hk, "大厅 W 热键未轮换街区天气偏好")
+	bar.simulation.progress.set_weather_mode(w_pre_hk)
+	# M33: 轮播酒单木牌「改良 ▸」对营地麦酒隐藏、对可调配新品显示并一键直达该酒研发改良
+	var menu_edit_btn := hall_hud.find_child("MenuEditButton", true, false) as Button
+	_expect(menu_edit_btn != null and not menu_edit_btn.visible, "轮播首款免调配营地麦酒时不应显示改良按钮")
+	if menu_next_btn != null:
+		menu_next_btn.pressed.emit()
+	_expect(menu_edit_btn != null and menu_edit_btn.visible and not menu_edit_btn.disabled, "轮播切至可调配晴夜松香时未显示改良按钮")
+	if menu_edit_btn != null:
+		menu_edit_btn.pressed.emit()
+	await _pump_frames(2)
+	var jump_ws := bar.get_node_or_null("DrinkWorkshopWindow") as Window
+	_expect(jump_ws != null and (jump_ws.get_node("Workbench") as DrinkWorkshop).trial.project == "pine_lager",
+		"点击轮播木牌改良按钮未直接打开调酒工作台并锁定松香拉格")
+	if jump_ws != null:
+		jump_ws.close_requested.emit()
+		await _pump_frames(2)
+	if menu_next_btn != null:
+		menu_next_btn.pressed.emit()
+	_expect(bar.handle_hall_hotkey(KEY_M) and bar.simulation.progress.is_audio_muted(), "大厅 M 热键未一键静音")
+	_expect(bar.handle_hall_hotkey(KEY_M) and not bar.simulation.progress.is_audio_muted(), "大厅再次按 M 热键未恢复音效")
+	_expect(bar.get_last_feedback_reason() == reason_pre_hk, "大厅全景热键不应污染受阻诊断记录 _last_reason")
+	_expect(bar.handle_hall_hotkey(KEY_P) and bar.is_phone_visible(), "大厅 P 热键未能打开手机工作机")
+	_expect(not bar.handle_hall_hotkey(KEY_J) and not bar.handle_hall_hotkey(KEY_M), "手机开启期间大厅全景热键未自动静默避让")
+	bar.close_phone()
+
+	# --- 3. 手机首页与三大街区伴生轻应用（小红书 / 拍照 / 打车）回归 ---
 	_expect(bar.open_phone(), "打开手机失败")
 	await _pump_frames(3, true, true)
 	var shell := bar.get_phone_shell()
+	_expect(jukebox_btn != null and not jukebox_btn.visible, "打开手机后大厅点唱机微牌应自动收起")
+	_expect(trophy_spot != null and not trophy_spot.visible and trophy_spot.disabled and bar.interact_trophy() == "",
+		"打开手机后名店金杯热区应自动收起停用")
 	_expect(_visible_blob(shell).contains("外场店铺") and _visible_blob(shell).contains("微信"), "手机首页显示异常")
+	var phone_ambient_lbl := shell.find_child("PhoneLiveAmbientLine", true, false) as Label
+	_expect(phone_ambient_lbl != null and phone_ambient_lbl.visible and phone_ambient_lbl.text.contains("♪琥珀爵士"),
+		"手机首页明信片未展示实时天气与点唱机氛围状态签: " + (phone_ambient_lbl.text if phone_ambient_lbl != null else "null"))
+	bar.simulation.progress.start_focus_timer(25)
+	bar.simulation.progress.set_weather_mode(TavernProgress.WEATHER_RAIN)
+	shell._process(0.05)
+	_expect(phone_ambient_lbl != null and phone_ambient_lbl.text.contains("微雨") and phone_ambient_lbl.text.contains("专注25:00"),
+		"手机首页实时氛围签未同步微雨天气与番茄专注伴工倒计时: " + (phone_ambient_lbl.text if phone_ambient_lbl != null else "null"))
+	bar.simulation.progress.stop_focus_timer()
+	bar.simulation.progress.set_weather_mode(TavernProgress.WEATHER_AUTO)
+	shell._process(0.05)
+	_expect(_count_visible_back_buttons(shell) == 0, "手机首页不应显示顶栏返回键")
 	await _capture_screenshot("03_phone_home_regression")
+
+	# 3a. 双规格纹理（660×660 与 1254×1254）下 PhoneCompanionApps 3:2 裁切边界安全静态核验
+	for sz_i: Vector2i in [Vector2i(660, 660), Vector2i(1254, 1254)]:
+		var dummy_img := Image.create_empty(sz_i.x, sz_i.y, false, Image.FORMAT_RGBA8)
+		var dummy_tex := ImageTexture.create_from_image(dummy_img)
+		var safe_at := PhoneCompanionApps.make_safe_3to2_atlas(dummy_tex, Rect2(300, 226, 348, 232), Rect2(600, 220, 558, 372))
+		_expect(safe_at.region.position.x >= 0.0 and safe_at.region.position.y >= 0.0 and safe_at.region.end.x <= float(sz_i.x) and safe_at.region.end.y <= float(sz_i.y),
+			"PhoneCompanionApps 裁切在 %s 下越界: %s" % [sz_i, safe_at.region])
+		_expect(absf((safe_at.region.size.x / safe_at.region.size.y) - 1.5) < 0.02,
+			"PhoneCompanionApps 裁切在 %s 下非 3:2 比例: %s" % [sz_i, safe_at.region])
+
+	var cap_prog := TavernProgress.new()
+	for i_snap: int in range(15):
+		cap_prog.record_photo_snapshot("hall", "晴夜霓虹", "晴夜松香", true)
+	_expect(cap_prog.photo_album.size() == TavernProgress.MAX_PHOTO_ALBUM and int(cap_prog.photo_album[0]["seq"]) == 15,
+		"纪念相册 12 张上限或倒序序号异常")
+	var cap_restored := TavernProgress.new()
+	cap_restored.restore({}, cap_prog.to_data())
+	_expect(cap_restored.photo_album == cap_prog.photo_album, "纪念相册序列化/反序列化不一致")
+
+	# 3b. 小红书（街区探店笔记）实机检验
+	var btn_notes := shell.find_child("App_小红书", true, false) as Button
+	_expect(btn_notes != null and not btn_notes.disabled, "手机首页缺少小红书应用按钮")
+	if btn_notes != null:
+		btn_notes.pressed.emit()
+	await _pump_frames(2, true, true)
+	_expect(shell.current_page() == &"notes" and shell.get_top_back_text() == "手机首页" and _count_visible_back_buttons(shell) == 1,
+		"小红书页面路由或唯一顶栏返回键异常")
+	var notes_blob := _visible_blob(shell.get_notes_view())
+	var notes_trend_name := bar.simulation.progress.drink_name(bar.simulation.progress.trending_drink_id())
+	_expect(notes_blob.contains("外场歇业备单中") and notes_blob.contains("晴夜松香") and notes_blob.contains("宗师金印出品") and notes_blob.contains("♪琥珀爵士") and notes_blob.contains("人气担当") and notes_blob.contains(notes_trend_name),
+		"小红书未同步展示街坊热搜、宗师金印风味短评、点唱机曲目或王牌猫履历: " + notes_blob)
+	await _capture_screenshot("03b_phone_street_notes")
+	shell.back()
+	await _pump_frames(1)
+	_expect(shell.current_page() == &"home" and _count_visible_back_buttons(shell) == 0, "从小红书返回手机首页失败")
+
+	# 3c. 拍照（酒馆纪念相机）实机快门与相册留存检验
+	var btn_camera := shell.find_child("App_拍照", true, false) as Button
+	_expect(btn_camera != null and not btn_camera.disabled, "手机首页缺少拍照应用按钮")
+	if btn_camera != null:
+		btn_camera.pressed.emit()
+	await _pump_frames(2, true, true)
+	_expect(shell.current_page() == &"camera" and shell.get_top_back_text() == "手机首页" and _count_visible_back_buttons(shell) == 1,
+		"纪念相机页面路由或唯一顶栏返回键异常")
+	var cam_view := shell.get_camera_view()
+	var frame_btn := cam_view.find_child("FrameThemeButton", true, false) as Button
+	var shutter_btn := cam_view.find_child("ShutterButton", true, false) as Button
+	var lens_counter_btn := cam_view.find_child("Lens_counter", true, false) as Button
+	_expect(frame_btn != null and shutter_btn != null and lens_counter_btn != null, "纪念相机缺少相框主题、快门或镜头切换按钮")
+	if frame_btn != null:
+		_expect(cam_view.current_frame_id() == "brass", "纪念相机默认相框应为经典黄铜")
+		frame_btn.pressed.emit()
+		_expect(cam_view.current_frame_id() == "neon" and _visible_blob(cam_view).contains("框:霓虹夜巷"), "纪念相机切换霓虹夜巷相框失败")
+		frame_btn.pressed.emit()
+		_expect(cam_view.current_frame_id() == "gold" and _visible_blob(cam_view).contains("框:烫金名店"), "纪念相机切换烫金名店相框失败")
+	_expect(_visible_blob(cam_view).contains("♪琥珀爵士") and _count_visible_back_buttons(shell) == 1, "纪念相机取景水印未同步点唱机曲目或顶栏唯一返回键异常")
+	if shutter_btn != null:
+		shutter_btn.pressed.emit()
+	if lens_counter_btn != null:
+		lens_counter_btn.pressed.emit()
+	if shutter_btn != null:
+		shutter_btn.pressed.emit()
+	await _pump_frames(2, true, true)
+	_expect(bar.simulation.progress.photo_album.size() == 2 and _visible_blob(cam_view).contains("纪念相册（已存 2/12 张）"),
+		"纪念相机按下快门后未生成 2 张纪念快照")
+	await _capture_screenshot("03c_phone_tavern_camera")
+	shell.back()
+	await _pump_frames(1)
+	_expect(shell.current_page() == &"home", "从纪念相机返回手机首页失败")
+
+	# 3d. 打车（夜巷专车电台与六熟客抵店播报）实机检验
+	var btn_taxi := shell.find_child("App_打车", true, false) as Button
+	_expect(btn_taxi != null and not btn_taxi.disabled, "手机首页缺少打车应用按钮")
+	if btn_taxi != null:
+		btn_taxi.pressed.emit()
+	await _pump_frames(2, true, true)
+	_expect(shell.current_page() == &"taxi" and shell.get_top_back_text() == "手机首页" and _count_visible_back_buttons(shell) == 1,
+		"夜巷专车页面路由或唯一顶栏返回键异常")
+	var taxi_blob := _visible_blob(shell.get_taxi_view())
+	_expect(taxi_blob.contains("外场暂停接单") and taxi_blob.contains("车载调频 ♪琥珀爵士") and taxi_blob.contains("热搜「" + notes_trend_name + "」") and taxi_blob.contains("熟客心愿") and taxi_blob.contains("明财") and taxi_blob.contains("绯绯"),
+		"夜巷专车未如实反映车载点唱机调频、街坊热搜、熟客心愿进度或六大熟客路线: " + taxi_blob)
+	await _capture_screenshot("03d_phone_night_taxi")
+	shell.back()
+	await _pump_frames(1)
+	_expect(shell.current_page() == &"home", "从夜巷专车返回手机首页失败")
 
 	shell.open_wechat()
 	await _pump_frames(2)
@@ -838,6 +1069,47 @@ func _verify_v4_runtime_hall_regression_and_dialogue_captures() -> void:
 		_assert_rendered_moment_photos_png_only(wx_view, day2_photos)
 		await _capture_screenshot("13_moments_day2_rollover_variety")
 
+		# M17: 朋友圈点赞互动与纪念相机一键发圈分享（保持游标隔离、相邻零重图与唯一顶栏返回键）
+		var target_like_id: StringName = bar.get_wechat_service().state.moments[1].instance_id if bar.get_wechat_service().state.moments.size() > 1 else bar.get_wechat_service().state.moments[0].instance_id
+		var like_btn := wx_view.find_child("MomentLike_%s" % target_like_id, true, false) as Button
+		_expect(like_btn != null and like_btn.text == "♡ 点赞", "朋友圈卡片缺少点赞按钮")
+		if like_btn != null:
+			like_btn.pressed.emit()
+		await _pump_frames(2, true, true)
+		_expect(bar.get_wechat_service().is_moment_liked(target_like_id) and _visible_blob(wx_view).contains("♥ 已赞") and _count_visible_back_buttons(bar.get_phone_shell()) == 1,
+			"朋友圈点赞状态切换、角色回应或唯一返回键异常")
+
+		var cursor_before_share := bar.get_wechat_service().state.cursor
+		bar.get_phone_shell().back()
+		await _pump_frames(1)
+		bar.get_phone_shell().open_camera()
+		await _pump_frames(2, true, true)
+		var share_cam := bar.get_phone_shell().get_camera_view()
+		var share_btn := share_cam.find_child("SharePhoto_2", true, false) as Button
+		_expect(share_btn != null and not share_btn.disabled and share_btn.text == "发朋友圈" and _count_visible_back_buttons(bar.get_phone_shell()) == 1,
+			"纪念相机相册条目缺少发朋友圈按钮或返回键异常")
+		if share_btn != null:
+			share_btn.pressed.emit()
+		await _pump_frames(2, true, true)
+		var share_btn_after := share_cam.find_child("SharePhoto_2", true, false) as Button
+		_expect(bar.get_wechat_service().is_snapshot_shared(2) and bar.get_wechat_service().state.cursor == cursor_before_share,
+			"纪念相片分享未写入或误改动了确定性随机事件游标")
+		_expect(share_btn_after != null and share_btn_after.disabled and share_btn_after.text == "已发圈",
+			"纪念相片分享后按钮未切换为已发圈禁用态")
+		_expect(bar.get_wechat_service().share_camera_snapshot({"seq": 2}) == null,
+			"重复分享同一张纪念相片未被幂等拦截")
+
+		bar.get_phone_shell().back()
+		await _pump_frames(1)
+		bar.get_phone_shell().open_wechat()
+		wx_view.select_tab(WechatView.Tab.MOMENTS)
+		await _pump_frames(2, true, true)
+		_assert_moments_timeline_clean(bar.get_wechat_service().state.moments, "相机发圈后朋友圈")
+		var shared_check_photos: Array[StringName] = []
+		_assert_rendered_moment_photos_png_only(wx_view, shared_check_photos)
+		_expect(_visible_blob(wx_view).contains("纪念相册第2张留影") and _count_visible_back_buttons(bar.get_phone_shell()) == 1,
+			"朋友圈未展示刚分享的纪念相册第2张留影")
+
 		bar.close_phone()
 		await _pump_frames(1)
 		expected_saved_wx = bar.get_wechat_service().to_save_data()
@@ -853,6 +1125,12 @@ func _verify_v4_runtime_hall_regression_and_dialogue_captures() -> void:
 		var reloaded_wx := bar.get_wechat_service().to_save_data()
 		_expect(reloaded_wx["messages"] == expected_saved_wx.get("messages", []), "冷启动后消息历史不一致")
 		_expect(reloaded_wx["moments"] == expected_saved_wx.get("moments", []), "冷启动后朋友圈多日历史不一致")
+		_expect(bar.get_wechat_service().is_snapshot_shared(2) and bar.get_wechat_service().state.moments[0].liked,
+			"冷启动重启后相机发圈记录或朋友圈点赞状态未幂等恢复")
+		_expect(bar.simulation.progress.photo_album.size() == 2 and str(bar.simulation.progress.photo_album[0].get("drink", "")) == "晴夜松香",
+			"冷启动重启后手机纪念相册未完整恢复")
+		_expect(bar.simulation.progress.bgm_track == 1 and bar.simulation.progress.bgm_track_name() == "琥珀爵士" and bar.audio.current_bgm_track() == 1,
+			"冷启动重启后点唱机曲目未持久化恢复为琥珀爵士")
 		for m_dict: Dictionary in reloaded_wx["messages"]:
 			_expect(str(m_dict.get("text", "")) != draft_content, "未发送草稿被误写入存档")
 		bar.open_phone()
@@ -921,6 +1199,233 @@ func _verify_v4_runtime_hall_regression_and_dialogue_captures() -> void:
 		_expect(migrated_photos == [&"ui_station_postcard", &"moment_daily_window"],
 			"旧档迁移实机渲染配图去重异常: %s" % [migrated_photos])
 		await _capture_screenshot("15_moments_legacy_e2e29_migrated")
+
+	await _teardown_app(app)
+
+	# --- 16. 实机经营里程碑自动结识「旅行猫阿岚」及精酿/熟客/名店动态与点唱机话题检验 ---
+	var mile_sim := TavernSimulation.new(20261216)
+	var mile_saver := SaveService.new()
+	mile_saver.save_path = _save_dir.path_join("milestone_traveler.cfg")
+	_expect(mile_saver.save_game(mile_sim.to_snapshot()) == OK, "写入里程碑联动测试档失败")
+	mile_saver.free()
+
+	app = await _start_app("milestone_traveler.cfg", true)
+	bar = app.get_node_or_null("CatBar") as CatBarController
+	_expect(bar != null, "启动里程碑联动 CatBar 失败")
+	if bar != null:
+		var m_wx := bar.get_wechat_service()
+		_expect(not m_wx.state.unlocked_contact_ids.has(&"traveler_cat"), "新档初始不应提前解锁旅行猫阿岚")
+		var before_m_moments := m_wx.state.moments.size()
+		for mat_id: String in TavernCatalog.MATERIAL_ORDER:
+			bar.simulation.progress.add_material(mat_id, 6)
+		_expect(bar.simulation.progress.infuse_drink(TavernCatalog.BASE_DRINK), "基础麦酒精酿升星失败")
+		_expect(bar.simulation.progress.record_vip_service("vip_mingcai", TavernCatalog.BASE_DRINK), "熟客明财喝到精酿酒未达成心愿")
+		bar.simulation.progress.business_xp = 1520
+		bar.simulation.progress.changed.emit()
+		await _pump_frames(2, true, true)
+		_expect(m_wx.state.unlocked_contact_ids.has(&"traveler_cat"), "接待熟客并达成心愿后未自动结识解锁旅行猫阿岚")
+		for ev_id: StringName in [&"meet_traveler_1", &"tavern_infuse_star_1", &"tavern_vip_wish_1", &"tavern_star_rep_1"]:
+			_expect(m_wx.state.processed_event_ids.has(ev_id), "里程碑微信事件 %s 未被记录消费" % ev_id)
+		_expect(m_wx.state.moments.size() >= before_m_moments + 3, "达成多项商业里程碑后未生成新增朋友圈动态")
+		_assert_moments_timeline_clean(m_wx.state.moments, "实机里程碑联动朋友圈")
+		var snap_msg_count := m_wx.state.messages.size()
+		var snap_mom_count := m_wx.state.moments.size()
+		bar.business.sync_milestones()
+		_expect(m_wx.state.messages.size() == snap_msg_count and m_wx.state.moments.size() == snap_mom_count,
+			"重复调用 sync_milestones 不应重复生成消息或朋友圈")
+
+		# M35: 大厅全景拱窗赛博夜班轻轨流光、晴夜流星与琥珀吧台霓虹倒影校验
+		var hall_wv := bar.find_child("WorldView", true, false) as CatBarWorldView
+		_expect(hall_wv != null and hall_wv.has_counter_shimmer(), "营业态下大厅吧台台面流光倒影未激活")
+		if hall_wv != null:
+			hall_wv.set_night(true)
+			hall_wv._night = 1.0
+			hall_wv.set_weather("clear")
+			hall_wv._time = 2.0
+			_expect(hall_wv.is_monorail_passing() and hall_wv.monorail_head_x() > CatBarWorldView.WINDOW_ARCH_X_MIN,
+				"轻轨周期窗口内未处于通行态")
+			hall_wv._time = 10.0
+			_expect(not hall_wv.is_monorail_passing(), "轻轨间隔窗口内不应持续通行")
+			hall_wv._time = 7.8 # fposmod(7.8 + 3.4, 11.0) == 0.2 < 0.75
+			_expect(hall_wv.is_shooting_star_visible(), "晴夜流星时间窗内未激活流星")
+			hall_wv.set_weather("rain")
+			_expect(not hall_wv.is_shooting_star_visible(), "微雨天气下全景拱窗不应绘制晴夜流星")
+			hall_wv.set_weather("clear")
+			hall_wv.set_business_open(false)
+			_expect(not hall_wv.has_counter_shimmer(), "外场歇业态下吧台霓虹台面流光未自动熄灭")
+			hall_wv.set_business_open(true)
+			hall_wv.queue_redraw()
+			await _pump_frames(2, true, true)
+			# M40: 复古霓虹驻唱立麦解锁（Lv.5 已达门槛）、全场在座酒客举杯安可与手机开启焦点隐藏校验
+			bar.get_patron_ambience().spawn_now()
+			bar.get_patron_ambience().advance(0.8)
+			bar.refresh_business_presentation()
+			await _pump_frames(2, true, true)
+			var mic_spot := bar.find_child("StageMicSpot", true, false) as Button
+			_expect(hall_wv.has_stage_mic() and mic_spot != null and mic_spot.visible and not mic_spot.disabled,
+				"达到 Lv.3/25繁荣且营业中时大厅未解锁复古霓虹驻唱立麦热区")
+			var encore_line := bar.interact_stage_mic()
+			_expect(encore_line.contains("驻唱立麦安可") and encore_line.contains("举杯喝彩"),
+				"点击复古驻唱立麦未触发在座卡座酒客举杯安可播报: " + encore_line)
+			# M46: 吧台右翼「赛博猫耳点唱机」实物热区（JukeboxSpot）直触切歌与焦点隐藏校验
+			var jb_spot := bar.find_child("JukeboxSpot", true, false) as Button
+			var prev_jb_track := bar.simulation.progress.bgm_track
+			_expect(jb_spot != null and jb_spot.visible and not jb_spot.disabled,
+				"大厅全景模式下吧台右翼点唱机缺少 JukeboxSpot 轻交互热区")
+			if jb_spot != null:
+				jb_spot.pressed.emit()
+			_expect(bar.simulation.progress.bgm_track != prev_jb_track,
+				"点击吧台赛博猫耳点唱机实物热区未切换背景曲目")
+			# M49: 大厅中央猫头全景拱窗夜眺切天气（WindowSpot）与手机焦点隐藏校验
+			var win_spot := bar.find_child("WindowSpot", true, false) as Button
+			var prev_w_mode := bar.simulation.progress.weather_mode
+			var rng_pre_win := bar.simulation.rng.state
+			_expect(win_spot != null and win_spot.visible and not win_spot.disabled,
+				"大厅全景模式下缺少中央猫头拱窗夜眺热区 WindowSpot")
+			if win_spot != null:
+				win_spot.pressed.emit()
+			_expect(bar.simulation.progress.weather_mode != prev_w_mode and bar.simulation.rng.state == rng_pre_win,
+				"点击大厅猫头全景拱窗未切换街区天气偏好或消耗了主随机流")
+
+		bar.open_phone()
+		var mic_spot_in_phone := bar.find_child("StageMicSpot", true, false) as Button
+		var jb_spot_in_phone := bar.find_child("JukeboxSpot", true, false) as Button
+		var win_spot_in_phone := bar.find_child("WindowSpot", true, false) as Button
+		_expect(mic_spot_in_phone != null and not mic_spot_in_phone.visible and bar.interact_stage_mic().is_empty(),
+			"打开手机后大厅驻唱立麦热区未自动隐藏禁用")
+		_expect(jb_spot_in_phone != null and not jb_spot_in_phone.visible and bar.interact_jukebox_prop().is_empty(),
+			"打开手机后吧台点唱机实物热区未自动隐藏禁用")
+		_expect(win_spot_in_phone != null and not win_spot_in_phone.visible and bar.interact_panoramic_window().is_empty(),
+			"打开手机后中央猫头拱窗热区未自动隐藏禁用")
+		# M37: 《纪念相机》四款像素胶片滤镜持久化与《小红书》熟客心愿合集卡校验
+		var m_shell := bar.get_phone_shell()
+		m_shell.open_camera()
+		await _pump_frames(2, true, true)
+		var m_cam := m_shell.get_camera_view()
+		var flt_btn := m_cam.find_child("FilterModeButton", true, false) as Button
+		_expect(flt_btn != null and m_cam.current_filter_id() == "raw" and _count_visible_back_buttons(m_shell) == 1,
+			"纪念相机缺少胶片滤镜切换按钮或破坏了唯一返回键契约")
+		m_cam.cycle_filter_mode() # cyber
+		m_cam.cycle_filter_mode() # amber (暖胶)
+		_expect(m_cam.current_filter_id() == "amber" and flt_btn.text == "滤:暖胶", "纪念相机滤镜未能轮换至暖胶档")
+		var flt_snap := m_cam.capture_snapshot()
+		_expect(str(flt_snap.get("filter", "")) == "amber" and _visible_blob(m_cam).contains("·暖胶"),
+			"拍摄后相册未持久化并显示暖胶滤镜标签")
+		m_shell.back()
+		m_shell.open_notes()
+		await _pump_frames(2, true, true)
+		var m_notes := m_shell.get_notes_view()
+		_expect(_visible_blob(m_notes).contains("熟客合集") and _visible_blob(m_notes).contains("点亮心愿") and _count_visible_back_buttons(m_shell) == 1,
+			"小红书在熟客到访与拍照后未生成熟客合集笔记卡")
+		# M47: 《小红书·探店》持久化种草点赞、街坊赞同递增与店长元宝置顶谢语互动校验
+		var rng_pre_note_like := bar.simulation.rng.state
+		var endorse_sig := m_notes.find_child("EndorseNote_signature", true, false) as Button
+		var likes_sig_before := (m_notes.find_child("NoteLikes_signature", true, false) as Label)
+		var before_like_txt := likes_sig_before.text if likes_sig_before != null else ""
+		_expect(endorse_sig != null and endorse_sig.text == "♡ 种草点赞" and not before_like_txt.is_empty(),
+			"小红书招牌笔记卡缺少种草点赞按钮或街坊赞同计数")
+		if endorse_sig != null:
+			endorse_sig.pressed.emit()
+		await _pump_frames(2, true, true)
+		var endorse_sig_after := m_notes.find_child("EndorseNote_signature", true, false) as Button
+		var likes_sig_after := m_notes.find_child("NoteLikes_signature", true, false) as Label
+		_expect(endorse_sig_after != null and endorse_sig_after.text == "♥ 店长已赞" and likes_sig_after != null and likes_sig_after.text != before_like_txt,
+			"点击小红书种草点赞后按钮与赞同数未切换")
+		_expect(bar.simulation.progress.is_street_note_liked("signature") and _visible_blob(m_notes).contains("店长元宝置顶：") and _count_visible_back_buttons(m_shell) == 1,
+			"小红书种草点赞后未渲染店长元宝置顶谢语或未写入进度持久化")
+		_expect(bar.simulation.rng.state == rng_pre_note_like, "小红书种草点赞意外消耗了主经济随机流")
+		m_shell.back()
+		# M41: 《夜巷专车》一键专车邀约街区熟客进店、繁荣门槛锁定与零主随机流偏移校验
+		var rng_pre_taxi := bar.simulation.rng.state
+		m_shell.open_taxi()
+		await _pump_frames(2, true, true)
+		var m_taxi := m_shell.get_taxi_view()
+		var disp_mingcai := m_taxi.find_child("DispatchVip_vip_mingcai", true, false) as Button
+		var disp_feifei := m_taxi.find_child("DispatchVip_vip_feifei", true, false) as Button
+		_expect(disp_mingcai != null and not disp_mingcai.disabled and disp_mingcai.text == "专车邀约" and _count_visible_back_buttons(m_shell) == 1,
+			"夜巷专车未向已通车熟客明财开放专车邀约按钮")
+		_expect(disp_feifei != null and disp_feifei.disabled and disp_feifei.text.contains("满25繁荣"),
+			"夜巷专车在 0 繁荣时未锁定高阶熟客绯绯的通车门槛: " + (disp_feifei.text if disp_feifei != null else "null"))
+		if disp_mingcai != null:
+			disp_mingcai.pressed.emit()
+		await _pump_frames(2, true, true)
+		var disp_mingcai_after := m_taxi.find_child("DispatchVip_vip_mingcai", true, false) as Button
+		var disp_aling_after := m_taxi.find_child("DispatchVip_vip_aling", true, false) as Button
+		_expect(bar.simulation.rng.state == rng_pre_taxi and bar.simulation._has_active_vip(),
+			"夜巷专车邀约熟客未能免主随机流偏移将明财送入外场队列")
+		_expect(disp_mingcai_after != null and disp_mingcai_after.disabled and disp_mingcai_after.text == "在店小酌中" and disp_aling_after != null and disp_aling_after.disabled,
+			"专车邀约明财抵店后按钮未切换为在店小酌中并锁定其他熟客并发邀约")
+		m_shell.back()
+		bar.get_phone_shell().open_wechat()
+		wx_view = bar.get_phone_shell().get_wechat_view()
+		# M45: 《微信·消息》多联系人未读汇总条与「一键全部已读」快捷清零（严守游标隔离、草稿保留与唯一返回键契约）
+		wx_view.open_conversation(&"manager_cat")
+		wx_view.get_chat_input().text = "今晚留盏暖灯"
+		wx_view.get_chat_input().text_changed.emit("今晚留盏暖灯")
+		wx_view.close_conversation()
+		wx_view.select_tab(WechatView.Tab.MESSAGES)
+		await _pump_frames(2, true, true)
+		var unread_before_mark := m_wx.state.unread_total()
+		var cursor_before_mark := m_wx.state.cursor
+		var unread_bar := wx_view.find_child("UnreadActionBar", true, false) as HBoxContainer
+		var mark_all_btn := wx_view.find_child("MarkAllReadButton", true, false) as Button
+		_expect(unread_before_mark >= 2 and m_shell.has_unread_badge(),
+			"里程碑触发后应存在多条未读消息与手机壳未读角标: %d" % unread_before_mark)
+		_expect(unread_bar != null and unread_bar.visible and mark_all_btn != null and mark_all_btn.visible and _count_visible_back_buttons(m_shell) == 1,
+			"存在未读消息时微信消息页未展示 UnreadActionBar/MarkAllReadButton 或破坏了唯一返回键契约")
+		if mark_all_btn != null:
+			mark_all_btn.pressed.emit()
+		await _pump_frames(2, true, true)
+		_expect(m_wx.state.unread_total() == 0 and not m_shell.has_unread_badge() and m_wx.state.cursor == cursor_before_mark,
+			"点击全部已读未同步清零全部未读与手机壳角标，或误推进了事件随机游标")
+		_expect(wx_view.find_child("UnreadActionBar", true, false) == null and wx_view.get_draft(&"manager_cat") == "今晚留盏暖灯" and _count_visible_back_buttons(m_shell) == 1,
+			"全部已读后顶部未读栏未自动收起，或丢失了联系人未发草稿")
+		wx_view.open_conversation(&"manager_cat")
+		wx_view.get_chat_input().text = ""
+		wx_view.get_chat_input().text_changed.emit("")
+		wx_view.close_conversation()
+		wx_view.select_tab(WechatView.Tab.CONTACTS)
+		await _pump_frames(2, true, true)
+		_expect(_visible_blob(wx_view).contains("旅行猫阿岚"), "联系人页未渲染新解锁的旅行猫阿岚")
+		wx_view.open_conversation(&"traveler_cat")
+		await _pump_frames(2, true, true)
+		var trav_def := m_wx.get_contact(&"traveler_cat")
+		var qt_bar := wx_view.find_child("QuickTopicBar", true, false) as HBoxContainer
+		var qt_btn0 := wx_view.find_child("QuickTopic_0", true, false) as Button
+		var qt_cycle := wx_view.find_child("QuickTopicCycle", true, false) as Button
+		_expect(qt_bar != null and qt_bar.visible and qt_btn0 != null and qt_cycle != null and _count_visible_back_buttons(bar.get_phone_shell()) == 1,
+			"会话页未展示快捷话题胶囊栏或破坏了顶栏唯一返回键契约")
+		var labels_before_cycle := wx_view.visible_quick_topic_labels()
+		var cursor_before_qt := m_wx.state.cursor
+		wx_view.get_chat_input().text = "回城带张明信片"
+		wx_view.get_chat_input().text_changed.emit("回城带张明信片")
+		if qt_cycle != null:
+			qt_cycle.pressed.emit()
+		var labels_after_cycle := wx_view.visible_quick_topic_labels()
+		_expect(labels_before_cycle.size() == 3 and labels_after_cycle.size() == 3 and labels_after_cycle != labels_before_cycle,
+			"点击换词未轮换 3 枚快捷话题胶囊: %s -> %s" % [labels_before_cycle, labels_after_cycle])
+		_expect(wx_view.get_chat_input().text == "回城带张明信片", "点击换词不应清空输入框未发草稿")
+		if qt_cycle != null:
+			qt_cycle.pressed.emit()
+		var msg_before_chip := m_wx.state.messages.size()
+		if qt_btn0 != null:
+			qt_btn0.pressed.emit()
+		_expect(m_wx.state.messages.size() == msg_before_chip + 2 and m_wx.state.cursor == cursor_before_qt,
+			"点击快捷话题胶囊未即刻发送并秒回，或误改动了事件随机游标")
+		_expect(wx_view.get_chat_input().text == "回城带张明信片", "点击快捷话题胶囊不应丢失玩家输入框中正在编辑的草稿")
+		wx_view.get_chat_input().text = ""
+		wx_view.get_chat_input().text_changed.emit("")
+		_expect(wx_view.submit_chat_text("点唱机的星尘八音挺好听"), "向旅行猫发送点唱机话题失败")
+		var last_trav_rep := m_wx.state.messages[m_wx.state.messages.size() - 1].text
+		_expect(_is_in_topic_bucket(trav_def, "jukebox_music", last_trav_rep), "旅行猫点唱机话题未命中预期语料: " + last_trav_rep)
+		_expect(wx_view.submit_chat_text("评上名店啦，留杯精酿给你"), "向旅行猫发送名店精酿话题失败")
+		var last_honor_rep := m_wx.state.messages[m_wx.state.messages.size() - 1].text
+		_expect(_is_in_topic_bucket(trav_def, "tavern_honors", last_honor_rep), "旅行猫名店精酿话题未命中预期语料: " + last_honor_rep)
+		wx_view.close_conversation()
+		wx_view.select_tab(WechatView.Tab.MOMENTS)
+		await _pump_frames(3, true, true)
+		var mile_photos: Array[StringName] = []
+		_assert_rendered_moment_photos_png_only(wx_view, mile_photos)
 
 	await _teardown_app(app)
 

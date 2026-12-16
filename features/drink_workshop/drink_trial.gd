@@ -319,6 +319,37 @@ static func describe_garnish_detail(style: int) -> String:
 	return "%s：%s" % [GARNISHES[idx], " · ".join(parts)]
 
 
+## 从权威 TARGETS 配比直接推导「烈度·酸度·甜润·冰爽」四维风味等级与中文风味标签。
+static func flavor_profile(id: String) -> Dictionary:
+	var ideal: Array = TARGETS.get(id, TARGETS[HOUSE[0]])
+	var sp_lv: int = clampi(int(ideal[1]), 0, 4)
+	var sour_lv: int = clampi(int(ideal[2]), 0, 4)
+	var sweet_lv: int = clampi(int(ideal[3]), 0, 4)
+	var chill_lv: int = clampi(int(ideal[4]), 0, 3)
+	var tag := "清雅均衡"
+	if sp_lv >= 4 and sour_lv <= 1:
+		tag = "醇烈厚韵"
+	elif sour_lv >= 3 and sweet_lv >= 3:
+		tag = "浓果酸甜"
+	elif sour_lv >= 3:
+		tag = "鲜酸果爽"
+	elif sweet_lv >= 3:
+		tag = "甘润绵柔"
+	elif chill_lv >= 3:
+		tag = "冰冽沁爽"
+	return {
+		"spirit": sp_lv,
+		"sour": sour_lv,
+		"sweet": sweet_lv,
+		"chill": chill_lv,
+		"spirit_max": MAX_DOSES[0],
+		"sour_max": MAX_DOSES[1],
+		"sweet_max": MAX_DOSES[2],
+		"chill_max": MAX_DOSES[3],
+		"tag": tag,
+	}
+
+
 ## 按真实调制顺序输出结合台面份数格（15ml/份、5ml/份、1块/份）的四步目标线索。
 static func describe_target_steps(id: String) -> Array[Dictionary]:
 	var ideal: Array = TARGETS.get(id, TARGETS[HOUSE[0]])
@@ -376,11 +407,14 @@ static func primary_customer_tier(id: String) -> int:
 
 
 ## 通过真实 TavernProgress 账本实例试算该杯定稿后的真实标价、目标客群实付价、出杯秒数与三档客群吸引率。
-static func preview_with_ledger(id: String, score: int, style: int, tier: int = 0) -> Dictionary:
+static func preview_with_ledger(id: String, score: int, style: int, tier: int = 0, stars: int = 0) -> Dictionary:
 	var probe := TavernProgress.new()
 	var idx := clampi(style, 0, GARNISHES.size() - 1)
+	var clamped_stars := clampi(stars, 0, TavernCatalog.MAX_INFUSION_STARS)
 	if not probe.recipes.has(id):
 		probe.recipes.append(id)
+	if clamped_stars > 0:
+		probe.infusions[id] = clamped_stars
 	if score >= MIN_QUALITY:
 		probe.formulas[id] = {
 			"doses": TARGETS.get(id, [0, 3, 1, 1, 2, 0]).slice(1, 5),
@@ -393,11 +427,12 @@ static func preview_with_ledger(id: String, score: int, style: int, tier: int = 
 	var fav := str(drink.get("favorite", ""))
 	var fav_title := str(TavernCatalog.SPECIES[fav]["title"]) if (not fav.is_empty() and TavernCatalog.SPECIES.has(fav)) else ""
 	var p_tier := primary_customer_tier(id)
-	var list_p := probe.list_price(id) if score >= MIN_QUALITY else int(drink["price"])
+	var list_p := probe.list_price(id) if (score >= MIN_QUALITY or clamped_stars > 0) else int(drink["price"])
 	var mix_s := probe.mix_seconds(id) if score >= MIN_QUALITY else duration(id, idx)
 	var tier_attrs: Array[float] = []
+	var star_bonus := float(clamped_stars) * TavernCatalog.INFUSION_APPEAL_BONUS_PER_STAR
 	for t: int in 3:
-		var a := probe.attraction(id, t) if score >= MIN_QUALITY else clampf(float(drink["appeal"][t]) + TavernCatalog.GARNISH_APPEAL_BONUS[idx], 0.01, 0.95)
+		var a := probe.attraction(id, t) if score >= MIN_QUALITY else clampf(float(drink["appeal"][t]) + TavernCatalog.GARNISH_APPEAL_BONUS[idx] + star_bonus, 0.01, 0.95)
 		tier_attrs.append(a)
 	var query_t := clampi(tier, 0, 2) if tier >= 0 else p_tier
 	var target_sale := probe.sale_price(id, p_tier, fav)

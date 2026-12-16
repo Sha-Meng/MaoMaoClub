@@ -6,6 +6,7 @@ const MIX_RATE: int = 22050
 const POOL_SIZE: int = 6
 const PENTATONIC: Array[float] = [1.0, 1.122, 1.260, 1.498, 1.682, 2.0]
 
+var progress: TavernProgress
 var _players: Array[AudioStreamPlayer] = []
 var _cursor: int = 0
 var _streams: Dictionary[StringName, AudioStreamWAV] = {}
@@ -42,14 +43,17 @@ func _exit_tree() -> void:
 
 
 func play(cue: StringName, pitch: float = 1.0, volume_db: float = -16.0) -> void:
+	if progress != null and progress.is_audio_muted():
+		return
 	if _players.is_empty() or not _streams.has(cue):
 		return
+	var offset_db: float = progress.sfx_db_offset() if progress != null else 0.0
 	var player := _players[_cursor]
 	_cursor = (_cursor + 1) % _players.size()
 	player.stop()
 	player.stream = _streams[cue]
 	player.pitch_scale = clampf(pitch, 0.55, 2.4)
-	player.volume_db = volume_db
+	player.volume_db = clampf(volume_db + offset_db, -55.0, -2.0)
 	player.play()
 
 

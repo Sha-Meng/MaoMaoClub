@@ -1,17 +1,20 @@
 extends CanvasLayer
 class_name PhoneShell
 
-## 像素手机壳层（v2）：
-## 1. 恢复既有「微信」及「打车 / 小红书 / 拍照」命名，彻底移除“工作机·本地内网/扩展终端/离线终端”系统文案；
-## 2. 点击未开放应用仅单槽短暂提示「XX」暂未开放，不臆造角色住址等未确立设定，平时不挂常驻提示框；
-## 3. 微信顶层返回键明确标识为「← 手机首页」（避免与桌面外场混淆），会话页为「← 消息 / ← 联系人」，全局唯一返回键。
+## 像素手机壳层（v3）：
+## 1. 主屏保留清爽非对称布局：「微信」主入口大卡 + 底部紧凑的「打车 / 小红书 / 拍照」三款街区生活像素轻应用；
+## 2. 四款应用全部真实可用并共享同一营业账本与街区实况，不堆砌任何“本地内网/扩展终端”系统术语；
+## 3. 手机顶栏提供全局唯一的上下文返回键：首页隐藏，应用顶层标示「← 手机首页」，微信会话页标示「← 消息 / ← 联系人」。
 
 const PIXEL_THEME = preload("res://features/phone/presentation/phone_pixel_theme.gd")
 
 signal open_requested
 signal close_requested
+signal app_sfx_requested(cue: StringName)
+signal photo_captured
 
 var _service: WechatService
+var _simulation: TavernSimulation
 var _entry_button: Button
 var _unread_pill: PanelContainer
 var _unread_badge: Label
@@ -22,6 +25,8 @@ var _wechat_latest_msg_label: Label
 var _wechat_latest_moment_label: Label
 var _shift_dot: ColorRect
 var _shift_headline_label: Label
+var _shift_weather_icon: TextureRect
+var _shift_ambient_label: Label
 var _shift_memo_label: Label
 var _top_back_button: Button
 var _top_back_label: Label
@@ -32,6 +37,9 @@ var _phone_panel: PanelContainer
 var _home: VBoxContainer
 var _page_host: MarginContainer
 var _wechat_view: WechatView
+var _notes_view: PhoneCompanionApps.StreetNotesView
+var _camera_view: PhoneCompanionApps.TavernCameraView
+var _taxi_view: PhoneCompanionApps.NightTaxiView
 var _home_notice_plate: PanelContainer
 var _home_notice_label: Label
 var _notice_tween: Tween
@@ -66,7 +74,34 @@ func bind_wechat(service: WechatService) -> void:
 		_seen_moment_count = _service.state.moments.size()
 		_service.state_changed.connect(_on_service_state_changed)
 	_wechat_view.bind(service)
+	if _camera_view != null:
+		_camera_view.bind_wechat(service)
 	_refresh_shell_state()
+
+
+func bind_tavern(sim: TavernSimulation) -> void:
+	_simulation = sim
+	if _notes_view != null:
+		_notes_view.bind_tavern(sim)
+	if _camera_view != null:
+		_camera_view.bind_tavern(sim)
+	if _taxi_view != null:
+		_taxi_view.bind_tavern(sim)
+	_refresh_ambient_line()
+
+
+func _process(_delta: float) -> void:
+	if is_open() and current_page() == &"home":
+		_refresh_ambient_line()
+
+
+func refresh_companion_apps() -> void:
+	if _notes_view != null and _notes_view.visible:
+		_notes_view.refresh()
+	if _camera_view != null and _camera_view.visible:
+		_camera_view.refresh()
+	if _taxi_view != null and _taxi_view.visible:
+		_taxi_view.refresh()
 
 
 func set_shift_memo(memo_text: String, headline_text: String = "", is_open_business: bool = true) -> void:
@@ -104,11 +139,46 @@ func open_wechat() -> void:
 	if _service == null:
 		_flash_home_notice("微信尚未就绪", PIXEL_THEME.DANGER)
 		return
+	app_sfx_requested.emit(&"ui_tab")
+	_show_subpage(&"wechat")
+
+
+func open_notes() -> void:
+	app_sfx_requested.emit(&"ui_tab")
+	if _notes_view != null:
+		_notes_view.refresh()
+	_show_subpage(&"notes")
+
+
+func open_camera() -> void:
+	app_sfx_requested.emit(&"ui_tab")
+	if _camera_view != null:
+		_camera_view.refresh()
+	_show_subpage(&"camera")
+
+
+func open_taxi() -> void:
+	app_sfx_requested.emit(&"ui_tab")
+	if _taxi_view != null:
+		_taxi_view.refresh()
+	_show_subpage(&"taxi")
+
+
+func _show_subpage(page_id: StringName) -> void:
 	_clear_home_notice()
+	if page_id != &"wechat" and _wechat_view != null:
+		_wechat_view.release_input_focus()
 	_home.visible = false
 	_page_host.visible = true
-	_wechat_view.visible = true
-	_page_stack = [&"home", &"wechat"]
+	if _wechat_view != null:
+		_wechat_view.visible = (page_id == &"wechat")
+	if _notes_view != null:
+		_notes_view.visible = (page_id == &"notes")
+	if _camera_view != null:
+		_camera_view.visible = (page_id == &"camera")
+	if _taxi_view != null:
+		_taxi_view.visible = (page_id == &"taxi")
+	_page_stack = [&"home", page_id]
 	_status_text = ""
 	_sync_top_navigation()
 
@@ -128,12 +198,13 @@ func press_unavailable_app(app_name: String) -> void:
 
 func back() -> void:
 	if _page_stack.size() > 1:
-		if _wechat_view != null and not _wechat_view.selected_contact_id().is_empty():
+		if current_page() == &"wechat" and _wechat_view != null and not _wechat_view.selected_contact_id().is_empty():
 			_wechat_view.close_conversation()
 			_sync_top_navigation()
 			return
 		if _wechat_view != null:
 			_wechat_view.release_input_focus()
+		app_sfx_requested.emit(&"ui_tab")
 		_show_home()
 	else:
 		close_requested.emit()
@@ -147,6 +218,18 @@ func get_wechat_view() -> WechatView:
 	return _wechat_view
 
 
+func get_notes_view() -> PhoneCompanionApps.StreetNotesView:
+	return _notes_view
+
+
+func get_camera_view() -> PhoneCompanionApps.TavernCameraView:
+	return _camera_view
+
+
+func get_taxi_view() -> PhoneCompanionApps.NightTaxiView:
+	return _taxi_view
+
+
 func get_status_text() -> String:
 	return _status_text
 
@@ -157,6 +240,10 @@ func get_top_back_text() -> String:
 
 func is_top_back_visible() -> bool:
 	return _top_back_button != null and _top_back_button.visible
+
+
+func has_unread_badge() -> bool:
+	return (_unread_pill != null and _unread_pill.visible) or (_home_unread_pill != null and _home_unread_pill.visible)
 
 
 func _build_ui() -> void:
@@ -295,7 +382,7 @@ func _build_ui() -> void:
 	postcard_card.add_theme_stylebox_override("panel", PIXEL_THEME.panel(PIXEL_THEME.PANEL, PIXEL_THEME.COPPER, 1))
 	postcard_card.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var postcard_vbox := VBoxContainer.new()
-	postcard_vbox.add_theme_constant_override("separation", 6)
+	postcard_vbox.add_theme_constant_override("separation", 4)
 	postcard_vbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	postcard_card.add_child(postcard_vbox)
 
@@ -304,7 +391,7 @@ func _build_ui() -> void:
 	postcard.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	postcard.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	postcard.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-	postcard.custom_minimum_size.y = 104
+	postcard.custom_minimum_size.y = 100
 	postcard.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	postcard_vbox.add_child(postcard)
 
@@ -322,6 +409,19 @@ func _build_ui() -> void:
 	shift_head_row.add_child(_shift_headline_label)
 	postcard_vbox.add_child(shift_head_row)
 
+	var ambient_row := HBoxContainer.new()
+	ambient_row.name = "PhoneLiveAmbientRow"
+	ambient_row.add_theme_constant_override("separation", 5)
+	ambient_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_shift_weather_icon = PixelIcons.rect(PixelIcons.Id.MOON, 13)
+	ambient_row.add_child(_shift_weather_icon)
+	_shift_ambient_label = _make_label("晴夜霓虹 · ♪雨夜电钢", TavernTheme.CYAN)
+	_shift_ambient_label.name = "PhoneLiveAmbientLine"
+	_shift_ambient_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_shift_ambient_label.clip_text = true
+	ambient_row.add_child(_shift_ambient_label)
+	postcard_vbox.add_child(ambient_row)
+
 	_shift_memo_label = _make_label(_shift_memo_text, PIXEL_THEME.CREAM)
 	_shift_memo_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	postcard_vbox.add_child(_shift_memo_label)
@@ -336,11 +436,11 @@ func _build_ui() -> void:
 	mini_dock.name = "SecondaryMiniDock"
 	mini_dock.add_theme_constant_override("separation", 6)
 	_home.add_child(mini_dock)
-	_add_locked_dock_chip(mini_dock, "打车", PixelIcons.Id.TAXI)
-	_add_locked_dock_chip(mini_dock, "小红书", PixelIcons.Id.NOTEBOOK_APP)
-	_add_locked_dock_chip(mini_dock, "拍照", PixelIcons.Id.CAMERA)
+	_add_companion_dock_chip(mini_dock, "打车", PixelIcons.Id.TAXI, TavernTheme.CYAN, open_taxi)
+	_add_companion_dock_chip(mini_dock, "小红书", PixelIcons.Id.NOTEBOOK_APP, TavernTheme.CORAL, open_notes)
+	_add_companion_dock_chip(mini_dock, "拍照", PixelIcons.Id.CAMERA, PIXEL_THEME.GOLD, open_camera)
 
-	# 默认隐藏单槽提示，只在点击未开放应用时短暂显示，绝不常驻无用文案
+	# 默认隐藏单槽提示，仅在微信尚未就绪等极端提示时短暂显示，绝不常驻无用文案
 	_home_notice_plate = PanelContainer.new()
 	_home_notice_plate.name = "HomeStatusPlate"
 	_home_notice_plate.visible = false
@@ -358,6 +458,27 @@ func _build_ui() -> void:
 	_wechat_view.visible = false
 	_wechat_view.navigation_changed.connect(_on_wechat_navigation_changed)
 	_page_host.add_child(_wechat_view)
+
+	_notes_view = PhoneCompanionApps.StreetNotesView.new()
+	_notes_view.visible = false
+	_notes_view.note_endorsed.connect(func(_nid: String, _liked: bool) -> void:
+		app_sfx_requested.emit(&"ui_click")
+		photo_captured.emit())
+	_page_host.add_child(_notes_view)
+
+	_camera_view = PhoneCompanionApps.TavernCameraView.new()
+	_camera_view.visible = false
+	_camera_view.shutter_pressed.connect(_on_camera_shutter_pressed)
+	_camera_view.snapshot_shared.connect(_on_camera_snapshot_shared)
+	_page_host.add_child(_camera_view)
+
+	_taxi_view = PhoneCompanionApps.NightTaxiView.new()
+	_taxi_view.visible = false
+	_taxi_view.vip_dispatched.connect(func(_vid: String) -> void: app_sfx_requested.emit(&"door_chime"))
+	_page_host.add_child(_taxi_view)
+
+	if _simulation != null:
+		bind_tavern(_simulation)
 	_sync_top_navigation()
 
 
@@ -431,28 +552,35 @@ func _build_wechat_hero_card() -> void:
 	_home.add_child(card)
 
 
-func _add_locked_dock_chip(parent: HBoxContainer, app_key: String, icon_id: PixelIcons.Id) -> void:
+func _add_companion_dock_chip(parent: HBoxContainer, app_key: String, icon_id: PixelIcons.Id, accent: Color, on_open: Callable) -> void:
 	var button := Button.new()
 	button.name = "App_" + app_key
 	button.text = ""
 	button.custom_minimum_size = Vector2(0, 44)
 	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	PIXEL_THEME.style_button(button, PIXEL_THEME.WOOD, true)
-	button.pressed.connect(press_unavailable_app.bind(app_key))
+	PIXEL_THEME.style_button(button, accent, false)
+	button.pressed.connect(on_open)
 
 	var row := HBoxContainer.new()
 	row.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
-	row.add_theme_constant_override("separation", 4)
+	row.add_theme_constant_override("separation", 5)
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	button.add_child(row)
 
-	row.add_child(PixelIcons.rect(icon_id, 15, Color(0.72, 0.76, 0.88, 0.62)))
-	row.add_child(_make_label(app_key, PIXEL_THEME.MUTED.darkened(0.15)))
-	var lock_icon := PixelIcons.rect(PixelIcons.Id.LOCK, 13)
-	row.add_child(lock_icon)
-	_lock_locks[app_key] = lock_icon
+	row.add_child(PixelIcons.rect(icon_id, 15))
+	row.add_child(_make_label(app_key, PIXEL_THEME.CREAM))
 	parent.add_child(button)
+
+
+func _on_camera_shutter_pressed() -> void:
+	app_sfx_requested.emit(&"ui_click")
+	photo_captured.emit()
+
+
+func _on_camera_snapshot_shared(_seq: int) -> void:
+	app_sfx_requested.emit(&"wechat_ping")
+	photo_captured.emit()
 
 
 func _make_label(text: String, color: Color) -> Label:
@@ -525,6 +653,12 @@ func _show_home() -> void:
 	if _wechat_view != null:
 		_wechat_view.release_input_focus()
 		_wechat_view.visible = false
+	if _notes_view != null:
+		_notes_view.visible = false
+	if _camera_view != null:
+		_camera_view.visible = false
+	if _taxi_view != null:
+		_taxi_view.visible = false
 	_status_text = ""
 	_clear_home_notice()
 	_refresh_shell_state()
@@ -546,11 +680,25 @@ func _sync_top_navigation() -> void:
 		_top_title_label.text = "手机首页"
 		return
 	_top_back_button.visible = true
-	_top_title_label.text = "微信"
-	if _wechat_view != null and not _wechat_view.selected_contact_id().is_empty():
-		_top_back_label.text = _wechat_view.origin_tab_title()
-	else:
-		_top_back_label.text = "手机首页"
+	match current_page():
+		&"wechat":
+			_top_title_label.text = "微信"
+			if _wechat_view != null and not _wechat_view.selected_contact_id().is_empty():
+				_top_back_label.text = _wechat_view.origin_tab_title()
+			else:
+				_top_back_label.text = "手机首页"
+		&"notes":
+			_top_title_label.text = "小红书·探店"
+			_top_back_label.text = "手机首页"
+		&"camera":
+			_top_title_label.text = "纪念相机"
+			_top_back_label.text = "手机首页"
+		&"taxi":
+			_top_title_label.text = "夜巷专车"
+			_top_back_label.text = "手机首页"
+		_:
+			_top_title_label.text = "手机应用"
+			_top_back_label.text = "手机首页"
 
 
 func _on_service_state_changed() -> void:
@@ -567,6 +715,33 @@ func _refresh_shift_card() -> void:
 	if _shift_memo_label != null:
 		_shift_memo_label.text = _shift_memo_text
 		_shift_memo_label.add_theme_color_override("font_color", PIXEL_THEME.CREAM if _shift_is_open else PIXEL_THEME.GOLD)
+	_refresh_ambient_line()
+
+
+func _refresh_ambient_line() -> void:
+	if _shift_ambient_label == null or _simulation == null or _simulation.progress == null:
+		return
+	var prog := _simulation.progress
+	var cw := _simulation.current_weather()
+	if _shift_weather_icon != null:
+		_shift_weather_icon.texture = PixelIcons.tex(
+			PixelIcons.Id.RAIN if cw == "rain" else (
+				PixelIcons.Id.SPARKLE if cw == "firefly" else (PixelIcons.Id.MOON if _simulation.is_night() else PixelIcons.Id.SUN)
+			)
+		)
+	var parts := PackedStringArray()
+	parts.append(_simulation.weather_display_name())
+	if prog.is_audio_muted():
+		parts.append("已静音")
+	elif not prog.bgm_enabled:
+		parts.append("背景乐已关")
+	else:
+		parts.append("♪" + prog.bgm_track_name())
+	if prog.is_focus_active():
+		parts.append("专注" + prog.focus_clock_text())
+	elif prog.reputation_rank() > 0:
+		parts.append("名店★%d" % prog.reputation_rank())
+	_shift_ambient_label.text = " · ".join(parts)
 
 
 func _refresh_shell_state() -> void:

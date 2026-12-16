@@ -309,12 +309,32 @@ static func draw_environment(
 	selected_garnish: int = 0,
 	current_step: int = 0,
 	error_step: int = -1,
-	backdrop_override: Texture2D = null
+	backdrop_override: Texture2D = null,
+	weather_id: String = "clear"
 ) -> void:
 	draw_adaptive_backdrop(canvas, size, backdrop_override if backdrop_override != null else BACKDROP)
 	for i: int in 8:
 		var pulse := 0.35 + 0.50 * sin(time * 2.0 + float(i) * 7.3)
 		star(canvas, Vector2(332.0 + float(i) * 48.0, 56.0 + float((i * 47) % 92)), 2.0, Color(1.0, 0.96, 0.78, pulse))
+	# 中央夜景窗格动态天气同步（严格约束于 x=328..700, y=56..168，零侵入右窗圆月区 x=796..864 与三花猫区）
+	if weather_id == "rain":
+		for r_i: int in 14:
+			var r_prog := fposmod(time * (1.35 + float(r_i % 3) * 0.22) + float(r_i) * 0.17, 1.0)
+			var rx := roundf(332.0 + fposmod(float(r_i * 29) + r_prog * 14.0, 360.0))
+			var ry := roundf(lerpf(58.0, 162.0, r_prog))
+			var r_col := CYAN if r_i % 3 != 0 else CORAL.lightened(0.25)
+			px_rect(canvas, rx, ry, 2.0, 5.0, Color(r_col, 0.46))
+			if r_i % 4 == 0:
+				var bead_y := roundf(lerpf(62.0, 164.0, fposmod(time * 0.20 + float(r_i) * 0.33, 1.0)))
+				px_rect(canvas, 344.0 + float(r_i * 24), bead_y, 2.0, 2.0, Color(FROST, 0.58))
+	elif weather_id == "firefly":
+		for f_i: int in 8:
+			var phase := time * (0.68 + float(f_i % 3) * 0.14) + float(f_i * 5)
+			var pulse_f := 0.5 + 0.5 * sin(phase * 2.3)
+			var fx := roundf(338.0 + float(f_i * 44) + sin(phase) * 7.0)
+			var fy := roundf(62.0 + float((f_i * 31) % 88) + cos(phase * 1.1) * 6.0)
+			var f_col := GOLD if f_i % 2 == 0 else MINT
+			px_rect(canvas, fx, fy, 2.0, 2.0, Color(f_col, 0.36 + 0.52 * pulse_f))
 
 	# 后排实木阶梯酒架与像素黄铜护栏
 	shadow(canvas, Vector2(272.0, 420.0), 244.0, 11.0, 0.38)
@@ -570,18 +590,14 @@ static func draw_mini_drink(canvas: CanvasItem, drink_id: String, at: Vector2, s
 
 
 static func draw_material_token(canvas: CanvasItem, mat_id: String, at: Vector2, scale_f: float = 1.0) -> void:
+	if TavernCatalog.MATERIAL_ORDER.has(mat_id):
+		TavernPropArt.draw_material(canvas, mat_id, at.round(), scale_f)
+		return
 	var col: Color = TavernCatalog.MATERIALS.get(mat_id, {"color": BRASS})["color"]
 	var u := maxf(1.0, roundf(2.0 * scale_f))
 	var c := at.round()
 	px_rect(canvas, c.x - 4 * u, c.y - 4 * u, 8 * u, 8 * u, OUTLINE)
 	px_rect(canvas, c.x - 3 * u, c.y - 3 * u, 6 * u, 6 * u, col)
-	px_rect(canvas, c.x - 2 * u, c.y - 2 * u, 2 * u, 2 * u, col.lightened(0.4))
-	if mat_id == "goji":
-		px_rect(canvas, c.x + 1 * u, c.y - 2 * u, 2 * u, 4 * u, Color("ff9e7d"))
-	elif mat_id == "mint_leaf":
-		px_rect(canvas, c.x - 2 * u, c.y, 4 * u, 1 * u, Color("d8f89e"))
-	elif mat_id == "coffee_bean":
-		px_rect(canvas, c.x - 1 * u, c.y - 2 * u, 2 * u, 4 * u, OUTLINE)
 
 
 static func draw_specialty_dish(canvas: CanvasItem, drink_id: String) -> void:
@@ -815,10 +831,15 @@ static func draw_chill_gauge(
 	var sweet_y2 := roundf(inner_top + inner_h * (1.0 - g_low))
 	var sweet_h := maxf(8.0, sweet_y2 - sweet_y1)
 
-	# 金色最佳冰镇时机底座与星标框
-	px_rect(canvas, gx + 4.0, sweet_y1, gw - 8.0, sweet_h, Color(1.0, 0.82, 0.36, 0.28))
-	px_rect(canvas, gx - 2.0, sweet_y1, gw + 4.0, 2.0, GOLD)
-	px_rect(canvas, gx - 2.0, sweet_y1 + sweet_h - 2.0, gw + 4.0, 2.0, GOLD)
+	# 金色最佳冰镇时机底座、呼吸流光带与星标框
+	var pulse_gold := 0.24 + (0.16 * (0.5 + 0.5 * sin(time * 7.5)) if (active and method_matches_target) else 0.04)
+	px_rect(canvas, gx + 4.0, sweet_y1, gw - 8.0, sweet_h, Color(1.0, 0.84, 0.36, pulse_gold))
+	if active and method_matches_target:
+		var sweep_y := sweet_y1 + fposmod(time * 22.0, maxf(4.0, sweet_h - 2.0))
+		px_rect(canvas, gx + 4.0, sweep_y, gw - 8.0, 2.0, Color(1.0, 0.96, 0.72, 0.45))
+	var bracket_col := BRASS_LIGHT if (active and method_matches_target and sin(time * 9.0) > 0.0) else GOLD
+	px_rect(canvas, gx - 3.0, sweet_y1, gw + 6.0, 2.0, bracket_col)
+	px_rect(canvas, gx - 3.0, sweet_y1 + sweet_h - 2.0, gw + 6.0, 2.0, bracket_col)
 
 	var ratio := clampf(meter / 100.0, 0.0, 1.0)
 	var in_sweet := absf(meter - float(goal_val)) <= 7.0 and method_matches_target
@@ -828,6 +849,8 @@ static func draw_chill_gauge(
 		var fill_y := inner_top + inner_h - fill_h
 		var fill_col := CORAL if not method_matches_target else (GOLD if in_sweet else (CYAN if over else MINT))
 		px_rect(canvas, gx + 5.0, fill_y, gw - 10.0, fill_h, fill_col)
+		if in_sweet and active and fill_h >= 6.0:
+			px_rect(canvas, gx + 7.0, fill_y + 2.0, gw - 14.0, fill_h - 4.0, BRASS_LIGHT)
 		px_rect(canvas, gx + 5.0, fill_y, gw - 10.0, 2.0, CREAM)
 
 	canvas.draw_texture_rect(
@@ -842,6 +865,9 @@ static func draw_chill_gauge(
 		canvas.draw_string(font, Vector2(tag.position.x, tag.position.y + 16.0), "停手!" if click_stop_mode else "松手!", HORIZONTAL_ALIGNMENT_CENTER, tag.size.x, 12, GOLD)
 		if sin(time * 10.0) > 0.0:
 			star(canvas, Vector2(gx + gw + 10.0, sweet_y1 - 6.0), 3.0, BRASS_LIGHT)
+			star(canvas, Vector2(gx + gw + 44.0, tag.end.y + 5.0), 2.5, GOLD)
+		else:
+			star(canvas, Vector2(gx + gw + 26.0, tag.position.y - 5.0), 2.5, GOLD)
 
 
 static func draw_hover_pill(

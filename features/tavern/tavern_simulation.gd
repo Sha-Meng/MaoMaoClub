@@ -11,6 +11,13 @@ signal material_dropped(material: String, position: Vector2)
 signal material_collected(material: String, position: Vector2)
 signal visitor_arrived(person_id: String)
 signal cat_recruited(person_id: String)
+signal cat_leveled_up(cat_uid: int, new_level: int, position: Vector2)
+signal cat_petted(person_id: String, position: Vector2)
+signal purr_choir_triggered(duty_count: int, center: Vector2)
+signal cat_socialized(cat_a_id: String, cat_b_id: String, midpoint: Vector2)
+signal vip_guest_arrived(vip_id: String, person_id: String, position: Vector2)
+signal vip_served(vip_id: String, drink_id: String, wish_unlocked: bool, position: Vector2)
+signal focus_session_completed(minutes: int, reward_coins: int)
 signal layout_changed
 signal notice(text: String)
 
@@ -21,7 +28,7 @@ const CYCLE: float = 3600.0
 const NIGHT: float = 2700.0
 const SPAWN_MIN: float = 2.5
 const SPAWN_MAX: float = 9.5
-const DAY_TRAFFIC: float = 0.3
+const DAY_TRAFFIC: float = 0.38
 const GUEST_PACE: float = 1.5
 const PATIENCE: float = 45.0
 const ORDER_TIME: float = 0.9
@@ -31,6 +38,10 @@ const AUTO_CLEAN: float = 16.0
 const CLEAN_TIME: float = 1.4
 const DROP_COLLECT: float = 3.0
 const MAX_DROPS: int = 16
+const OFFLINE_MIN_SECONDS: int = 180
+const OFFLINE_MAX_SECONDS: int = 28800
+const OFFLINE_EFFICIENCY: float = 0.55
+const VIP_TAXI_COOLDOWN: float = 45.0
 const STATION_SNAP: float = 46.0
 const DUTY_PACE: float = 2.0
 const MAX_STREET: int = 36
@@ -76,6 +87,10 @@ var _pass_rng_done: Dictionary = {}
 var _turnaway_spoken: Dictionary = {}
 var _turnaway_cooldown: float = 0.0
 var _interest_cooldown: float = 0.0
+var _cat_social_cooldown: float = 6.0
+var _vip_cooldown: float = 20.0
+var _vip_taxi_cooldown: float = 0.0
+var _hospitality_sales: int = 0
 
 
 func _init(random_seed: int = 17, level: GDLevelSceneRes = TavernLayout.DEFAULT_LEVEL, canvas_width: float = TavernLayout.DEFAULT_WIDTH) -> void:
@@ -106,6 +121,34 @@ func is_night() -> bool:
 ## 当前昼或夜剩余的秒数。
 func phase_left() -> float:
 	return NIGHT - day_clock if is_night() else CYCLE - day_clock
+
+
+## 当前街区天气（"clear" | "rain" | "firefly"）：纯时钟算术推导或按玩家偏好锁定，绝不消耗模拟 rng。
+func current_weather() -> String:
+	if progress != null:
+		match progress.weather_mode:
+			TavernProgress.WEATHER_CLEAR:
+				return "clear"
+			TavernProgress.WEATHER_RAIN:
+				return "rain"
+			TavernProgress.WEATHER_FIREFLY:
+				return "firefly"
+	if clock < 180.0:
+		return "clear"
+	const ROTATION: Array[String] = ["rain", "firefly", "clear", "rain", "clear", "firefly"]
+	var seg: int = int(floor((clock - 180.0) / 360.0)) + absi(int(rng.seed)) % ROTATION.size()
+	return ROTATION[posmod(seg, ROTATION.size())]
+
+
+func weather_display_name() -> String:
+	var night := is_night()
+	match current_weather():
+		"rain":
+			return "微雨夜巷" if night else "太阳微雨"
+		"firefly":
+			return "星尘萤火" if night else "花风微尘"
+		_:
+			return "晴夜霓虹" if night else "暖阳微风"
 
 
 func _phase_notice(entering_night: bool) -> String:
@@ -142,6 +185,19 @@ func _tick(delta: float) -> void:
 	clock += delta
 	_turnaway_cooldown = maxf(0.0, _turnaway_cooldown - delta)
 	_interest_cooldown = maxf(0.0, _interest_cooldown - delta)
+	_cat_social_cooldown = maxf(0.0, _cat_social_cooldown - delta)
+	_vip_cooldown = maxf(0.0, _vip_cooldown - delta)
+	_vip_taxi_cooldown = maxf(0.0, _vip_taxi_cooldown - delta)
+	for cat_entry: TavernCat in progress.cats:
+		if cat_entry.purr_left > 0.0:
+			var before_purr := cat_entry.purr_left
+			cat_entry.purr_left = maxf(0.0, cat_entry.purr_left - delta)
+			if before_purr > 0.0 and cat_entry.purr_left == 0.0:
+				progress.changed.emit()
+	if progress.focus_left > 0.0:
+		var fin := progress.tick_focus_timer(delta)
+		if not fin.is_empty():
+			focus_session_completed.emit(int(fin["minutes"]), int(fin["coins"]))
 	var was_night: bool = is_night()
 	day_clock = fposmod(day_clock + delta, CYCLE)
 	if was_night != is_night():
@@ -151,6 +207,7 @@ func _tick(delta: float) -> void:
 		person.walking = false
 		person.visit_time += delta
 		person.cooldown = maxf(0.0, person.cooldown - delta)
+		person.boop_left = maxf(0.0, person.boop_left - delta)
 		if person.speech_left > 0.0:
 			person.speech_left = maxf(0.0, person.speech_left - delta)
 			if person.speech_left == 0.0:
@@ -192,6 +249,7 @@ func _tick(delta: float) -> void:
 			_update_guest(person, delta)
 	_update_seats(delta)
 	_update_drops(delta)
+	_update_cat_social()
 	_update_tutorial()
 	_sample_stats(delta)
 	progress.tick_stats(delta)
@@ -324,6 +382,90 @@ func station_unlocked(station: String) -> bool:
 	return TavernCatalog.STATIONS.has(station) and progress.level() >= int(TavernCatalog.STATIONS[station]["level"])
 
 
+func unlocked_station_count() -> int:
+	var cnt: int = 0
+	for st_id: String in TavernCatalog.STATION_ORDER:
+		if station_unlocked(st_id):
+			cnt += 1
+	return cnt
+
+
+func _pick_best_cat_for_skill(pool: Array[TavernCat], skill: String, used_uids: Dictionary, avoid_station: String = "") -> TavernCat:
+	var best: TavernCat = null
+	var best_score: float = -1e9
+	for cat: TavernCat in pool:
+		if used_uids.has(cat.uid):
+			continue
+		var score: float = cat.work_speed(skill) * 1000.0 + float(mini(cat.works, 500)) * 0.1 - float(cat.uid) * 0.001
+		if not avoid_station.is_empty() and cat.station == avoid_station:
+			score -= 5000.0
+		if score > best_score:
+			best_score = score
+			best = cat
+	return best
+
+
+## 智能一键排班与两班倒轮换（零消耗主经济随机流，绝不因轮班留空调酒窗导致误停业）。
+func auto_assign_best_roster(rotate_shift: bool = false) -> Dictionary:
+	if progress == null or progress.cats.is_empty():
+		return {"changed": 0, "summary": ""}
+	var active_stations: Array[String] = []
+	for st_id: String in ["bar_0", "bar_1", "clean_0"]:
+		if station_unlocked(st_id):
+			active_stations.append(st_id)
+	var reserve_pool: Array[TavernCat] = []
+	var all_pool: Array[TavernCat] = []
+	var prev_station_by_uid: Dictionary = {}
+	for cat: TavernCat in progress.cats:
+		all_pool.append(cat)
+		prev_station_by_uid[cat.uid] = cat.station
+		if cat.station.is_empty():
+			reserve_pool.append(cat)
+
+	var plan_uid_by_station: Dictionary = {}
+	var used_uids: Dictionary = {}
+	for st_id: String in active_stations:
+		var skill: String = str(TavernCatalog.STATIONS[st_id]["skill"])
+		var chosen: TavernCat = null
+		if rotate_shift and not reserve_pool.is_empty():
+			chosen = _pick_best_cat_for_skill(reserve_pool, skill, used_uids)
+		if chosen == null:
+			chosen = _pick_best_cat_for_skill(all_pool, skill, used_uids, st_id if rotate_shift else "")
+		if chosen != null:
+			plan_uid_by_station[st_id] = chosen.uid
+			used_uids[chosen.uid] = true
+
+	var target_station_by_uid: Dictionary = {}
+	for st_id2: String in plan_uid_by_station:
+		target_station_by_uid[int(plan_uid_by_station[st_id2])] = st_id2
+
+	var changed_cnt: int = 0
+	for cat2: TavernCat in progress.cats:
+		var want_st: String = str(target_station_by_uid.get(cat2.uid, ""))
+		if want_st.is_empty() and not cat2.station.is_empty():
+			if unassign_cat(cat2.uid):
+				changed_cnt += 1
+	for st_id3: String in active_stations:
+		if not plan_uid_by_station.has(st_id3):
+			continue
+		var uid_pick: int = int(plan_uid_by_station[st_id3])
+		if str(prev_station_by_uid.get(uid_pick, "")) != st_id3:
+			changed_cnt += 1
+		assign_cat(uid_pick, st_id3)
+
+	var parts := PackedStringArray()
+	for st_id4: String in active_stations:
+		var p_cat := station_cat(st_id4)
+		if p_cat != null and p_cat.cat != null:
+			var s_short := "1号" if st_id4 == "bar_0" else ("2号" if st_id4 == "bar_1" else "保洁")
+			parts.append("%s%s" % [s_short, p_cat.cat.name])
+	return {
+		"changed": changed_cnt,
+		"mode": "rotate" if rotate_shift else "best",
+		"summary": " · ".join(parts),
+	}
+
+
 func station_cat(station: String) -> TavernPerson:
 	for cat: TavernCat in progress.cats:
 		if cat.station == station:
@@ -347,6 +489,24 @@ func open_bar_slots() -> int:
 		if station_cat(_bar_station(slot)) != null:
 			count += 1
 	return count
+
+
+func on_duty_cat_count() -> int:
+	var count: int = 0
+	for cat: TavernCat in progress.cats:
+		if not cat.station.is_empty():
+			count += 1
+	return count
+
+
+func is_purr_choir_active() -> bool:
+	var duty: int = 0
+	for cat: TavernCat in progress.cats:
+		if not cat.station.is_empty():
+			duty += 1
+			if not cat.is_purring():
+				return false
+	return duty >= 2
 
 
 func _free_slot() -> int:
@@ -415,13 +575,17 @@ func _leave_station(person: TavernPerson) -> void:
 	person.cooldown = 2.0
 
 
-func _raw_charm_appeal() -> float:
+func _idle_charm_sum() -> float:
 	var total: float = 0.0
 	for cat: TavernCat in progress.cats:
 		var person: TavernPerson = people.get(cat.person_id()) as TavernPerson
 		if cat.station.is_empty() and person != null and not person.dragging:
-			total += cat.work_speed("charm") * TavernCatalog.CHARM_APPEAL
+			total += cat.work_speed("charm")
 	return total
+
+
+func _raw_charm_appeal() -> float:
+	return _idle_charm_sum() * TavernCatalog.CHARM_APPEAL
 
 
 func charm_bonus() -> float:
@@ -430,7 +594,14 @@ func charm_bonus() -> float:
 
 func hospitality_tip_rate() -> float:
 	var overflow: float = maxf(0.0, _raw_charm_appeal() - TavernCatalog.CHARM_APPEAL_CAP)
-	return minf(TavernCatalog.CHARM_OVERFLOW_TIP_CAP, overflow * TavernCatalog.CHARM_OVERFLOW_TIP_RATE)
+	if overflow <= 0.0:
+		return 0.0
+	return minf(TavernCatalog.CHARM_OVERFLOW_TIP_CAP, TavernCatalog.CHARM_OVERFLOW_TIP_CAP * overflow / (overflow + TavernCatalog.CHARM_OVERFLOW_TIP_PIVOT))
+
+
+func club_morale_bonus() -> float:
+	var extra_charm: float = maxf(0.0, _idle_charm_sum() - TavernCatalog.CLUB_MORALE_BASE_OFFSET)
+	return minf(TavernCatalog.CLUB_MORALE_CAP, extra_charm * TavernCatalog.CLUB_MORALE_PER_CHARM)
 
 
 func recruit() -> TavernCat:
@@ -500,7 +671,7 @@ func _update_cleaner(person: TavernPerson, station: String, delta: float) -> voi
 			_set_state(person, "to_clean")
 			return
 		person.set_action("collect_glass")
-		if person.state_time >= CLEAN_TIME / person.cat.work_speed("tidy"):
+		if person.state_time >= CLEAN_TIME / (person.cat.work_speed("tidy") * (1.0 + club_morale_bonus())):
 			_clean_seat(person.work_seat)
 			_cat_worked(person)
 			person.work_seat = ""
@@ -528,8 +699,10 @@ func _cat_worked(person: TavernPerson) -> void:
 	var before: int = person.cat.level()
 	person.cat.works += 1
 	if person.cat.level() > before:
+		var new_lv: int = person.cat.level()
 		person.say("熟练了喵！", 2.2)
-		notice.emit("%s 的熟练度升到 Lv.%d" % [person.cat.name, person.cat.level()])
+		cat_leveled_up.emit(person.cat.uid, new_lv, person.position + Vector2(0.0, -56.0))
+		notice.emit("%s 的熟练度升到 Lv.%d" % [person.cat.name, new_lv])
 
 
 func _idle_gesture(person: TavernPerson, delta: float, rest_action: String) -> void:
@@ -617,13 +790,28 @@ func click_person(id: String) -> void:
 	if person.is_cat():
 		if person.state == "rest":
 			_set_state(person, "idle")
+		var choir_before := is_purr_choir_active()
+		var was_purring := person.cat.is_purring()
+		person.cat.pet()
 		var shop_open: bool = open_bar_slots() > 0 and not layout.sets.is_empty()
-		_say_unique(person, TavernCatalog.cat_lines(person.profile_id, person.cat.station, shop_open, is_night()), 2.4)
+		_say_unique(person, TavernCatalog.cat_lines(person.profile_id, person.cat.station, shop_open, is_night(), person.cat.ensure_personality()), 2.4)
 		if person.cat.station.is_empty() or person.at_station:
 			person.set_action("react_click")
 			person.gesture_left = 0.8
 			person.next_gesture = maxf(person.next_gesture, 3.0)
+		cat_petted.emit(person.id, person.position + Vector2(0.0, -58.0))
+		if not choir_before and is_purr_choir_active():
+			purr_choir_triggered.emit(on_duty_cat_count(), layout.shop_bounds().get_center())
+		if not was_purring:
+			progress.changed.emit()
 	else:
+		if person.is_vip() and person.state in SEATED_STATES:
+			var v_chat: Array[String] = []
+			for s_line: Variant in TavernCatalog.VIP_REGULARS[person.vip_id].get("chat", []):
+				v_chat.append(str(s_line))
+			if not v_chat.is_empty():
+				_say_unique(person, v_chat, 2.5)
+				return
 		if person.state in SEATED_STATES:
 			_say_unique(person, TavernCatalog.guest_lines(person.profile_id, "chat", is_night()), 2.4)
 		elif person.state in ["queueing", "to_counter", "ordering", "waiting"]:
@@ -697,8 +885,74 @@ func _spawn_passerby_with_rng(profile_id: String, source_rng: RandomNumberGenera
 	person.walk_phase = source_rng.randf()
 	person.gait_lift = 1.0
 	person.cooldown = source_rng.randf_range(5.0, 40.0)
+	if source_rng == rng and progress.served_total >= 8 and _vip_cooldown <= 0.0 and not _has_active_vip():
+		var cand_vip := TavernCatalog.vip_for_species(chosen)
+		if not cand_vip.is_empty():
+			person.vip_id = cand_vip
+			_vip_cooldown = 72.0 + speech_rng.randf_range(0.0, 32.0)
 	people[person.id] = person
 	return person
+
+
+func _has_active_vip() -> bool:
+	for p: TavernPerson in people.values():
+		if not p.is_cat() and p.is_vip():
+			return true
+	return false
+
+
+func spawn_vip_guest(vip_id: String) -> TavernPerson:
+	if not TavernCatalog.VIP_REGULARS.has(vip_id):
+		return null
+	var sp := str(TavernCatalog.VIP_REGULARS[vip_id]["species"])
+	var p := _spawn_passerby_with_rng(sp, speech_rng)
+	if p != null:
+		p.vip_id = vip_id
+	return p
+
+
+func can_dispatch_vip_taxi(vip_id: String) -> Dictionary:
+	if not TavernCatalog.VIP_REGULARS.has(vip_id) or progress == null:
+		return {"ready": false, "label": "未知站点"}
+	var sp_id := str(TavernCatalog.VIP_REGULARS[vip_id]["species"])
+	var weights: Array = TavernCatalog.SPECIES.get(sp_id, {}).get("weights", [1])
+	var req_pros: int = TavernCatalog.PROSPERITY_STEPS[0] if int(weights[0]) == 0 else 0
+	if progress.prosperity < req_pros:
+		return {"ready": false, "label": "满%d繁荣通车" % req_pros}
+	for p_chk: TavernPerson in people.values():
+		if not p_chk.is_cat() and p_chk.vip_id == vip_id:
+			return {"ready": false, "label": "在店小酌中"}
+	if open_bar_slots() == 0 or layout.sets.is_empty():
+		return {"ready": false, "label": "外场歇业中"}
+	if _has_active_vip():
+		return {"ready": false, "label": "熟客接待中"}
+	if _vip_taxi_cooldown > 0.05:
+		return {"ready": false, "label": "调度%ds" % ceili(_vip_taxi_cooldown)}
+	if layout.free_seats(dragged_object).is_empty() or queue.size() >= TavernLayout.QUEUE_MAX:
+		return {"ready": false, "label": "满座稍候"}
+	if guest_count() >= layout.max_street_guests():
+		return {"ready": false, "label": "街面繁忙"}
+	return {"ready": true, "label": "专车邀约"}
+
+
+func dispatch_vip_taxi(vip_id: String) -> TavernPerson:
+	var gate := can_dispatch_vip_taxi(vip_id)
+	if not bool(gate.get("ready", false)):
+		return null
+	var p := spawn_vip_guest(vip_id)
+	if p == null:
+		return null
+	p.position = Vector2(layout.decision_x() + 14.0, TavernLayout.GROUND)
+	p.target = p.position
+	_pass_rng_done[p.id] = true
+	p.cooldown = 999.0
+	if not admit(p).is_empty():
+		_remove_guest(p)
+		return null
+	_vip_taxi_cooldown = VIP_TAXI_COOLDOWN
+	_vip_cooldown = maxf(_vip_cooldown, VIP_TAXI_COOLDOWN)
+	p.say("搭夜巷专车来喝一杯招牌喵！", 2.6)
+	return p
 
 
 func _roll_species(source_rng: RandomNumberGenerator = null) -> String:
@@ -740,6 +994,8 @@ func admit(person: TavernPerson) -> String:
 	_set_state(person, "queueing")
 	progress.note("entered")
 	visitor_arrived.emit(person.id)
+	if person.is_vip():
+		vip_guest_arrived.emit(person.vip_id, person.id, person.position + Vector2(0.0, -56.0))
 	return ""
 
 
@@ -880,7 +1136,7 @@ func _update_guest(person: TavernPerson, delta: float) -> void:
 			if station_staffed(station):
 				var bartender: TavernPerson = station_cat(station)
 				var day_craft: float = 1.0 if is_night() else TavernCatalog.DAY_CRAFT_BONUS
-				person.mix_progress += delta * bartender.cat.work_speed("craft") * day_craft
+				person.mix_progress += delta * bartender.cat.work_speed("craft") * day_craft * (1.0 + club_morale_bonus())
 				if person.mix_progress >= person.mix_seconds:
 					_complete_sale(person, bartender)
 					return
@@ -909,7 +1165,13 @@ func _update_guest(person: TavernPerson, delta: float) -> void:
 				_pay_tip(person)
 				if rng.randf() < 0.5:
 					rng.randi_range(0, 1) # 严格对齐原 2 句离店池单次抽样
-					_say_unique(person, TavernCatalog.guest_lines(person.profile_id, "leave", is_night()), 2.2)
+					if person.is_vip():
+						var v_leave: Array[String] = []
+						for lv_s: Variant in TavernCatalog.VIP_REGULARS[person.vip_id].get("leave", []):
+							v_leave.append(str(lv_s))
+						_say_unique(person, v_leave if not v_leave.is_empty() else TavernCatalog.guest_lines(person.profile_id, "leave", is_night()), 2.4)
+					else:
+						_say_unique(person, TavernCatalog.guest_lines(person.profile_id, "leave", is_night()), 2.2)
 				_set_state(person, "standing")
 			elif fmod(person.drink_time, SIP_PERIOD) < TavernDrinkArt.DURATION and person.gesture_left <= 0.0:
 				person.set_action("drink")
@@ -1018,14 +1280,52 @@ func _complete_sale(person: TavernPerson, bartender: TavernPerson) -> void:
 	bartender.set_action("place_drink")
 	bartender.gesture_left = 0.6
 	_cat_worked(bartender)
+	_reward_idle_cats_hospitality()
 	reward_earned.emit(person.price, xp, point)
 	if count > 0:
 		bonus_earned.emit(extra, material, count, point)
+	if person.is_vip():
+		var newly_wished := progress.record_vip_service(person.vip_id, person.drink_id)
+		vip_served.emit(person.vip_id, person.drink_id, newly_wished, point)
+		if newly_wished:
+			var ve: Dictionary = TavernCatalog.VIP_REGULARS[person.vip_id]
+			notice.emit("街区熟客「%s」尝到称心好酒，在经营勋章册留下了谢礼！" % str(ve["name"]))
+	_maybe_auto_infuse()
+
+
+func _reward_idle_cats_hospitality() -> void:
+	_hospitality_sales += 1
+	if _hospitality_sales < TavernCatalog.IDLE_SALES_PER_CAT_WORK:
+		return
+	_hospitality_sales = 0
+	for cat: TavernCat in progress.cats:
+		var idle_person: TavernPerson = people.get(cat.person_id()) as TavernPerson
+		if cat.station.is_empty() and idle_person != null and not idle_person.dragging:
+			_cat_worked(idle_person)
+
+
+func _maybe_auto_infuse() -> void:
+	var infused_id: String = progress.try_auto_infuse_menu()
+	if not infused_id.is_empty():
+		notice.emit("余料自动精酿：「%s」升至 %d 星" % [progress.drink_name(infused_id), progress.infusion_stars(infused_id)])
+
+
+func set_auto_infuse(enabled: bool) -> void:
+	progress.set_auto_infuse(enabled)
+	if enabled:
+		_maybe_auto_infuse()
+
+
+func infuse_drink(drink_id: String) -> bool:
+	if not progress.infuse_drink(drink_id):
+		return false
+	notice.emit("精酿完成：「%s」升至 %d 星" % [progress.drink_name(drink_id), progress.infusion_stars(drink_id)])
+	return true
 
 
 func _pay_tip(person: TavernPerson) -> void:
-	var look: int = int(layout.sets[layout.seat_set(person.seat_id)]["look"])
-	var rate: float = float(TavernCatalog.TABLE_LOOKS[look]["tip"]) + hospitality_tip_rate()
+	var unlocked_look: int = progress.max_table_look()
+	var rate: float = float(TavernCatalog.TABLE_LOOKS[unlocked_look]["tip"]) + hospitality_tip_rate()
 	if rate <= 0.0:
 		return
 	var tip: int = maxi(1, roundi(float(person.price) * rate))
@@ -1098,6 +1398,36 @@ func _update_drops(delta: float) -> void:
 			collect_drop(int(drops[index]["id"]))
 
 
+## 待机双猫在街面漫步偶遇时触发非阻塞蹭鼻贴贴表现（仅走 speech_rng，不改变状态机耗时与主经济随机流）。
+func _update_cat_social() -> void:
+	if _cat_social_cooldown > 0.0 or not dragged_object.is_empty():
+		return
+	var idle_cats: Array[TavernPerson] = []
+	for cat: TavernCat in progress.cats:
+		if not cat.station.is_empty():
+			continue
+		var p := people.get(cat.person_id()) as TavernPerson
+		if p != null and not p.dragging and p.landing <= 0.0 and p.state in ["idle", "wander"] and p.boop_left <= 0.0:
+			idle_cats.append(p)
+	if idle_cats.size() < 2:
+		return
+	for i: int in range(idle_cats.size() - 1):
+		var a: TavernPerson = idle_cats[i]
+		for j: int in range(i + 1, idle_cats.size()):
+			var b: TavernPerson = idle_cats[j]
+			var dx: float = b.position.x - a.position.x
+			if absf(dx) >= 8.0 and absf(dx) <= 34.0:
+				_cat_social_cooldown = 16.0 + speech_rng.randf_range(0.0, 8.0)
+				a.boop_left = 1.35
+				b.boop_left = 1.35
+				a.boop_facing = 1.0 if dx >= 0.0 else -1.0
+				b.boop_facing = -a.boop_facing
+				if a.speech.is_empty():
+					_say_unique(a, TavernCatalog.CAT_SOCIAL_LINES, 2.0)
+				cat_socialized.emit(a.id, b.id, Vector2((a.position.x + b.position.x) * 0.5, TavernLayout.GROUND - 48.0))
+				return
+
+
 func collect_drop(drop_id: int) -> bool:
 	for index: int in range(drops.size()):
 		if int(drops[index]["id"]) == drop_id:
@@ -1105,6 +1435,7 @@ func collect_drop(drop_id: int) -> bool:
 			drops.remove_at(index)
 			progress.add_material(str(drop["material"]))
 			material_collected.emit(str(drop["material"]), Vector2(float(drop["x"]), TavernLayout.GROUND - 10.0))
+			_maybe_auto_infuse()
 			return true
 	return false
 
@@ -1174,7 +1505,9 @@ func _refresh_prosperity() -> void:
 	progress.prosperity = layout.prosperity()
 	var now: int = progress.prosperity_level()
 	if now > before:
-		notice.emit("繁荣度升到 %d 级，解锁桌椅外观「%s」" % [now, str(TavernCatalog.TABLE_LOOKS[progress.max_table_look()]["name"])])
+		var unlocked_entry: Dictionary = TavernCatalog.TABLE_LOOKS[progress.max_table_look()]
+		var tip_pct: int = roundi(float(unlocked_entry["tip"]) * 100.0)
+		notice.emit("繁荣度升到 %d 级，全桌小费升至 +%d%%，解锁外观「%s」" % [now, tip_pct, str(unlocked_entry["name"])])
 	progress.changed.emit()
 	layout_changed.emit()
 
@@ -1236,6 +1569,45 @@ func store_decor(decor_id: String) -> bool:
 		return false
 	_refresh_prosperity()
 	return true
+
+
+func has_expandable_street_items() -> bool:
+	if progress == null or layout == null:
+		return false
+	if stored_table_sets() > 0 or progress.can_buy_table_set():
+		return true
+	for did: String in TavernCatalog.DECOR_ORDER:
+		if (did in progress.decor_owned and not layout.decor.has(did)) or progress.can_buy_decor(did):
+			return true
+	return false
+
+
+func auto_expand_affordable_street() -> Dictionary:
+	var tables_added: int = 0
+	var decor_added: int = 0
+	var pros_before: int = progress.prosperity if progress != null else 0
+	while stored_table_sets() > 0:
+		if place_table_set().is_empty():
+			break
+		tables_added += 1
+	while progress != null and progress.can_buy_table_set():
+		if buy_table_set().is_empty():
+			break
+		tables_added += 1
+	if progress != null:
+		for did: String in TavernCatalog.DECOR_ORDER:
+			if did in progress.decor_owned and not layout.decor.has(did):
+				if place_decor(did):
+					decor_added += 1
+		for did2: String in TavernCatalog.DECOR_ORDER:
+			if progress.can_buy_decor(did2):
+				if buy_decor(did2):
+					decor_added += 1
+	return {
+		"tables_added": tables_added,
+		"decor_added": decor_added,
+		"prosperity_gain": (progress.prosperity if progress != null else 0) - pros_before,
+	}
 
 
 # --- 拖拽 ---------------------------------------------------------------------
@@ -1349,7 +1721,8 @@ func to_snapshot() -> Dictionary:
 	saved["materials"] = materials
 	return {"coins": progress.coins, "business_xp": progress.business_xp, "served_customers_total": progress.served_total,
 		"tavern": {"schema": SCHEMA, "opening_prepared": true, "progress": saved, "layout": layout.to_data(), "cat_homes": homes,
-			"day_clock": day_clock, "clock": clock, "scale": display_scale, "rng_state": rng.state}}
+			"day_clock": day_clock, "clock": clock, "scale": display_scale, "rng_state": rng.state,
+			"hospitality_sales": _hospitality_sales}}
 
 
 func restore(snapshot: Dictionary) -> void:
@@ -1389,6 +1762,9 @@ func restore(snapshot: Dictionary) -> void:
 	_turnaway_spoken.clear()
 	_turnaway_cooldown = 0.0
 	_interest_cooldown = 0.0
+	_cat_social_cooldown = 6.0
+	_vip_cooldown = 20.0
+	_hospitality_sales = TavernData.integer(data.get("hospitality_sales", 0), 0, 0, 2000000000)
 	spawn_in = 0.0 if clock == 0.0 and progress.served_total == 0 else 2.0
 	if data.get("rng_state") is int:
 		rng.state = int(data["rng_state"])
@@ -1468,9 +1844,126 @@ func validate_invariants() -> Array[String]:
 	for drink_id: String in progress.menu:
 		if drink_id not in progress.recipes:
 			errors.append("菜单包含未研发的酒: " + drink_id)
+	for drink_id: String in progress.infusions:
+		var stars: int = int(progress.infusions[drink_id])
+		if drink_id not in progress.recipes or stars < 0 or stars > TavernCatalog.MAX_INFUSION_STARS:
+			errors.append("酒水精酿星级异常: " + drink_id)
 	if progress.coins < 0 or progress.business_xp < 0 or progress.served_total < 0:
 		errors.append("经济数值为负")
 	for material: String in progress.materials:
 		if int(progress.materials[material]) < 0:
 			errors.append("材料数量为负: " + material)
 	return errors
+
+
+## 评估离线挂机值守收益（满 180 秒起算，8 小时封顶；硬性歇业时零收益；零消耗主经济随机流）。
+func evaluate_offline_shift(last_saved_unix: int, now_unix: int) -> Dictionary:
+	if progress == null or layout == null or last_saved_unix <= 0 or now_unix <= last_saved_unix:
+		return {}
+	var elapsed: int = now_unix - last_saved_unix
+	if elapsed < OFFLINE_MIN_SECONDS:
+		return {}
+	if open_bar_slots() <= 0 or layout.sets.is_empty():
+		return {}
+	var clamped_sec: int = mini(elapsed, OFFLINE_MAX_SECONDS)
+	var craft_throughput: float = 0.0
+	for st_id: String in ["bar_0", "bar_1"]:
+		var worker: TavernPerson = station_cat(st_id)
+		if worker != null and worker.cat != null:
+			craft_throughput += worker.cat.work_speed("craft")
+	craft_throughput = maxf(0.6, craft_throughput)
+	var avg_mix: float = 8.0
+	if not progress.menu.is_empty():
+		var sum_mix: float = 0.0
+		for did: String in progress.menu:
+			sum_mix += progress.mix_seconds(did)
+		avg_mix = maxf(4.5, sum_mix / float(progress.menu.size()))
+	var seat_cap: float = float(maxi(2, layout.sets.size() * 2))
+	var cleaner_factor: float = 1.0 if station_cat("clean_0") != null else 0.72
+	var cycle_per_cup: float = maxf(avg_mix / craft_throughput + 5.5, (DRINK_DURATION + (2.0 if cleaner_factor >= 1.0 else AUTO_CLEAN)) / seat_cap)
+	var cups: int = clampi(int(floor(float(clamped_sec) / cycle_per_cup * cleaner_factor * OFFLINE_EFFICIENCY)), 1, 360)
+
+	var p_lv: int = clampi(progress.prosperity_level(), 0, 3)
+	var tier_weights: Array[float] = [1.0, 0.0, 0.0]
+	for sp_id: String in TavernCatalog.SPECIES_ORDER:
+		var sp_def: Dictionary = TavernCatalog.SPECIES[sp_id]
+		var t_idx: int = clampi(int(sp_def["tier"]), 0, 2)
+		var w_arr: Array = sp_def["weights"]
+		tier_weights[t_idx] += float(w_arr[p_lv])
+	var w_sum: float = maxf(1.0, tier_weights[0] + tier_weights[1] + tier_weights[2])
+	var avg_ticket: float = (
+		progress.expected_ticket(0) * tier_weights[0]
+		+ progress.expected_ticket(1) * tier_weights[1]
+		+ progress.expected_ticket(2) * tier_weights[2]
+	) / w_sum
+	avg_ticket = maxf(6.0, avg_ticket)
+	var bonus_multiplier: float = 1.18 # 含每五杯满堂彩平均增幅折算
+	var earned_coins: int = maxi(cups * 5, roundi(float(cups) * avg_ticket * bonus_multiplier))
+	var earned_xp: int = TavernProgress.xp_for_price(earned_coins)
+
+	var unlocked_pool: Array[String] = ["pine_bark", "goji", "black_pepper"]
+	if p_lv >= 1:
+		unlocked_pool.append_array(["mint_leaf", "coffee_bean"])
+	if p_lv >= 2:
+		unlocked_pool.append("smoked_plum")
+	var mat_id: String = unlocked_pool[(progress.served_total + clamped_sec / 60) % unlocked_pool.size()]
+	var mat_qty: int = clampi(int(floor(float(cups) * progress.drop_chance(false) * 0.65)) + (cups / 5), 1, 28)
+
+	var prev: Dictionary = progress.pending_offline_report
+	var report := {
+		"seconds": mini(int(prev.get("seconds", 0)) + clamped_sec, OFFLINE_MAX_SECONDS),
+		"cups": mini(int(prev.get("cups", 0)) + cups, 720),
+		"coins": mini(int(prev.get("coins", 0)) + earned_coins, 10000000),
+		"xp": mini(int(prev.get("xp", 0)) + earned_xp, 10000000),
+		"material": mat_id,
+		"qty": mini(int(prev.get("qty", 0)) + mat_qty, 99),
+	}
+	progress.pending_offline_report = report
+	progress.changed.emit()
+	return report.duplicate()
+
+
+## 生成可一键复制分享给好友的纯文本像素风【猫猫酒馆·街角名片】（零状态修改、零随机流消耗）。
+func build_shareable_business_card() -> String:
+	if progress == null:
+		return "【猫猫酒馆 · 街角夜巷名片】"
+	var lv: int = progress.level()
+	var rep: int = progress.reputation_rank()
+	var lv_str := ("Lv.5 · 名店声望★%d" % rep) if rep > 0 else ("Lv.%d" % lv)
+	var music_str := "静音陪伴" if progress.is_audio_muted() else (
+		("♪" + progress.bgm_track_name()) if progress.bgm_enabled else "环境静听"
+	)
+	var sig_id: String = TavernCatalog.BASE_DRINK
+	var top_list: Array[Dictionary] = progress.top_selling_drinks(1)
+	if not top_list.is_empty():
+		sig_id = str(top_list[0]["id"])
+	elif not progress.menu.is_empty():
+		var best_p := -1
+		for mid: String in progress.menu:
+			var mp := progress.list_price(mid)
+			if mp > best_p:
+				best_p = mp
+				sig_id = mid
+	var sig_name := progress.drink_name(sig_id)
+	var sig_stars := progress.infusion_stars(sig_id)
+	var sig_badges := PackedStringArray()
+	if sig_stars > 0:
+		sig_badges.append("★".repeat(sig_stars))
+	if progress.is_unlocked(sig_id) and progress.rating(sig_id) >= 100:
+		sig_badges.append("宗师印")
+	var sig_suffix := ("（%s）" % "·".join(sig_badges)) if not sig_badges.is_empty() else ""
+
+	var ace_cat: TavernCat = progress.mvp_cat()
+	var cat_str := "元宝（招财店长）"
+	if ace_cat != null:
+		cat_str = "%s（%s·%s）" % [ace_cat.name, ace_cat.personality_title(), ace_cat.career_badge()]
+
+	var h_sum: Dictionary = progress.unclaimed_honor_summary()
+	var h_str := "%d/%d" % [int(h_sum.get("unlocked_total", 0)), int(h_sum.get("total_entries", 18))]
+	var lines := PackedStringArray([
+		"【猫猫酒馆 · 街角夜巷名片】",
+		"店级：%s ｜ 氛围：%s · %s" % [lv_str, weather_display_name(), music_str],
+		"头牌：%s%s ｜ 累计奉客：%d 杯 · 宗师金印：%d 款" % [sig_name, sig_suffix, progress.served_total, progress.mastered_recipe_count()],
+		"王牌猫：%s ｜ 熟客与荣誉勋章：%s" % [cat_str, h_str],
+	])
+	return "\n".join(lines)

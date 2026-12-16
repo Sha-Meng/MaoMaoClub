@@ -88,95 +88,118 @@ static func _glow(canvas: CanvasItem, center: Vector2, radius: float, strength: 
 	_bloom(canvas, center, Vector2.ONE * roundf(radius * 2.0), Color(tint, strength * 0.58))
 
 
-## 吧台内景（画在调酒猫身后）：居中赛博全息调酒屏、双层荧光酒架与暖琥珀酒光，精确对齐新赛博拟猫立面中腔 (x=176..272)。
+## 吧台内景（画在调酒猫身后）：对齐精绘立面后排双层酒架 (x=184..274, y=95..122)，叠加柔和暖琥珀灯光与瓶身流光点，不遮挡条纹雨篷。
 static func draw_back_bar(canvas: CanvasItem, origin: Vector2, time: float, night: float) -> void:
 	canvas.draw_set_transform(origin.round())
 	var step_8fps: int = int(floor(time * 8.0))
-	# 中央暗壁上的赛博酒馆迷你全息频谱霓虹屏 (x=211..239, y=82..94)
-	canvas.draw_rect(Rect2(211, 82, 28, 12), Color("101326"))
-	canvas.draw_rect(Rect2(211, 82, 28, 12), Color("36528a"), false, 1.0)
-	for bar_i: int in range(6):
-		var eq_h: int = 2 + absi(int(round(sin(time * 7.0 + float(bar_i) * 1.3) * 3.5)) + ((step_8fps + bar_i) % 3))
-		eq_h = clampi(eq_h, 2, 8)
-		var eq_col: Color = CYAN if bar_i % 2 == 0 else NEON_PINK
-		canvas.draw_rect(Rect2(214 + bar_i * 4, 92 - eq_h, 2, eq_h), eq_col)
-	# 中腔后排精致发光名酒层板 (x=180..270, y=111)
-	canvas.draw_rect(Rect2(180, 111, 90, 2), Color("261d42"))
-	canvas.draw_rect(Rect2(180, 111, 90, 1), CYAN)
 	for i: int in range(8):
-		var x: int = 183 + i * 11
-		var h: int = 8 + (i * 3) % 4
-		var neon_col: Color = BACK_BAR[i % BACK_BAR.size()]
-		var bottle_col: Color = neon_col.darkened(0.18 - 0.10 * night)
-		canvas.draw_rect(Rect2(x - 1, 111 - h - 4, 8, h + 4), EDGE)
-		canvas.draw_rect(Rect2(x + 2, 111 - h - 3, 2, 3), bottle_col.lightened(0.2))
-		canvas.draw_rect(Rect2(x, 111 - h, 6, h), bottle_col)
-		canvas.draw_rect(Rect2(x + 1, 106, 4, 2), Color("fff6df"))
-		if (step_8fps + i * 3) % 14 == 0:
-			canvas.draw_rect(Rect2(x + 1, 111 - h + 1, 2, 2), Color.WHITE)
+		var x: int = 188 + i * 11
+		var row_y: int = 102 if i % 2 == 0 else 114
+		if (step_8fps + i * 3) % 12 == 0:
+			canvas.draw_rect(Rect2(x, row_y, 2, 3), Color(1.0, 0.97, 0.85, 0.85))
 	var glow_power: float = 0.28 + 0.72 * night
-	for x: int in [161, 196, 256, 294]:
-		var pulse: float = 0.24 + 0.05 * sin(time * 2.4 + float(x))
-		_bloom(canvas, Vector2(x, 86), Vector2(60, 68), Color(1.0, 0.62, 0.20, pulse * glow_power))
+	for x: int in [164, 202, 252, 292]:
+		var pulse: float = 0.20 + 0.04 * sin(time * 2.4 + float(x))
+		_bloom(canvas, Vector2(x, 106), Vector2(54, 42), Color(1.0, 0.62, 0.20, pulse * glow_power))
 	if night > 0.0:
-		_bloom(canvas, Vector2(69, 106), Vector2(92, 134), Color(1.0, 0.64, 0.22, 0.26 * night))
-		_bloom(canvas, Vector2(226, 48), Vector2(210, 40), Color(1.0, 0.24, 0.62, 0.24 * night))
-		_bloom(canvas, Vector2(54, 20), Vector2(56, 40), Color(0.17, 0.96, 1.0, 0.26 * night))
-		_bloom(canvas, Vector2(300, 20), Vector2(56, 40), Color(1.0, 0.24, 0.62, 0.26 * night))
+		_bloom(canvas, Vector2(68, 122), Vector2(84, 118), Color(0.20, 0.92, 1.0, 0.20 * night))
+		_bloom(canvas, Vector2(194, 52), Vector2(168, 34), Color(1.0, 0.24, 0.68, 0.22 * night))
+		_bloom(canvas, Vector2(52, 28), Vector2(54, 40), Color(0.17, 0.96, 1.0, 0.24 * night))
+		_bloom(canvas, Vector2(298, 28), Vector2(54, 40), Color(1.0, 0.24, 0.68, 0.24 * night))
 	canvas.draw_set_transform(Vector2.ZERO)
 
 
-## 吧台前景与拟猫立面实时像素动态演出（精确对齐新立面屋顶巨型猫耳、NEKO BAR 鸡尾酒杯与猫爪霓虹及吧台前灯带）。
-static func draw_bar_lights(canvas: CanvasItem, origin: Vector2, time: float, night: float) -> void:
+## 吧台前景与拟猫立面实时像素动态演出（精确对齐屋顶装甲猫耳、NEKO BAR 鸡尾酒杯、招财猫霓虹灯与吧台前追光灯带）。
+static func draw_bar_lights(
+	canvas: CanvasItem,
+	origin: Vector2,
+	time: float,
+	night: float,
+	open_for_service: bool = true,
+	honored_tavern: bool = false,
+	sale_flash: float = 0.0
+) -> void:
 	canvas.draw_set_transform(origin.round())
 	var step_6fps: int = int(floor(time * 6.0))
 	var step_10fps: int = int(floor(time * 10.0))
-	var neon_boost: float = 0.72 + 0.28 * night
+	var neon_boost: float = (0.72 + 0.28 * night) if open_for_service else (0.38 + 0.16 * night)
 
-	# 1. 屋顶双侧巨型机械猫耳内腔能量脉冲灯条 (左耳中心 x=54, 右耳中心 x=300)
+	# 1. 屋顶双侧装甲猫耳内腔能量脉冲 (左耳中心 x=52, 右耳中心 x=298)
 	var ear_stage: int = step_6fps % 4
 	for side: int in [0, 1]:
-		var ex: int = 54 if side == 0 else 300
+		var ex: int = 52 if side == 0 else 298
 		var ear_col: Color = CYAN if side == 0 else NEON_PINK
 		for tier: int in range(3):
 			if tier == ear_stage or ear_stage == 3:
-				var w: int = 4 + (2 - tier) * 3
-				var ey: int = 24 - tier * 4
+				var w: int = 4 + (2 - tier) * 2
+				var ey: int = 33 - tier * 4
 				canvas.draw_rect(Rect2(ex - w / 2, ey, w, 2), Color(ear_col.lightened(0.32), neon_boost))
-		# 屋顶两侧天线顶端信标闪烁 (x=15, y=21 与 x=336, y=18)
-		var ax: int = 15 if side == 0 else 336
-		var ay: int = 21 if side == 0 else 18
-		if (step_6fps + side * 2) % 5 == 0:
-			canvas.draw_rect(Rect2(ax - 1, ay - 1, 3, 3), Color.WHITE)
-			_glow(canvas, Vector2(ax, ay), 9.0, 0.45 + 0.4 * night, ear_col)
+		var ax: int = 107 if side == 0 else 331
+		var ay: int = 13 if side == 0 else 32
+		if side == 0 and (step_6fps % 5 == 0):
+			canvas.draw_rect(Rect2(ax, ay, 2, 2), Color.WHITE)
+			_glow(canvas, Vector2(ax + 1, ay + 1), 7.0, 0.40 + 0.35 * night, CYAN)
 
-	# 2. NEKO BAR 招牌左侧：霓虹鸡尾酒杯动态上浮气泡 (x=150, y=44)
-	var bubble_y: int = 42 - (step_6fps % 5)
-	var bubble_x: int = 150 + (-1 if step_6fps % 2 == 0 else 1)
+	# 1b. 满级/星级名店屋顶双猫耳间烫金星徽 (x=175, y=18，严格落在立面 352x176 之内)
+	if honored_tavern:
+		var crown_pulse: float = 0.55 + 0.45 * sin(time * 3.0)
+		_glow(canvas, Vector2(175, 18), 11.0, (0.24 + 0.34 * night) * crown_pulse, TavernTheme.GOLD)
+		canvas.draw_rect(Rect2(172, 15, 7, 7), EDGE)
+		canvas.draw_rect(Rect2(173, 16, 5, 5), BRASS)
+		canvas.draw_rect(Rect2(172, 17, 7, 3), TavernTheme.GOLD)
+		canvas.draw_rect(Rect2(174, 15, 3, 7), TavernTheme.GOLD)
+		if step_6fps % 3 != 0:
+			canvas.draw_rect(Rect2(175, 18, 1, 1), Color.WHITE)
+
+	# 2. NEKO BAR 招牌右侧：霓虹鸡尾酒杯动态上浮气泡与营业中横招边缘流光
+	var bubble_y: int = 49 - (step_6fps % 5)
+	var bubble_x: int = 221 + (-1 if step_6fps % 2 == 0 else 1)
 	canvas.draw_rect(Rect2(bubble_x, bubble_y, 2, 2), Color(CYAN, neon_boost))
-	canvas.draw_rect(Rect2(153, 40 - ((step_6fps + 2) % 4), 1, 1), Color("fff6b8"))
+	canvas.draw_rect(Rect2(223, 47 - ((step_6fps + 2) % 4), 1, 1), Color("fff6b8"))
+	if open_for_service:
+		var glint_x: int = 148 + ((step_10fps * 5) % 68)
+		canvas.draw_rect(Rect2(glint_x, 42, 3, 1), Color(Color.WHITE, 0.36 + 0.38 * night))
 
-	# 3. NEKO BAR 招牌右侧：霓虹猫爪呼吸闪光 (x=302, y=47)
+	# 3. 门右侧招财猫霓虹灯牌呼吸高光 (x=114, y=121)
 	if step_6fps % 3 != 0:
-		canvas.draw_rect(Rect2(301, 47, 3, 2), Color( Color.WHITE if step_6fps % 6 == 0 else NEON_PINK.lightened(0.35), neon_boost))
+		canvas.draw_rect(Rect2(113, 121, 2, 2), Color(Color.WHITE if step_6fps % 6 == 0 else CYAN.lightened(0.35), neon_boost))
 
-	# 4. 吧台木沿下方电光青追光灯带 (x=134..320, y=130) 与中央发光猫爪核心呼吸光晕 (x=225, y=152)
-	var strip_alpha: float = 0.50 + 0.35 * night
-	canvas.draw_rect(Rect2(134, 130, 186, 1), Color(CYAN, strip_alpha))
-	var chaser_x: int = 136 + ((step_10fps * 7) % 176)
-	canvas.draw_rect(Rect2(chaser_x, 130, 8, 1), Color.WHITE)
+	# 4. 吧台木沿下方追光灯带 (x=136..319, y=129)、成交收银暖金双翼脉冲与发光猫爪徽章 (x=227, y=150)
+	var flash_ratio: float = clampf(sale_flash / 0.85, 0.0, 1.0)
+	var strip_col: Color = CYAN.lerp(TavernTheme.GOLD, flash_ratio * 0.85)
+	var strip_alpha: float = 0.52 + 0.35 * night + 0.13 * flash_ratio
+	canvas.draw_rect(Rect2(136, 129, 183, 1), Color(strip_col, clampf(strip_alpha, 0.0, 1.0)))
+	var chaser_x: int = 138 + ((step_10fps * 7) % 172)
+	canvas.draw_rect(Rect2(chaser_x, 129, 8, 1), Color.WHITE)
+	if flash_ratio > 0.02:
+		var spread: int = roundi((1.0 - flash_ratio) * 82.0)
+		var left_w: int = clampi(227 - spread - 5, 136, 309)
+		var right_w: int = clampi(227 + spread - 5, 136, 309)
+		canvas.draw_rect(Rect2(left_w, 129, 10, 1), Color(TavernTheme.GOLD.lightened(0.38), flash_ratio))
+		canvas.draw_rect(Rect2(right_w, 129, 10, 1), Color(TavernTheme.GOLD.lightened(0.38), flash_ratio))
 
 	var paw_pulse: float = 0.65 + 0.35 * sin(time * 3.2)
-	if night > 0.0:
-		for x: int in [160, 225, 290]:
-			_bloom(canvas, Vector2(x, 132), Vector2(72, 38), Color(0.17, 0.96, 1.0, night * 0.15))
-		_glow(canvas, Vector2(225, 152), 22.0, (0.26 + 0.10 * paw_pulse) * night, CYAN)
+	if night > 0.0 or flash_ratio > 0.02:
+		for x: int in [162, 227, 292]:
+			_bloom(canvas, Vector2(x, 131), Vector2(70, 34), Color(strip_col, maxf(night * 0.14, flash_ratio * 0.22)))
+		_glow(canvas, Vector2(227, 150), 20.0, (0.24 + 0.10 * paw_pulse) * night + flash_ratio * 0.24, strip_col)
 	canvas.draw_set_transform(Vector2.ZERO)
 
 
 static func draw_decor(canvas: CanvasItem, id: String, x: float, time: float, night: float) -> void:
 	var rect := decor_bounds(id, x)
 	_draw_street_prop(canvas, id, rect, time, night)
+
+
+static func has_decor_micro_animation(id: String) -> bool:
+	return DECOR_TEXTURES.has(id)
+
+
+static func _clamped_px(canvas: CanvasItem, bounds: Rect2, pos: Vector2, sz: Vector2, col: Color) -> void:
+	var max_x := maxf(bounds.position.x, bounds.end.x - sz.x)
+	var max_y := maxf(bounds.position.y, bounds.end.y - sz.y)
+	var p := Vector2(clampf(roundf(pos.x), bounds.position.x, max_x), clampf(roundf(pos.y), bounds.position.y, max_y))
+	canvas.draw_rect(Rect2(p, sz), col)
 
 
 static func _draw_street_prop(canvas: CanvasItem, id: String, rect: Rect2, time: float, night: float) -> void:
@@ -196,31 +219,70 @@ static func _draw_street_prop(canvas: CanvasItem, id: String, rect: Rect2, time:
 					idx += 1
 			"brazier":
 				_lamp(canvas, aligned, Vector2(0.50, 0.30), night * (0.80 + 0.15 * sin(time * 4.5)), CYAN)
-	# 各赛博拟猫街边装饰的常驻像素微动态
+	# 全部十款赛博拟猫街边装饰的边界内整像素微动态（严格钳制于 aligned 内部，零穿透天际线膨胀）
 	match id:
+		"camp_flags":
+			var flag_idx: int = step_6fps % 4
+			for f_i: int in 4:
+				var u: float = 0.20 + float(f_i) * 0.20
+				var v: float = 0.22 + (0.04 if (f_i == 1 or f_i == 2) else 0.0)
+				var lit_f: bool = (f_i == flag_idx)
+				var f_col := (CYAN if f_i % 2 == 0 else NEON_PINK)
+				_clamped_px(canvas, aligned, aligned.position + aligned.size * Vector2(u, v), Vector2(2, 2), Color(Color.WHITE if lit_f else f_col, 0.88 if lit_f else 0.45))
+		"barrel":
+			var gauge_col := TavernTheme.GOLD if (step_6fps % 3 != 0) else CYAN
+			_clamped_px(canvas, aligned, aligned.position + aligned.size * Vector2(0.50, 0.34), Vector2(2, 2), gauge_col)
+			var drop_cyc := fposmod(time * 0.85, 1.0)
+			if drop_cyc > 0.55:
+				var dy := lerpf(0.52, 0.78, (drop_cyc - 0.55) / 0.45)
+				_clamped_px(canvas, aligned, aligned.position + aligned.size * Vector2(0.54, dy), Vector2(2, 2), Color(TavernTheme.GOLD, 0.85))
+		"lantern":
+			var lan_pulse := 0.55 + 0.45 * sin(time * 3.4)
+			_clamped_px(canvas, aligned, aligned.position + aligned.size * Vector2(0.66, 0.34), Vector2(2, 3), Color(Color.WHITE if step_6fps % 4 == 0 else NEON_PINK.lightened(0.3), lan_pulse))
+		"fern":
+			for sp_i: int in 3:
+				var sp_age := fposmod(time * 0.55 + float(sp_i) * 0.33, 1.0)
+				var sx_u := 0.30 + float(sp_i) * 0.20 + sin(sp_age * TAU) * 0.04
+				var sy_v := lerpf(0.68, 0.20, sp_age)
+				var sp_col := TavernTheme.SAGE.lightened(0.35) if sp_i % 2 == 0 else CYAN
+				_clamped_px(canvas, aligned, aligned.position + aligned.size * Vector2(sx_u, sy_v), Vector2(2, 2), Color(sp_col, sin(sp_age * PI) * 0.82))
 		"chalkboard":
 			var blink_on: bool = (step_6fps % 4) != 0
 			if blink_on:
 				var hx := roundf(aligned.position.x + aligned.size.x * 0.5) - 6.0
-				var hy := roundf(aligned.position.y + 6.0 - float(step_6fps % 2))
-				canvas.draw_rect(Rect2(hx, hy, 12, 2), Color(CYAN, 0.85))
+				var hy := roundf(aligned.position.y + 6.0)
+				_clamped_px(canvas, aligned, Vector2(hx, hy), Vector2(minf(12.0, aligned.size.x - 4.0), 2.0), Color(CYAN, 0.85))
+			var scan_v := lerpf(0.28, 0.70, fposmod(time * 0.65, 1.0))
+			_clamped_px(canvas, aligned, aligned.position + Vector2(aligned.size.x * 0.26, aligned.size.y * scan_v), Vector2(maxf(4.0, roundf(aligned.size.x * 0.48)), 1.0), Color(NEON_PINK.lightened(0.3), 0.52))
+		"brazier":
+			for em_i: int in 2:
+				var em_age := fposmod(time * 1.15 + float(em_i) * 0.47, 1.0)
+				var em_u := 0.44 + float(em_i) * 0.12 + sin(em_age * TAU) * 0.05
+				var em_v := lerpf(0.42, 0.12, em_age)
+				_clamped_px(canvas, aligned, aligned.position + aligned.size * Vector2(em_u, em_v), Vector2(2, 2), Color(CYAN if em_i == 0 else NEON_PINK, (1.0 - em_age) * 0.88))
+		"string_lights":
+			var bulbs := [Vector2(0.18, 0.30), Vector2(0.31, 0.36), Vector2(0.44, 0.40), Vector2(0.57, 0.40), Vector2(0.70, 0.36), Vector2(0.82, 0.30)]
+			for b_idx: int in bulbs.size():
+				if (b_idx + step_6fps) % 3 == 0:
+					var b_col := CYAN.lightened(0.35) if b_idx % 2 == 0 else NEON_PINK.lightened(0.35)
+					_clamped_px(canvas, aligned, aligned.position + aligned.size * bulbs[b_idx], Vector2(2, 2), Color(b_col, 0.85))
 		"gramophone":
-			# 赛博黑胶猫音响：跳动音符像素块
 			var note_phase: int = (step_6fps + 1) % 6
-			var np := (aligned.position + Vector2(aligned.size.x * 0.72 + float(note_phase % 2) * 2.0, 10.0 - float(note_phase) * 2.0)).round()
-			canvas.draw_rect(Rect2(np, Vector2(3, 3)), NEON_PINK if note_phase % 2 == 0 else CYAN)
-			canvas.draw_rect(Rect2(np + Vector2(2, -3), Vector2(1, 3)), Color.WHITE)
+			var np := (aligned.position + Vector2(aligned.size.x * 0.70 + float(note_phase % 2) * 2.0, 12.0 - float(note_phase) * 1.8)).round()
+			_clamped_px(canvas, aligned, np, Vector2(3, 3), NEON_PINK if note_phase % 2 == 0 else CYAN)
+			_clamped_px(canvas, aligned, np + Vector2(2, -2), Vector2(1, 3), Color.WHITE)
+			_clamped_px(canvas, aligned, aligned.position + aligned.size * Vector2(0.46, 0.56), Vector2(2, 1), TavernTheme.GOLD)
 		"steam_boiler":
-			# 赛博猫头蒸馏塔：上升霓虹能量气泡
 			for b: int in range(2):
 				var phase := fposmod(time * 0.7 + float(b) * 0.5, 1.0)
-				var bubble := (aligned.position + aligned.size * Vector2(0.52 + sin(phase * TAU) * 0.08, 0.14 - phase * 0.12)).round()
-				canvas.draw_rect(Rect2(bubble, Vector2(3, 3)), Color(CYAN, sin(phase * PI) * 0.85))
+				var bubble := (aligned.position + aligned.size * Vector2(0.52 + sin(phase * TAU) * 0.08, 0.16 - phase * 0.12)).round()
+				_clamped_px(canvas, aligned, bubble, Vector2(3, 3), Color(CYAN if b == 0 else NEON_PINK, sin(phase * PI) * 0.85))
 		"gear_clock":
-			# 全息招财猫钟塔：顶部霓虹指针脉冲
 			var pulse_col := CYAN if (step_6fps % 2 == 0) else NEON_PINK
 			var cp := (aligned.position + Vector2(aligned.size.x * 0.5 - 1.0, aligned.size.y * 0.24)).round()
-			canvas.draw_rect(Rect2(cp, Vector2(3, 3)), pulse_col)
+			_clamped_px(canvas, aligned, cp, Vector2(3, 3), pulse_col)
+			var pend_u := 0.50 + sin(time * 3.1) * 0.07
+			_clamped_px(canvas, aligned, aligned.position + aligned.size * Vector2(pend_u, 0.56), Vector2(2, 2), TavernTheme.GOLD)
 
 
 static func _lamp(canvas: CanvasItem, rect: Rect2, uv: Vector2, strength: float, tint: Color = GLOW) -> void:
@@ -237,45 +299,81 @@ static func draw_cleaning(canvas: CanvasItem, x: float, time: float = 0.0) -> vo
 	canvas.draw_rect(Rect2(roundf(sx), box.end.y - 10.0, 4.0, 2.0), CYAN)
 
 
-## 赛博拟猫露台圆吧桌装饰件：随繁荣度 0..3 解锁霓虹杯垫、荧光猫草微景、等离子能量灯与全息烛台。
-static func draw_table_trim(canvas: CanvasItem, x: float, look: int, time: float, night: float) -> void:
+## 赛博拟猫露台圆吧桌装饰件：随外观档位 0..3 呈现精致横向桌垫、双侧响应式杯垫、双人碰杯星芒与像素微景桌灯。
+static func draw_table_trim(
+	canvas: CanvasItem,
+	x: float,
+	look: int,
+	time: float,
+	night: float,
+	left_occupied: bool = false,
+	right_occupied: bool = false,
+	left_vip: bool = false,
+	right_vip: bool = false,
+	dual_drinking: bool = false
+) -> void:
 	canvas.draw_set_transform(Vector2(roundf(x), TavernLayout.GROUND))
 	var runner := RUNNER_COLORS[clampi(look, 0, 3)]
 	var accent := CYAN if look % 2 == 0 else NEON_PINK
-	canvas.draw_rect(Rect2(-8, -37, 16, 14), runner)
-	canvas.draw_rect(Rect2(-8, -24, 16, 2), accent)
+	var any_occ: bool = left_occupied or right_occupied
+	var any_vip: bool = left_vip or right_vip
+	var beat_6fps: int = int(floor(time * 6.0 + x * 0.02))
+	if any_occ and night > 0.05:
+		var pool_col: Color = TavernTheme.GOLD if any_vip else (GLOW if look == 0 else accent)
+		var pool_a: float = (0.12 + 0.04 * float(mini(look, 3))) * night
+		canvas.draw_rect(Rect2(-22, -2, 44, 2), Color(pool_col, pool_a))
+	# 椭圆桌面中央横向织锦桌旗与金边垂穗
+	canvas.draw_rect(Rect2(-12, -35, 24, 4), runner)
+	canvas.draw_rect(Rect2(-11, -35, 22, 1), TavernTheme.GOLD if any_vip else accent)
+	canvas.draw_rect(Rect2(-3, -31, 6, 4), runner)
+	canvas.draw_rect(Rect2(-2, -27, 4, 1), TavernTheme.GOLD)
 	for side: int in [-1, 1]:
-		canvas.draw_rect(Rect2(side * 15 - 6, -34, 12, 2), EDGE)
-		canvas.draw_rect(Rect2(side * 15 - 5, -35, 10, 2), accent)
+		var occ: bool = left_occupied if side < 0 else right_occupied
+		var is_v: bool = left_vip if side < 0 else right_vip
+		var coaster_col: Color = (TavernTheme.GOLD.lightened(0.22) if is_v else accent.lightened(0.30)) if occ else accent.darkened(0.18)
+		canvas.draw_rect(Rect2(side * 16 - 5, -34, 10, 2), EDGE)
+		canvas.draw_rect(Rect2(side * 16 - 4, -34, 8, 1), coaster_col)
+		if occ and (beat_6fps + (0 if side < 0 else 2)) % 4 != 0:
+			canvas.draw_rect(Rect2(side * 16 - 1, -35, 2, 1), Color.WHITE if is_v else coaster_col.lightened(0.35))
 	if look >= 2:
-		canvas.draw_rect(Rect2(-26, -29, 52, 3), Color("241e42"))
-		for rivet: int in range(7):
+		for rivet: int in range(5):
 			var led: Color = CYAN if (rivet + int(floor(time * 4.0))) % 2 == 0 else TavernTheme.GOLD
-			canvas.draw_rect(Rect2(-21 + rivet * 7, -29, 2, 2), led)
-	canvas.draw_set_transform(Vector2(roundf(x), TavernLayout.GROUND + 4.0))
+			canvas.draw_rect(Rect2(-16 + rivet * 8, -28, 2, 1), led)
+	canvas.draw_set_transform(Vector2(roundf(x), TavernLayout.GROUND + 3.0))
+	var occ_boost: float = 0.22 if any_occ else 0.0
 	if look == 0:
-		_glow(canvas, Vector2(0, -45), 16.0, 0.25 + night * 0.55, TavernTheme.GOLD)
-		_box(canvas, Rect2(-4, -44, 8, 6), Color("2a2148"))
-		canvas.draw_rect(Rect2(-2, -45, 4, 4), TavernTheme.GOLD)
-		canvas.draw_rect(Rect2(-1, -47, 2, 3), Color.WHITE)
+		_glow(canvas, Vector2(0, -43), 14.0, 0.25 + night * 0.55 + occ_boost, TavernTheme.GOLD)
+		_box(canvas, Rect2(-4, -41, 8, 5), Color("2a2148"))
+		canvas.draw_rect(Rect2(-2, -43, 4, 3), TavernTheme.GOLD)
+		canvas.draw_rect(Rect2(-1, -45, 2, 2), Color.WHITE)
 	elif look == 1:
-		_box(canvas, Rect2(-5, -45, 10, 7), Color("29234a"))
-		canvas.draw_rect(Rect2(-4, -45, 8, 2), CYAN)
-		for offset: int in [-4, 0, 4]:
-			canvas.draw_rect(Rect2(offset - 1, -51, 3, 6), TavernTheme.SAGE)
-		canvas.draw_rect(Rect2(-2, -53, 4, 3), NEON_PINK)
+		if any_occ or night > 0.2:
+			_glow(canvas, Vector2(0, -47), 14.0, (0.18 + night * 0.42) + occ_boost, NEON_PINK if any_occ else CYAN)
+		_box(canvas, Rect2(-5, -42, 10, 6), Color("29234a"))
+		canvas.draw_rect(Rect2(-4, -42, 8, 1), CYAN)
+		for offset: int in [-3, 0, 3]:
+			canvas.draw_rect(Rect2(offset - 1, -48, 2, 6), TavernTheme.SAGE)
+		canvas.draw_rect(Rect2(-2, -50, 4, 2), NEON_PINK)
 	elif look == 2:
-		_glow(canvas, Vector2(0.0, -46.0), 17.0, 0.35 + night * 0.65, CYAN)
-		_box(canvas, Rect2(-4.0, -42.0, 8.0, 3.0), Color("262044"))
-		_box(canvas, Rect2(-3.0, -50.0, 6.0, 8.0), Color(0.18, 0.95, 1.0, 0.95))
-		canvas.draw_rect(Rect2(-1, -48 - (int(floor(time * 5.0)) % 2), 2, 3), Color.WHITE)
+		_glow(canvas, Vector2(0.0, -45.0), 16.0, 0.35 + night * 0.65 + occ_boost, CYAN)
+		_box(canvas, Rect2(-4.0, -40.0, 8.0, 3.0), BRASS)
+		_box(canvas, Rect2(-3.0, -48.0, 6.0, 8.0), Color(0.18, 0.95, 1.0, 0.92))
+		canvas.draw_rect(Rect2(-1, -46 - (int(floor(time * 5.0)) % 2), 2, 3), Color.WHITE)
 	elif look >= 3:
-		_glow(canvas, Vector2(0.0, -50.0), 19.0, 0.4 + night * 0.6, NEON_PINK)
-		_box(canvas, Rect2(-4.0, -41.0, 8.0, 3.0), TavernTheme.BRASS)
-		_box(canvas, Rect2(-2.0, -49.0, 4.0, 8.0), CREAM)
+		_glow(canvas, Vector2(0.0, -48.0), 18.0, 0.4 + night * 0.6 + occ_boost, NEON_PINK)
+		_box(canvas, Rect2(-4.0, -40.0, 8.0, 3.0), TavernTheme.BRASS)
+		_box(canvas, Rect2(-2.0, -48.0, 4.0, 8.0), CREAM)
 		var flick: int = -1 if int(floor(time * 8.0)) % 2 == 0 else 1
-		canvas.draw_rect(Rect2(-2 + flick, -53, 3, 4), NEON_PINK)
-		canvas.draw_rect(Rect2(-1, -52, 2, 2), Color.WHITE)
+		canvas.draw_rect(Rect2(-2 + flick, -52, 3, 4), NEON_PINK)
+		canvas.draw_rect(Rect2(-1, -51, 2, 2), Color.WHITE)
+	if dual_drinking:
+		var toast_step: int = int(floor(time * 5.0 + x * 0.03)) % 5
+		if toast_step < 3:
+			var sx: int = (toast_step - 1) * 3
+			var sy: int = -54 if look < 2 else -59
+			var sp_col: Color = TavernTheme.GOLD if any_vip else (CYAN.lightened(0.35) if toast_step == 1 else TavernTheme.GOLD)
+			canvas.draw_rect(Rect2(sx - 1, sy, 3, 1), sp_col)
+			canvas.draw_rect(Rect2(sx, sy - 1, 1, 3), Color.WHITE)
 	canvas.draw_set_transform(Vector2.ZERO)
 
 

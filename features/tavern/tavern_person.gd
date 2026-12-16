@@ -41,6 +41,7 @@ var relaxed: bool = false
 var drink_time: float = 0.0
 # 顾客
 var tier: int = 0
+var vip_id: String = ""
 var decided: bool = false
 var drink_id: String = ""
 var price: int = 0
@@ -55,10 +56,16 @@ var next_chat: float = 0.0
 var at_station: bool = false
 var work_seat: String = ""
 var react_point: Vector2 = Vector2.ZERO
+var boop_left: float = 0.0
+var boop_facing: float = 0.0
 
 
 func is_cat() -> bool:
 	return kind == "cat"
+
+
+func is_vip() -> bool:
+	return not vip_id.is_empty() and TavernCatalog.VIP_REGULARS.has(vip_id)
 
 
 func set_action(value: String) -> void:
@@ -104,6 +111,9 @@ func say(text: String, duration: float = 2.6) -> void:
 func display_name() -> String:
 	if cat != null:
 		return cat.name
+	if is_vip():
+		var ve: Dictionary = TavernCatalog.VIP_REGULARS[vip_id]
+		return "%s·%s" % [str(ve["name"]), str(ve["role"])]
 	return str(TavernCatalog.SPECIES.get(profile_id, {"title": str(CastCatalog.profile(profile_id)["name"])})["title"])
 
 

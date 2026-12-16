@@ -133,6 +133,7 @@ var _taste_time_val: Label
 var _taste_appeal_val: Label
 var _nickname: LineEdit
 var _taste_gate_label: Label
+var _taste_next_drink_btn: Button
 var _open_menu_shortcut_btn: Button
 var _record_btn: Button
 var _publish_btn: Button
@@ -150,6 +151,7 @@ var _book_detail_holder: Control
 var _menu_card: WorkbenchOverlays.DiegeticSurface
 var _menu_summary: Label
 var _menu_cap_bar: WorkbenchOverlays.ChalkCapacityBar
+var _menu_smart_btn: Button
 var _menu_back_taste_btn: Button
 var _menu_ticket_strip: Label
 var _menu_species_strip: Label
@@ -174,12 +176,21 @@ var _button_springs: Dictionary[Button, WorkbenchSpring.Vec2] = {}
 static func open(host: Node, ledger: TavernProgress, save: Callable, target: String = "") -> Window:
 	var existing := host.get_node_or_null("DrinkWorkshopWindow") as Window
 	if existing != null:
-		existing.grab_focus()
+		if DisplayServer.get_name() != "headless":
+			existing.grab_focus()
 		return existing
+	var host_win: Window = host.get_window() if (host != null and host.is_inside_tree()) else null
 	var window := Window.new()
 	window.name = "DrinkWorkshopWindow"
 	window.visible = false
 	window.title = "猫猫酒馆 · 调酒工作台"
+	window.mode = Window.MODE_WINDOWED
+	window.borderless = false
+	window.transparent = false
+	window.transparent_bg = false
+	window.unresizable = false
+	# Godot 4.7.2 Windows 下 transient 子窗口通过 Win32 owner 自动继承宿主置顶层并位于宿主之上，不可同时设 always_on_top。
+	window.always_on_top = false
 	window.transient = true
 	window.exclusive = true
 	window.force_native = true
@@ -193,15 +204,20 @@ static func open(host: Node, ledger: TavernProgress, save: Callable, target: Str
 	bench.progress = ledger
 	bench.save_now = save
 	bench.project_id = target
+	if host != null and host.get("simulation") is TavernSimulation:
+		var host_sim := host.get("simulation") as TavernSimulation
+		bench.stage.weather_source = host_sim.current_weather
 	bench.size = Vector2(DESIGN_SIZE)
 	window.add_child(bench)
 	window.close_requested.connect(window.queue_free)
 	host.add_child(window)
 	if DisplayServer.get_name() != "headless":
-		var area := DisplayServer.screen_get_usable_rect(host.get_window().current_screen)
-		var ratio := minf(1.0, minf(float(area.size.x - 48) / DESIGN_SIZE.x, float(area.size.y - 72) / DESIGN_SIZE.y))
+		var screen_idx: int = DisplayServer.window_get_current_screen(host_win.get_window_id()) if host_win != null else DisplayServer.window_get_current_screen()
+		var area: Rect2i = DisplayServer.screen_get_usable_rect(screen_idx)
+		var ratio: float = minf(1.0, minf(float(area.size.x - 48) / float(DESIGN_SIZE.x), float(area.size.y - 72) / float(DESIGN_SIZE.y)))
 		var extent := Vector2i(Vector2(DESIGN_SIZE) * ratio)
 		window.popup(Rect2i(area.position + (area.size - extent) / 2, extent))
+		window.grab_focus()
 	else:
 		window.size = DESIGN_SIZE
 		window.show()
@@ -212,6 +228,7 @@ func _ready() -> void:
 	TavernTheme.apply_pixel_theme(self, 12)
 
 	sfx.name = "Sfx"
+	sfx.progress = progress
 	add_child(sfx)
 
 	stage.name = "Counter"
@@ -241,6 +258,14 @@ func _ready() -> void:
 	if progress != null:
 		progress.changed.connect(_on_progress_changed)
 	get_window().focus_exited.connect(_on_window_focus_exited)
+
+
+func _exit_tree() -> void:
+	if progress != null and progress.changed.is_connected(_on_progress_changed):
+		progress.changed.disconnect(_on_progress_changed)
+	var win := get_window()
+	if win != null and win.focus_exited.is_connected(_on_window_focus_exited):
+		win.focus_exited.disconnect(_on_window_focus_exited)
 
 
 func active_overlay_name() -> StringName:
@@ -308,7 +333,9 @@ func open_tasting() -> void:
 	_notice_hold = 0.0
 	_evaluate_current_cup()
 	_refresh_tasting_card()
-	sfx.play(&"stamp", 1.0, -17.0)
+	if _taste_stamp != null and _taste_stamp.tested and _taste_stamp.score >= 100:
+		_taste_stamp.trigger_master_burst()
+	sfx.play(&"stamp", 1.06 if (_taste_stamp != null and _taste_stamp.score >= 100) else 1.0, -17.0)
 	_present_card(Overlay.TASTING, _tasting_card, Vector2(48.0, 44.0), stage.item_center(&"coupe_glass"))
 
 
@@ -594,8 +621,10 @@ func _build_tasting_card() -> void:
 	gate_box.add_theme_stylebox_override("panel", TavernTheme.pixel_frame(Color("15192b"), Color("536185"), 1))
 	_tasting_card.add_child(gate_box)
 
-	_taste_gate_label = _label(gate_box, Rect2(10.0, 6.0, 432.0, 46.0), "", 12, MINT, false, true)
+	_taste_gate_label = _label(gate_box, Rect2(10.0, 6.0, 432.0, 44.0), "", 12, MINT, false, true)
 	_taste_gate_label.vertical_alignment = VERTICAL_ALIGNMENT_TOP
+	_taste_next_drink_btn = _dark_button(gate_box, Rect2(10.0, 52.0, 216.0, 24.0), "TasteNextDrink", "下一杯 →", _jump_next_drink_from_tasting, true)
+	_taste_next_drink_btn.visible = false
 	_open_menu_shortcut_btn = _dark_button(gate_box, Rect2(292.0, 52.0, 150.0, 24.0), "OpenMenuFromTaste", "先去酒单腾空位", open_menu, false)
 	_open_menu_shortcut_btn.visible = false
 
@@ -629,9 +658,9 @@ func _build_book_card() -> void:
 	_label(_book_card, Rect2(50.0, 18.0, 180.0, 28.0), "研发图鉴手账", 24, WorkbenchOverlays.INK_DARK)
 	_book_summary = _label(_book_card, Rect2(26.0, 46.0, 358.0, 18.0), "", 12, WorkbenchOverlays.INK_GREEN)
 
-	var tab_titles: Array[String] = ["全部(20)", "免料配方(10)", "材料特调(10)"]
-	var tab_xs: Array[float] = [26.0, 108.0, 202.0]
-	var tab_ws: Array[float] = [78.0, 90.0, 90.0]
+	var tab_titles: Array[String] = ["全部 0/20", "免料 0/10", "特调 0/10"]
+	var tab_xs: Array[float] = [26.0, 114.0, 206.0]
+	var tab_ws: Array[float] = [84.0, 88.0, 88.0]
 	for i: int in 3:
 		var tb := _paper_button(_book_card, Rect2(tab_xs[i], 72.0, tab_ws[i], 26.0), "BookTab_%d" % i, tab_titles[i], _set_book_filter.bind(i), i == 0)
 		_book_tab_btns.append(tb)
@@ -704,7 +733,8 @@ func _build_menu_card() -> void:
 	_menu_cap_bar.position = Vector2(226.0, 24.0)
 	_menu_card.add_child(_menu_cap_bar)
 
-	_menu_summary = _label(_menu_card, Rect2(394.0, 22.0, 120.0, 24.0), "", 12, WorkbenchOverlays.CHALK_MINT)
+	_menu_summary = _label(_menu_card, Rect2(394.0, 22.0, 98.0, 24.0), "", 12, WorkbenchOverlays.CHALK_MINT)
+	_menu_smart_btn = _dark_button(_menu_card, Rect2(498.0, 20.0, 98.0, 26.0), "WorkshopSmartMenu", "智能配单", _apply_smart_menu_in_workshop, false)
 	_menu_back_taste_btn = _dark_button(_menu_card, Rect2(604.0, 20.0, 134.0, 26.0), "BackToTasting", "← 回品鉴笺", open_tasting, true)
 	_menu_back_taste_btn.visible = false
 	_dark_button(_menu_card, Rect2(746.0, 20.0, 30.0, 26.0), "CloseMenu", "×", close_overlay, false, true)
@@ -929,12 +959,15 @@ func _describe_item(id: StringName) -> Dictionary:
 			var coins := progress.coins if progress != null else 0
 			var sold := progress.served_total if progress != null else 0
 			var lv := progress.level() if progress != null else 1
-			var max_p_bonus := roundi(TavernCatalog.QUALITY_MAX_PRICE_BONUS * 100.0)
+			var rep := progress.reputation_rank() if progress != null else 0
+			var lv_tag := ("Lv.5★%d" % rep) if rep > 0 else ("Lv.%d" % lv)
+			var seals := progress.mastered_recipe_count() if progress != null else 0
+			var seal_tag := (" · 宗师%d印" % seals) if seals > 0 else ""
 			return {
 				"title": "试饮官三花",
-				"tag": "酒馆 Lv.%d · 金币 %d · 已售 %d 杯" % [lv, coins, sold],
-				"desc": "趴在窗台助威的首席试饮官。你在调酒时，酒馆后台仍在照常接客收银。",
-				"live": "满 %d 分即可定稿；满分 100 分最高可提升 +%d%% 标价并提升吸引力！" % [DrinkTrial.MIN_QUALITY, max_p_bonus],
+				"tag": "酒馆 %s · 金币 %d · 已售 %d 杯%s" % [lv_tag, coins, sold, seal_tag],
+				"desc": "趴在窗台助威的首席试饮官。轻点它可听取当前工序贴士，调酒期间酒馆后台仍在照常接客收银。",
+				"live": stage.calico_coach_tip(),
 			}
 	return {
 		"title": "返回酒馆木牌",
@@ -976,24 +1009,29 @@ func _refresh_ticket_card() -> void:
 			var step_info: Dictionary = steps[c_i]
 			var tile := Panel.new()
 			tile.position = Vector2(float(c_i) * 126.0, 0.0)
-			tile.size = Vector2(118.0, 104.0)
+			tile.size = Vector2(118.0, 98.0)
 			tile.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			tile.add_theme_stylebox_override("panel", WorkbenchOverlays.paper_slot_style())
 			_ticket_body_holder.add_child(tile)
 			var ic := PixelIcons.rect(icons[c_i], 16)
-			ic.position = Vector2(7.0, 7.0)
+			ic.position = Vector2(7.0, 6.0)
 			tile.add_child(ic)
-			_label(tile, Rect2(26.0, 5.0, 88.0, 18.0), str(step_info["step"]), 12, WorkbenchOverlays.INK_MID)
-			var m_lbl := _label(tile, Rect2(8.0, 29.0, 102.0, 20.0), str(step_info["main"]), 12, WorkbenchOverlays.INK_DARK)
+			_label(tile, Rect2(26.0, 4.0, 88.0, 18.0), str(step_info["step"]), 12, WorkbenchOverlays.INK_MID)
+			var m_lbl := _label(tile, Rect2(8.0, 27.0, 102.0, 20.0), str(step_info["main"]), 12, WorkbenchOverlays.INK_DARK)
 			m_lbl.clip_text = true
-			var d_lbl := _label(tile, Rect2(8.0, 54.0, 102.0, 18.0), str(step_info["dose"]), 12, WorkbenchOverlays.INK_GREEN)
+			var d_lbl := _label(tile, Rect2(8.0, 51.0, 102.0, 18.0), str(step_info["dose"]), 12, WorkbenchOverlays.INK_GREEN)
 			d_lbl.clip_text = true
-			var h_lbl := _label(tile, Rect2(8.0, 76.0, 102.0, 18.0), str(step_info["hint"]), 12, WorkbenchOverlays.INK_MID)
+			var h_lbl := _label(tile, Rect2(8.0, 72.0, 102.0, 18.0), str(step_info["hint"]), 12, WorkbenchOverlays.INK_MID)
 			h_lbl.clip_text = true
 
+		var ticket_flavor := WorkbenchOverlays.PixelFlavorStrip.new(DrinkTrial.flavor_profile(id), 496.0)
+		ticket_flavor.name = "TicketFlavorStrip"
+		ticket_flavor.position = Vector2(0.0, 102.0)
+		_ticket_body_holder.add_child(ticket_flavor)
+
 		var note_panel := Panel.new()
-		note_panel.position = Vector2(0.0, 112.0)
-		note_panel.size = Vector2(496.0, 104.0)
+		note_panel.position = Vector2(0.0, 125.0)
+		note_panel.size = Vector2(496.0, 96.0)
 		note_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		note_panel.add_theme_stylebox_override("panel", WorkbenchOverlays.paper_slot_style(Color("efe0c2"), Color("c4a67a")))
 		_ticket_body_holder.add_child(note_panel)
@@ -1005,8 +1043,12 @@ func _refresh_ticket_card() -> void:
 		]
 		if not best.is_empty():
 			var amounts: Array = best["doses"]
-			note_lines += "\n最佳 %d 分：基酒%dml(%d份) · 柠%dml(%d份) · 糖%dml(%d份) · 冰%d块" % [
+			var t_stars := progress.infusion_stars(id) if progress != null else 0
+			var t_sales := int(progress.drink_sales.get(id, 0)) if progress != null else 0
+			var rec_tail := ("（★%d·售%d）" % [t_stars, t_sales]) if t_stars > 0 else (("（售%d杯）" % t_sales) if t_sales > 0 else "")
+			note_lines += "\n最佳 %d 分%s：基酒%dml(%d份) · 柠%dml(%d份) · 糖%dml(%d份) · 冰%d块" % [
 				int(best["quality"]),
+				rec_tail,
 				int(amounts[0]) * DrinkTrial.PORTIONS[0], int(amounts[0]),
 				int(amounts[1]) * DrinkTrial.PORTIONS[1], int(amounts[1]),
 				int(amounts[2]) * DrinkTrial.PORTIONS[2], int(amounts[2]),
@@ -1014,7 +1056,7 @@ func _refresh_ticket_card() -> void:
 			]
 		else:
 			note_lines += "\n尚无定稿记录：可反复免费试调，未点定稿不会扣除任何材料。"
-		_label(note_panel, Rect2(12.0, 6.0, 472.0, 92.0), note_lines, 12, WorkbenchOverlays.INK_DARK, false, true)
+		_label(note_panel, Rect2(12.0, 4.0, 472.0, 88.0), note_lines, 12, WorkbenchOverlays.INK_DARK, false, true)
 
 		_ticket_load_btn.visible = true
 		_ticket_load_btn.disabled = best.is_empty()
@@ -1030,9 +1072,11 @@ func _refresh_ticket_card() -> void:
 				var hid := DrinkTrial.HOUSE[sp * 2 + m_i]
 				var known := progress != null and progress.is_unlocked(hid)
 				var rating_val := progress.rating(hid) if (known and progress != null) else int(_samples.get(hid, {}).get("quality", 0))
+				var h_stars := progress.infusion_stars(hid) if progress != null else 0
+				var h_star_tag := ("★%d" % h_stars) if h_stars > 0 else ""
 				var m_tag := "搅" if m_i == 0 else "摇"
 				var d_short := (progress.drink_name(hid) if progress != null else TavernCatalog.drink_name(hid)).left(4)
-				var cap := "%s·%s\n%s" % [m_tag, d_short, ("%d分" % rating_val) if rating_val > 0 else ("已收录" if known else "设为目标")]
+				var cap := "%s·%s\n%s" % [m_tag, d_short, ("%d分%s" % [rating_val, h_star_tag]) if rating_val > 0 else ("已收录" + h_star_tag if known else "设为目标")]
 				var cell_btn := _paper_button(
 					_ticket_body_holder,
 					Rect2(col_x, 22.0 + float(m_i) * 68.0, 96.0, 62.0),
@@ -1071,6 +1115,16 @@ func _recover_best_formula() -> void:
 	var best := _best_record_for(id)
 	if best.is_empty():
 		return
+	var ideal := DrinkTrial.TARGETS.get(id, [0, 3, 1, 1, 2, 0]) as Array
+	close_overlay()
+	stage.load_formula_to_workbench(best["doses"], int(ideal[0]), int(ideal[5]), int(best.get("garnish", 0)), false, "已按最佳记录备好配料 · 可直接微调或混合")
+
+
+func _load_best_from_book(id: String) -> void:
+	var best := _best_record_for(id)
+	if best.is_empty():
+		return
+	select_project(id)
 	var ideal := DrinkTrial.TARGETS.get(id, [0, 3, 1, 1, 2, 0]) as Array
 	close_overlay()
 	stage.load_formula_to_workbench(best["doses"], int(ideal[0]), int(ideal[5]), int(best.get("garnish", 0)), false, "已按最佳记录备好配料 · 可直接微调或混合")
@@ -1149,6 +1203,7 @@ func _refresh_tasting_card() -> void:
 	_taste_stamp.queue_redraw()
 
 	var best := _best_record_for(id)
+	var cur_stars := progress.infusion_stars(id) if progress != null else 0
 	var cmp_parts := PackedStringArray()
 	if tested and _last_score >= 0:
 		cmp_parts.append("比上杯 %+d 分" % (score - _last_score))
@@ -1156,6 +1211,8 @@ func _refresh_tasting_card() -> void:
 		cmp_parts.append("定稿门槛 %d 分" % DrinkTrial.MIN_QUALITY)
 	if not best.is_empty():
 		cmp_parts.append("历史最佳 %d 分" % int(best["quality"]))
+	if cur_stars > 0:
+		cmp_parts.append("精酿★%d" % cur_stars)
 	_taste_compare.text = " · ".join(cmp_parts)
 
 	# 填充可执行调整建议条
@@ -1203,7 +1260,7 @@ func _refresh_tasting_card() -> void:
 	var effective_score := score if (tested and score >= DrinkTrial.MIN_QUALITY) else (
 		progress.rating(id) if (progress != null and progress.rating(id) >= DrinkTrial.MIN_QUALITY) else 0
 	)
-	var metrics := DrinkTrial.preview_with_ledger(id, effective_score, trial.garnish, 0)
+	var metrics := DrinkTrial.preview_with_ledger(id, effective_score, trial.garnish, 0, cur_stars)
 	_last_preview_metrics = metrics
 
 	var known := progress != null and progress.is_unlocked(id)
@@ -1320,6 +1377,14 @@ func _update_publish_buttons() -> void:
 		_open_menu_shortcut_btn.text = "去今日酒单上架 →" if jump_primary else "先去酒单腾空位"
 		WorkbenchOverlays.style_dark_button(_open_menu_shortcut_btn, jump_primary)
 
+	var next_unm := progress.next_unmastered_drink_id(id)
+	var show_next_chain := known and not can_save and not next_unm.is_empty()
+	if _taste_next_drink_btn != null:
+		_taste_next_drink_btn.visible = show_next_chain
+		if show_next_chain:
+			_taste_next_drink_btn.text = "下一杯：%s →" % progress.drink_name(next_unm)
+			WorkbenchOverlays.style_dark_button(_taste_next_drink_btn, not show_menu_jump)
+
 	if _notice_hold > 0.0:
 		return
 
@@ -1407,6 +1472,16 @@ func _remake_cup() -> void:
 	stage.reset_workbench(true)
 
 
+func _jump_next_drink_from_tasting() -> void:
+	if progress == null:
+		return
+	var next_id := progress.next_unmastered_drink_id(trial.drink_id())
+	if next_id.is_empty():
+		return
+	sfx.play(&"page", 1.06)
+	_choose_and_close(next_id)
+
+
 func _publish(list_now: bool) -> void:
 	if progress == null:
 		return
@@ -1470,8 +1545,27 @@ func _rebuild_book_rows() -> void:
 	var unlocked_total := progress.recipes.size() if progress != null else 1
 	var has_base_ale := progress == null or progress.is_unlocked(TavernCatalog.BASE_DRINK)
 	var mix_unlocked := maxi(0, unlocked_total - (1 if has_base_ale else 0))
-	_book_summary.text = "调酒已录 %d/20 款 · 总图鉴 %d/%d（含自带营地麦酒）" % [
-		mix_unlocked, unlocked_total, TavernCatalog.DRINK_ORDER.size()
+	var total_stars := 0
+	var master_seals := 0
+	var house_unlocked := 0
+	var spec_unlocked := 0
+	if progress != null:
+		master_seals = progress.mastered_recipe_count()
+		for did: String in TavernCatalog.DRINK_ORDER:
+			total_stars += progress.infusion_stars(did)
+			if did != TavernCatalog.BASE_DRINK and progress.is_unlocked(did):
+				if did in DrinkTrial.HOUSE:
+					house_unlocked += 1
+				else:
+					spec_unlocked += 1
+	if _book_tab_btns.size() >= 3:
+		_book_tab_btns[0].text = "全部 %d/20" % (house_unlocked + spec_unlocked)
+		_book_tab_btns[1].text = "免料 %d/10" % house_unlocked
+		_book_tab_btns[2].text = "特调 %d/10" % spec_unlocked
+	var master_summary := (" · 宗师%d印" % master_seals) if master_seals > 0 else ""
+	var star_summary := (" · 精酿%d★" % total_stars) if total_stars > 0 else ""
+	_book_summary.text = "已录 %d/20 · 总图鉴 %d/%d(含营地麦酒)%s%s" % [
+		mix_unlocked, unlocked_total, TavernCatalog.DRINK_ORDER.size(), master_summary, star_summary
 	]
 
 	var current_target := trial.explicit_target_id()
@@ -1546,16 +1640,28 @@ func _add_book_index_row(id: String, current_target: String) -> void:
 	row.add_child(icon)
 
 	var title_str := progress.drink_name(id) if progress != null else str(drink["name"])
-	var name_lbl := _label(row, Rect2(32.0, 5.0, 126.0, 24.0), title_str, 12, WorkbenchOverlays.INK_DARK)
+	var is_trending := progress != null and id == progress.trending_drink_id()
+	if is_trending:
+		title_str = "[热]" + title_str
+	var is_master_row := known and progress.rating(id) >= 100
+	var name_w := 106.0 if is_master_row else 126.0
+	var name_lbl := _label(row, Rect2(32.0, 5.0, name_w, 24.0), title_str, 12, WorkbenchOverlays.INK_DARK)
 	name_lbl.clip_text = true
+	if is_master_row:
+		var mini_seal := WorkbenchOverlays.MasterMiniSeal.new(true)
+		mini_seal.name = "RowMasterSeal_" + id
+		mini_seal.position = Vector2(139.0, 8.0)
+		row.add_child(mini_seal)
 
+	var stars_row := progress.infusion_stars(id) if progress != null else 0
+	var star_prefix := ("★%d·" % stars_row) if stars_row > 0 else ""
 	var status_str := ""
 	var status_col := WorkbenchOverlays.INK_MID
 	if listed:
-		status_str = "在售·%d分" % progress.rating(id) if progress.rating(id) >= 60 else "在售"
+		status_str = star_prefix + ("在售·%d分" % progress.rating(id) if progress.rating(id) >= 60 else "在售")
 		status_col = WorkbenchOverlays.INK_GREEN
 	elif known:
-		status_str = "已录·%d分" % progress.rating(id) if progress.rating(id) >= 60 else "已收录"
+		status_str = star_prefix + ("已录·%d分" % progress.rating(id) if progress.rating(id) >= 60 else "已收录")
 		status_col = WorkbenchOverlays.INK_GREEN
 	elif can_res and not is_house:
 		status_str = "★料齐可研"
@@ -1601,19 +1707,37 @@ func _refresh_book_detail_page() -> void:
 	badge_frame.add_child(big_ic)
 
 	var d_title := progress.drink_name(fid) if progress != null else str(drink["name"])
-	_label(_book_detail_holder, Rect2(52.0, 0.0, 268.0, 26.0), d_title, 24, WorkbenchOverlays.INK_DARK)
-	var kind_tag := "免料基础配方" if is_house else ("材料特调 · Lv.%d 解锁" % req_lv)
+	var rating_now := progress.rating(fid) if (known and progress != null) else 0
+	var garnish_now := progress.garnish(fid) if (known and progress != null) else 0
+	_label(_book_detail_holder, Rect2(52.0, 0.0, 220.0, 26.0), d_title, 24, WorkbenchOverlays.INK_DARK)
+	if known and rating_now >= 100:
+		var head_seal := WorkbenchOverlays.MasterMiniSeal.new(false)
+		head_seal.name = "BookMasterSeal"
+		head_seal.position = Vector2(276.0, 3.0)
+		_book_detail_holder.add_child(head_seal)
+	var cur_stars := progress.infusion_stars(fid) if progress != null else 0
+	var is_trending_detail := progress != null and fid == progress.trending_drink_id()
+	var f_prof := DrinkTrial.flavor_profile(fid)
+	var kind_tag := "免料基础配方" if is_house else ("材料特调·Lv.%d" % req_lv)
 	var state_tag := " · 在售中" if listed else (" · 已收录" if known else " · 可免费练习")
-	_label(_book_detail_holder, Rect2(52.0, 26.0, 296.0, 18.0), kind_tag + state_tag, 12, WorkbenchOverlays.INK_GREEN if known else WorkbenchOverlays.INK_MID)
+	var star_tag := (" · 精酿%s" % "★".repeat(cur_stars)) if cur_stars > 0 else ""
+	var trend_tag := " · ◆街坊热搜" if is_trending_detail else ""
+	var sub_lbl := _label(_book_detail_holder, Rect2(52.0, 26.0, 302.0, 18.0), "%s%s%s%s · %s" % [kind_tag, state_tag, star_tag, trend_tag, str(f_prof["tag"])], 12, WorkbenchOverlays.INK_GREEN if known else WorkbenchOverlays.INK_MID)
+	sub_lbl.clip_text = true
 
-	# 风味手记引语框
+	# 风味手记引语框 + 四维像素风味图谱条
 	var quote_box := Panel.new()
-	quote_box.position = Vector2(0.0, 54.0)
-	quote_box.size = Vector2(354.0, 48.0)
+	quote_box.position = Vector2(0.0, 50.0)
+	quote_box.size = Vector2(354.0, 44.0)
 	quote_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	quote_box.add_theme_stylebox_override("panel", WorkbenchOverlays.paper_slot_style(Color("f5e7cb"), Color("c8ab80")))
 	_book_detail_holder.add_child(quote_box)
-	_label(quote_box, Rect2(10.0, 5.0, 334.0, 38.0), "“%s”" % str(drink["note"]), 12, WorkbenchOverlays.INK_DARK, false, true)
+	_label(quote_box, Rect2(10.0, 3.0, 334.0, 38.0), "“%s”" % str(drink["note"]), 12, WorkbenchOverlays.INK_DARK, false, true)
+
+	var flavor_strip := WorkbenchOverlays.PixelFlavorStrip.new(f_prof, 354.0)
+	flavor_strip.name = "BookFlavorStrip"
+	flavor_strip.position = Vector2(0.0, 97.0)
+	_book_detail_holder.add_child(flavor_strip)
 
 	# 四步顺时序台面剂量线索（2×2 紧凑图谱）
 	var steps := DrinkTrial.describe_target_steps(fid)
@@ -1621,30 +1745,28 @@ func _refresh_book_detail_page() -> void:
 		var col := s_i % 2
 		var r_idx := s_i / 2
 		var cell := Panel.new()
-		cell.position = Vector2(float(col) * 180.0, 108.0 + float(r_idx) * 66.0)
-		cell.size = Vector2(174.0, 60.0)
+		cell.position = Vector2(float(col) * 180.0, 121.0 + float(r_idx) * 62.0)
+		cell.size = Vector2(174.0, 58.0)
 		cell.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		cell.add_theme_stylebox_override("panel", WorkbenchOverlays.paper_slot_style(Color("fff8ea"), Color("cbb089")))
 		_book_detail_holder.add_child(cell)
 		var info: Dictionary = steps[s_i]
-		_label(cell, Rect2(8.0, 3.0, 158.0, 16.0), str(info["step"]), 12, WorkbenchOverlays.INK_MID)
-		var cm := _label(cell, Rect2(8.0, 21.0, 158.0, 18.0), str(info["main"]), 12, WorkbenchOverlays.INK_DARK)
+		_label(cell, Rect2(8.0, 2.0, 158.0, 16.0), str(info["step"]), 12, WorkbenchOverlays.INK_MID)
+		var cm := _label(cell, Rect2(8.0, 20.0, 158.0, 18.0), str(info["main"]), 12, WorkbenchOverlays.INK_DARK)
 		cm.clip_text = true
-		var cd := _label(cell, Rect2(8.0, 39.0, 158.0, 16.0), str(info["dose"]), 12, WorkbenchOverlays.INK_GREEN)
+		var cd := _label(cell, Rect2(8.0, 38.0, 158.0, 16.0), str(info["dose"]), 12, WorkbenchOverlays.INK_GREEN)
 		cd.clip_text = true
 
-	# 真实账本客群定价与三档吸引像素横条
-	var rating_now := progress.rating(fid) if (known and progress != null) else 0
-	var garnish_now := progress.garnish(fid) if (known and progress != null) else 0
-	var metrics := DrinkTrial.preview_with_ledger(fid, rating_now, garnish_now, -1)
+	# 真实账本客群定价与三档吸引像素横条（完整同步外场精酿星级）
+	var metrics := DrinkTrial.preview_with_ledger(fid, rating_now, garnish_now, -1, cur_stars)
 	var p_tier := int(metrics["primary_tier"])
 	var fav_title := str(metrics["favorite_title"])
 	var fav_pp := int(metrics["favorite_appeal_pp"])
 	var tier_attrs: Array = metrics["tier_attractions"]
 
 	var market_box := Panel.new()
-	market_box.position = Vector2(0.0, 244.0)
-	market_box.size = Vector2(354.0, 164.0)
+	market_box.position = Vector2(0.0, 247.0)
+	market_box.size = Vector2(354.0, 162.0)
 	market_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	market_box.add_theme_stylebox_override("panel", WorkbenchOverlays.paper_slot_style(Color("efe0c2"), Color("b7966b")))
 	_book_detail_holder.add_child(market_box)
@@ -1676,8 +1798,9 @@ func _refresh_book_detail_page() -> void:
 
 	var stock_line := ""
 	if known and progress != null:
-		stock_line = "已录最佳 %d 分 · %s · 售 %d 杯（实际进店还会叠酒馆繁荣与魅力）" % [
-			progress.rating(fid), DrinkTrial.GARNISHES[progress.garnish(fid)], int(progress.drink_sales.get(fid, 0))
+		var star_note := (" · 精酿%d星" % cur_stars) if cur_stars > 0 else ""
+		stock_line = "已录最佳 %d 分 · %s%s · 售 %d 杯（实际进店还会叠酒馆繁荣与魅力）" % [
+			progress.rating(fid), DrinkTrial.GARNISHES[progress.garnish(fid)], star_note, int(progress.drink_sales.get(fid, 0))
 		]
 	elif is_house:
 		stock_line = "免料配方无需材料，满 60 分可定稿（实际进店再叠繁荣与魅力）。"
@@ -1686,17 +1809,59 @@ func _refresh_book_detail_page() -> void:
 	_label(market_box, Rect2(10.0, 114.0, 334.0, 42.0), stock_line, 12, WorkbenchOverlays.INK_GREEN if known else WorkbenchOverlays.INK_MID, false, true)
 
 	var pin_caption := "继续改良「%s」 →" % d_title if known else "开始试调「%s」 →" % d_title
-	_paper_button(_book_detail_holder, Rect2(0.0, 418.0, 354.0, 36.0), "BookPinFocus", pin_caption, _choose_and_close.bind(fid), true)
+	if known and progress != null:
+		var best_rec := _best_record_for(fid)
+		var has_best := not best_rec.is_empty()
+		var pin_w := 134.0 if has_best else 224.0
+		var pin_cap_short := ("重调「%s」" % d_title) if has_best else pin_caption
+		var pin_btn := _paper_button(_book_detail_holder, Rect2(0.0, 418.0, pin_w, 34.0), "BookPinFocus", pin_cap_short, _choose_and_close.bind(fid), true)
+		pin_btn.clip_text = true
+		if has_best:
+			var load_btn := _paper_button(_book_detail_holder, Rect2(138.0, 418.0, 92.0, 34.0), "BookLoadBest", "按记录备料", _load_best_from_book.bind(fid), false)
+			load_btn.clip_text = true
+		var menu_full := progress.menu.size() >= TavernCatalog.MENU_LIMIT
+		var sole_menu := listed and progress.menu.size() <= 1
+		var toggle_cap := "留1款保底" if sole_menu else (
+			"从酒单下架" if listed else ("去酒单腾位 →" if menu_full else "一键上架")
+		)
+		var toggle_cb: Callable = open_menu if (not listed and menu_full) else _toggle_book_menu_item.bind(fid, not listed)
+		var toggle_x := 234.0 if has_best else 230.0
+		var toggle_w := 120.0 if has_best else 124.0
+		var toggle_btn := _paper_button(_book_detail_holder, Rect2(toggle_x, 418.0, toggle_w, 34.0), "BookMenuToggle", toggle_cap, toggle_cb, not listed and not menu_full)
+		toggle_btn.disabled = sole_menu
+	else:
+		_paper_button(_book_detail_holder, Rect2(0.0, 418.0, 354.0, 34.0), "BookPinFocus", pin_caption, _choose_and_close.bind(fid), true)
 
-	_label(
-		_book_detail_holder,
-		Rect2(2.0, 460.0, 348.0, 40.0),
-		"提示：悬停左页酒名可查看客群与配比；点条目右侧按钮即可开始试调。",
-		12,
-		WorkbenchOverlays.INK_MID,
-		false,
-		true
+	var next_unmastered := progress.next_unmastered_drink_id(fid) if progress != null else ""
+	var next_cap := "★ 二十款全图鉴宗师大满贯已达成 ★" if next_unmastered.is_empty() else (
+		"下一杯冲宗师：%s →" % progress.drink_name(next_unmastered)
 	)
+	var next_btn := _paper_button(_book_detail_holder, Rect2(0.0, 455.0, 354.0, 28.0), "BookNextUnmastered", next_cap, _focus_next_unmastered, false)
+	next_btn.disabled = next_unmastered.is_empty()
+
+	var foot_tip := _label(
+		_book_detail_holder,
+		Rect2(2.0, 485.0, 350.0, 18.0),
+		"悬停左页酒名看配比 · 点「下一杯冲宗师」巡检未满分酒款",
+		12,
+		WorkbenchOverlays.INK_MID
+	)
+	foot_tip.clip_text = true
+
+
+func _focus_next_unmastered() -> void:
+	if progress == null:
+		return
+	var nxt := progress.next_unmastered_drink_id(_book_focus_id)
+	if nxt.is_empty():
+		return
+	var is_house := nxt in DrinkTrial.HOUSE
+	if (_book_filter == 1 and not is_house) or (_book_filter == 2 and is_house):
+		_book_filter = 0
+		_update_book_tab_styles()
+	_book_focus_id = nxt
+	sfx.play(&"page", 1.06, -19.0)
+	_rebuild_book_rows()
 
 
 # --- 胡桃木粉笔今日酒单（顶栏客群覆盖 + 左 2×5 营业席位 + 右候补酒窖） --------
@@ -1720,6 +1885,9 @@ func _rebuild_menu_rows() -> void:
 
 	var has_tasted_cup := stage != null and stage.cup_poured and trial != null and trial.strength >= 0
 	_menu_back_taste_btn.visible = has_tasted_cup
+	if _menu_smart_btn != null:
+		_menu_smart_btn.disabled = progress.recipes.size() <= 1
+	var trend_id := progress.trending_drink_id()
 
 	# 顶部实时期望客单价（明确写出员工客/组长客/总监客）与六种顾客物种偏好覆盖灯
 	_menu_ticket_strip.text = "预计均单：员工客 %.0f金 · 组长客 %.0f金 · 总监客 %.0f金" % [
@@ -1765,7 +1933,17 @@ func _rebuild_menu_rows() -> void:
 		]
 		_menu_rule_hint.add_theme_color_override("font_color", WorkbenchOverlays.CHALK_DIM)
 
-	_menu_active_header.text = "■ 当前在售酒款（%d / %d 款）" % [cur_n, lim_n]
+	var active_masters: int = 0
+	var flavor_kinds: Dictionary = {}
+	for mid2: String in progress.menu:
+		if progress.rating(mid2) >= 100:
+			active_masters += 1
+		var f_tag := str(DrinkTrial.flavor_profile(mid2).get("tag", "经典麦香")) if DrinkTrial.TARGETS.has(mid2) else "经典麦香"
+		flavor_kinds[f_tag] = true
+	var master_clause := (" · 宗师%d印" % active_masters) if active_masters > 0 else ""
+	_menu_active_header.text = "■ 当前在售酒款（%d / %d 款%s · %d种风味）" % [
+		cur_n, lim_n, master_clause, maxi(1, flavor_kinds.size())
+	]
 
 	# 左区 2×5 当前在售酒款栏（#01 ~ #10，与外场顾客座位严格区分名称）
 	for slot_idx: int in lim_n:
@@ -1781,12 +1959,13 @@ func _rebuild_menu_rows() -> void:
 			icon.position = Vector2(8.0, 10.0)
 			cell.add_child(icon)
 
+			var trend_mark := "◆" if id == trend_id else ""
 			var title_lbl := _label(
 				cell,
 				Rect2(36.0, 6.0, 134.0, 20.0),
-				"#%02d %s" % [slot_idx + 1, progress.drink_name(id)],
+				"#%02d %s%s" % [slot_idx + 1, trend_mark, progress.drink_name(id)],
 				12,
-				WorkbenchOverlays.CHALK_WHITE
+				WorkbenchOverlays.CHALK_YELLOW if id == trend_id else WorkbenchOverlays.CHALK_WHITE
 			)
 			title_lbl.clip_text = true
 
@@ -1854,13 +2033,13 @@ func _rebuild_menu_rows() -> void:
 		icon.position = Vector2(8.0, 10.0)
 		row.add_child(icon)
 
-		var prefix := "★" if is_focus_candidate else ""
+		var prefix := ("★" if is_focus_candidate else "") + ("◆" if id == trend_id else "")
 		var nm_lbl := _label(
 			row,
 			Rect2(34.0, 6.0, 114.0, 20.0),
 			prefix + progress.drink_name(id),
 			12,
-			WorkbenchOverlays.CHALK_YELLOW if is_focus_candidate else WorkbenchOverlays.CHALK_WHITE
+			WorkbenchOverlays.CHALK_YELLOW if (is_focus_candidate or id == trend_id) else WorkbenchOverlays.CHALK_WHITE
 		)
 		nm_lbl.clip_text = true
 
@@ -1870,7 +2049,12 @@ func _rebuild_menu_rows() -> void:
 
 		var fav := str(drink.get("favorite", ""))
 		var fav_short := str(short_sp.get(fav, "通用")) + ("偏爱" if not fav.is_empty() else "客群")
-		var sub := "%d金 · %.1fs · %s" % [progress.list_price(id), progress.mix_seconds(id), fav_short]
+		var sub := "%d金 · %.1fs · %s · 售%d" % [
+			progress.list_price(id),
+			progress.mix_seconds(id),
+			fav_short,
+			int(progress.drink_sales.get(id, 0)),
+		]
 		var sb_lbl := _label(row, Rect2(8.0, 46.0, 202.0, 18.0), sub, 12, WorkbenchOverlays.CHALK_DIM)
 		sb_lbl.clip_text = true
 
@@ -1881,13 +2065,37 @@ func _rebuild_menu_rows() -> void:
 
 
 func _menu_drink_origin_tag(id: String) -> String:
+	var stars := progress.infusion_stars(id) if progress != null else 0
+	var star_tail := ("·★%d" % stars) if stars > 0 else ""
 	if id == TavernCatalog.BASE_DRINK:
-		return "开张自带"
+		return "开张自带" + star_tail
 	var rating_val := progress.rating(id) if progress != null else 0
 	if rating_val >= DrinkTrial.MIN_QUALITY:
 		var g_idx := progress.garnish(id) if progress != null else 0
-		return "%d分·%s" % [rating_val, DrinkTrial.GARNISHES[g_idx]]
-	return "默认配方"
+		var score_tag := "100分宗师" if rating_val >= 100 else ("%d分" % rating_val)
+		return "%s·%s%s" % [score_tag, DrinkTrial.GARNISHES[g_idx], star_tail]
+	return "默认配方" + star_tail
+
+
+func _apply_smart_menu_in_workshop() -> void:
+	if progress == null:
+		return
+	var res: Dictionary = progress.smart_optimize_menu()
+	var cov_n: int = int(res.get("species_covered", 0))
+	var cnt_n: int = int(res.get("count", progress.menu.size()))
+	if bool(res.get("changed", false)):
+		sfx.play(&"fanfare", 1.05, -13.0)
+		if save_now.is_valid():
+			save_now.call()
+		_rebuild_menu_rows()
+		_menu_rule_hint.text = "已按分层精选完成智能配单：在售 %d/%d 款 · 覆盖 %d/6 类客群偏好，已自动剔除低价稀释酒款。" % [
+			cnt_n, TavernCatalog.MENU_LIMIT, cov_n
+		]
+		_menu_rule_hint.add_theme_color_override("font_color", WorkbenchOverlays.CHALK_MINT)
+	else:
+		sfx.play(&"pop", 1.08, -16.0)
+		_menu_rule_hint.text = "当前酒单已是分层精选最优配置（在售 %d 款 · 覆盖 %d/6 类客群偏好）。" % [cnt_n, cov_n]
+		_menu_rule_hint.add_theme_color_override("font_color", WorkbenchOverlays.CHALK_MINT)
 
 
 func _toggle_menu_item(id: String, enabled: bool) -> void:
@@ -1896,6 +2104,14 @@ func _toggle_menu_item(id: String, enabled: bool) -> void:
 		if save_now.is_valid():
 			save_now.call()
 		_rebuild_menu_rows()
+
+
+func _toggle_book_menu_item(id: String, enabled: bool) -> void:
+	if progress != null and progress.set_on_menu(id, enabled):
+		sfx.play(&"pop", 1.15 if enabled else 0.9)
+		if save_now.is_valid():
+			save_now.call()
+		_rebuild_book_rows()
 
 
 func _on_window_focus_exited() -> void:
@@ -1962,6 +2178,10 @@ func _input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 			stage.undo_last_addition()
 			return
+	if key != null and key.pressed and not key.echo and not key.ctrl_pressed and not key.alt_pressed and not key.meta_pressed:
+		if handle_workshop_hotkey(key.keycode):
+			get_viewport().set_input_as_handled()
+			return
 	if event.is_action_pressed("ui_cancel"):
 		get_viewport().set_input_as_handled()
 		if _overlay == Overlay.TASTING and _nickname != null and _nickname.has_focus():
@@ -1973,3 +2193,41 @@ func _input(event: InputEvent) -> void:
 			sfx.play(&"hover", 0.82, -19.0)
 		else:
 			_request_leave()
+
+
+func handle_workshop_hotkey(keycode: Key) -> bool:
+	if _overlay == Overlay.TASTING:
+		return false
+	if is_inside_tree():
+		var focus_owner := get_viewport().gui_get_focus_owner()
+		if focus_owner is LineEdit or focus_owner is TextEdit:
+			return false
+	if stage != null and (stage.has_active_gesture() or stage.mixing or stage.is_auto_tasting_pending()):
+		return false
+	match keycode:
+		KEY_B:
+			if _overlay == Overlay.BOOK:
+				close_overlay()
+			else:
+				sfx.play(&"page", 1.02, -18.0)
+				open_book()
+			return true
+		KEY_M:
+			if _overlay == Overlay.MENU:
+				close_overlay()
+			else:
+				sfx.play(&"page", 1.0, -18.0)
+				open_menu()
+			return true
+		KEY_T:
+			if _overlay == Overlay.TICKET:
+				close_overlay()
+			else:
+				sfx.play(&"page", 1.08, -18.0)
+				open_ticket()
+			return true
+		KEY_H:
+			if _overlay == Overlay.NONE and stage != null:
+				stage.trigger_calico_coach()
+				return true
+	return false

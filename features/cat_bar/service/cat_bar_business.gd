@@ -11,6 +11,7 @@ func restore(tavern: TavernSimulation, saved: Dictionary) -> void:
 	simulation = tavern
 	_last_night_state = simulation.is_night() if simulation != null else true
 	wechat.restore(saved.get("wechat", {}), SaveService.DEPRECATED_CONTENT_IDS)
+	sync_milestones()
 
 
 func record_sale() -> void:
@@ -18,6 +19,7 @@ func record_sale() -> void:
 	var served := simulation.progress.served_total
 	if served == 1 or simulation.sale_stamp() == 0:
 		wechat.consume_event(StringName("tavern_sale_%d" % served), &"order_delivered")
+	sync_milestones()
 
 
 func record_time_progress() -> void:
@@ -33,6 +35,28 @@ func record_time_progress() -> void:
 			wechat.consume_event(StringName("tavern_day_%d" % day_index), &"new_day")
 	elif entered_new_night:
 		wechat.consume_event(&"tavern_day_1", &"new_day")
+	sync_milestones()
+
+
+func sync_milestones() -> void:
+	if simulation == null or simulation.progress == null:
+		return
+	var prog := simulation.progress
+	if prog.prosperity >= 25 or prog.total_vip_visits() >= 1 or prog.served_total >= 20:
+		wechat.consume_event(&"meet_traveler_1", &"meet_patron", &"traveler_cat")
+	var max_stars := prog.max_infusion_star_reached()
+	if max_stars >= 1:
+		wechat.consume_event(&"tavern_infuse_star_1", &"drink_mastered")
+	if max_stars >= 3:
+		wechat.consume_event(&"tavern_infuse_star_3", &"drink_mastered")
+	var vip_wishes_done := prog.fulfilled_vip_wish_count()
+	if vip_wishes_done >= 1:
+		wechat.consume_event(&"tavern_vip_wish_1", &"vip_wish_met")
+	if vip_wishes_done >= 3:
+		wechat.consume_event(&"tavern_vip_wish_3", &"vip_wish_met")
+	var rep_rank := prog.reputation_rank()
+	if rep_rank >= 1:
+		wechat.consume_event(&"tavern_star_rep_1", &"star_reputation")
 
 
 func snapshot() -> Dictionary:

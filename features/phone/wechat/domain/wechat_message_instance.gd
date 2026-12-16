@@ -20,11 +20,14 @@ func to_save_data() -> Dictionary:
 
 static func from_save_data(data: Dictionary) -> WechatMessageInstance:
 	var value := WechatMessageInstance.new()
-	value.instance_id = StringName(data.get("instance_id", ""))
-	value.author_id = StringName(data.get("author_id", ""))
-	value.text = String(data.get("text", ""))
-	value.time_label = String(data.get("time_label", ""))
-	value.sequence = maxi(int(data.get("sequence", 0)), 0)
+	var raw_inst: Variant = data.get("instance_id", "")
+	value.instance_id = StringName(str(raw_inst)) if (raw_inst is String or raw_inst is StringName) else &""
+	var raw_author: Variant = data.get("author_id", "")
+	value.author_id = StringName(str(raw_author)) if (raw_author is String or raw_author is StringName) else &""
+	value.text = str(data.get("text", ""))
+	value.time_label = str(data.get("time_label", ""))
+	var raw_seq: Variant = data.get("sequence", 0)
+	value.sequence = maxi(int(raw_seq) if (raw_seq is int or raw_seq is float) else 0, 0)
 	value.unread = bool(data.get("unread", false))
 	value.from_player = bool(data.get("from_player", false))
 	return value

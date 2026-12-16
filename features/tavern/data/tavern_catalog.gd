@@ -13,12 +13,12 @@ const FAVORITE_PICK_WEIGHT: float = 2.0
 
 ## 顾客物种：品级、掉落材料，以及各繁荣度等级下的出现权重。
 const SPECIES: Dictionary = {
-	"customer_squirrel": {"tier": 0, "material": "pine_bark", "title": "汗衫松鼠", "weights": [34, 29, 24, 20]},
-	"customer_dog": {"tier": 0, "material": "goji", "title": "领带狗", "weights": [33, 28, 24, 20]},
-	"customer_capybara": {"tier": 0, "material": "black_pepper", "title": "格衫水豚", "weights": [33, 28, 24, 19]},
-	"customer_rabbit": {"tier": 1, "material": "mint_leaf", "title": "画手兔子", "weights": [0, 7, 11, 13]},
-	"customer_raccoon": {"tier": 1, "material": "coffee_bean", "title": "连帽浣熊", "weights": [0, 7, 11, 14]},
-	"customer_fox": {"tier": 2, "material": "smoked_plum", "title": "围巾狐狸", "weights": [0, 1, 6, 14]},
+	"customer_squirrel": {"tier": 0, "material": "pine_bark", "title": "汗衫松鼠", "weights": [34, 28, 24, 20]},
+	"customer_dog": {"tier": 0, "material": "goji", "title": "领带狗", "weights": [33, 27, 24, 20]},
+	"customer_capybara": {"tier": 0, "material": "black_pepper", "title": "格衫水豚", "weights": [33, 27, 24, 19]},
+	"customer_rabbit": {"tier": 1, "material": "mint_leaf", "title": "画手兔子", "weights": [0, 8, 11, 13]},
+	"customer_raccoon": {"tier": 1, "material": "coffee_bean", "title": "连帽浣熊", "weights": [0, 8, 11, 14]},
+	"customer_fox": {"tier": 2, "material": "smoked_plum", "title": "围巾狐狸", "weights": [0, 2, 6, 14]},
 }
 const SPECIES_ORDER: Array[String] = ["customer_squirrel", "customer_dog", "customer_capybara", "customer_rabbit", "customer_raccoon", "customer_fox"]
 
@@ -39,6 +39,9 @@ const GARNISH_TIME_FACTOR: Array[float] = [1.0, 1.28, 0.80]
 const GARNISH_PRICE_FACTOR: Array[float] = [1.0, 1.0, 1.0]
 const QUALITY_MAX_PRICE_BONUS: float = 0.21
 const QUALITY_MAX_APPEAL_BONUS: float = 0.016
+const MAX_INFUSION_STARS: int = 3
+const INFUSION_PRICE_BONUS_PER_STAR: float = 0.12
+const INFUSION_APPEAL_BONUS_PER_STAR: float = 0.015
 const AMBIENT_APPEAL_PIVOT: float = 0.34
 const AMBIENT_APPEAL_FLOOR: float = 0.15
 ## price 标价；appeal 对三个品级的吸引值；favorite 专属偏好物种；mix 基础制作秒数；
@@ -128,6 +131,17 @@ const TABLE_LOOKS: Array[Dictionary] = [
 const LEVEL_XP: Array[int] = [0, 50, 190, 480, 1000]
 const MAX_LEVEL: int = 5
 
+## 满级（1000 经营值）后无限循环的「星级名店声望」阶梯与补给礼盒参数。
+const REPUTATION_XP_BASE: int = 1000
+const REPUTATION_XP_STEP: int = 500
+const REPUTATION_REWARD_COINS_BASE: int = 120
+const REPUTATION_REWARD_COINS_STEP: int = 15
+const REPUTATION_REWARD_COINS_CAP: int = 270
+const REPUTATION_REWARD_MAT_QTY: int = 2
+const REPUTATION_MAT_ROTATION: Array[String] = [
+	"mint_leaf", "coffee_bean", "smoked_plum", "pine_bark", "goji", "black_pepper",
+]
+
 ## 掉落概率随累计服务数增长，白天清闲时段额外提高掉率与备料效率。
 const DROP_BASE: float = 0.35
 const DROP_GROWTH: float = 0.004
@@ -148,21 +162,184 @@ const RARITY_COLORS: Array[Color] = [Color("d9c8a4"), Color("7fb6e6"), Color("e7
 const RARITY_WEIGHTS: Array[int] = [66, 27, 7]
 const RARITY_BUDGET: Array[float] = [3.2, 3.8, 4.5]
 const GACHA_BASE_COST: int = 60
-const GACHA_COST_STEP: int = 50
+const GACHA_COST_STEP: int = 35
+const GACHA_MAX_COST: int = 340
 const CAT_NAMES: Array[String] = ["团子", "芝麻", "可乐", "年糕", "布丁", "馒头", "花卷", "豆包", "麻薯", "栗子",
 	"奶盖", "椰子", "乌龙", "雪糕", "汤圆", "饺子", "米粒", "咖喱", "橘子", "胡椒", "铜锣", "发条", "螺丝", "煤球"]
 const STARTER_CATS: Array[Dictionary] = [
-	{"name": "元宝", "body": "manager", "tint": 0, "rarity": 0, "craft": 0.9, "tidy": 0.8, "charm": 1.5},
-	{"name": "阿墨", "body": "bartender", "tint": 0, "rarity": 0, "craft": 1.25, "tidy": 1.0, "charm": 0.8},
-	{"name": "小满", "body": "server", "tint": 0, "rarity": 0, "craft": 1.0, "tidy": 1.35, "charm": 1.1},
+	{"name": "元宝", "body": "manager", "tint": 0, "rarity": 0, "craft": 0.9, "tidy": 0.8, "charm": 1.5, "personality": "lucky_boss"},
+	{"name": "阿墨", "body": "bartender", "tint": 0, "rarity": 0, "craft": 1.25, "tidy": 1.0, "charm": 0.8, "personality": "cool_shaker"},
+	{"name": "小满", "body": "server", "tint": 0, "rarity": 0, "craft": 1.0, "tidy": 1.35, "charm": 1.1, "personality": "peppy_runner"},
+]
+const CAT_PERSONALITIES: Dictionary = {
+	"lucky_boss": {
+		"title": "招财店长",
+		"short": "招财",
+		"pet_lines": ["呼噜噜…摸摸脑袋财运旺喵！", "今晚霓虹亮堂，账本哗啦响喵。", "顺毛真舒服，店长干劲拉满喵！"],
+	},
+	"cool_shaker": {
+		"title": "冷面主调",
+		"short": "冷面",
+		"pet_lines": ["呼噜…别闹，雪克壶要晃稳喵。", "冰度分毫不差，顺毛奖励收下喵。", "耳朵有点痒…再摸一下也行喵。"],
+	},
+	"peppy_runner": {
+		"title": "元气跑堂",
+		"short": "元气",
+		"pet_lines": ["蹭蹭手心！满电继续跑堂喵！", "尾巴摇成小风车啦喵～", "桌桌擦得锃亮，夸夸我喵！"],
+	},
+	"night_geek": {
+		"title": "夜行极客",
+		"short": "极客",
+		"pet_lines": ["深夜霓虹越亮，我越精神喵！", "呼噜频率已同步赛博节拍喵。", "盯酒架配比，本喵最在行喵。"],
+	},
+	"purr_clingy": {
+		"title": "呼噜粘人精",
+		"short": "呼噜",
+		"pet_lines": ["咕噜咕噜…再多顺两下毛喵～", "一被摸下巴就迈不开爪啦喵。", "贴着掌心暖洋洋的，好开心喵！"],
+	},
+	"neat_butler": {
+		"title": "洁癖管家",
+		"short": "洁癖",
+		"pet_lines": ["胡须理齐了，杯子也要擦亮喵！", "见不得半点水渍，包在我身上喵。", "顺毛别弄乱领结…好吧挺舒服喵。"],
+	},
+	"social_star": {
+		"title": "街角社牛",
+		"short": "社牛",
+		"pet_lines": ["路过的街坊都看我摇尾巴喵！", "喵呜～来喝一杯招牌特调嘛！", "顺完毛油光水滑，揽客更靓喵！"],
+	},
+	"gourmet_nose": {
+		"title": "微醺鉴酒师",
+		"short": "鉴酒",
+		"pet_lines": ["抽抽鼻子…今晚的酒香真醇喵！", "松木与柑橘层次刚刚好喵～", "呼噜噜，闻着酒香都快醉啦喵。"],
+	},
+	"beam_hunter": {
+		"title": "追光猎手",
+		"short": "追光",
+		"pet_lines": ["刚差点扑住那道霓虹光斑喵！", "耳朵竖直，街面动静全掌握喵！", "呼噜充能完毕，随时出击喵！"],
+	},
+}
+const RECRUITED_PERSONALITY_ORDER: Array[String] = [
+	"night_geek", "purr_clingy", "neat_butler", "social_star", "gourmet_nose", "beam_hunter"
+]
+const CAT_SOCIAL_LINES: Array[String] = [
+	"蹭蹭胡须喵～",
+	"贴贴耳朵，今天真顺喵！",
+	"呼噜碰个鼻尖喵～",
+	"换班一起晒霓虹喵！",
+]
+
+## 猫咪荣誉领圈佩饰（纯外观收集，严格绘于猫咪胸前轮廓内，零穿透膨胀与零经济扰动）。
+const CAT_KEEPSAKES: Dictionary = {
+	"none": {"title": "素雅原装", "short": "素雅", "hint": "默认可用"},
+	"brass_bell": {"title": "黄铜铃铛", "short": "黄铜铃", "hint": "默认可用"},
+	"neon_bow": {"title": "霓虹领结", "short": "霓虹结", "hint": "酒馆3级或3枚勋章解锁"},
+	"emerald_clover": {"title": "猫草胸针", "short": "猫草章", "hint": "达成2位熟客心愿或6枚勋章解锁"},
+	"master_star": {"title": "宗师金星章", "short": "金星章", "hint": "酒馆5级、名店声望或5款宗师印解锁"},
+}
+const CAT_KEEPSAKE_ORDER: Array[String] = [
+	"none", "brass_bell", "neon_bow", "emerald_clover", "master_star"
+]
+
+## 六大具名街区名片熟客（与六物种一一对应，共享原有体型碰撞与消费档位，不扰动主经济随机流）。
+const VIP_REGULARS: Dictionary = {
+	"vip_mingcai": {
+		"species": "customer_squirrel",
+		"name": "明财",
+		"role": "老街账房",
+		"wishes": ["pine_lager", "forest_sour"],
+		"reward_coins": 35,
+		"reward_material": "pine_bark",
+		"reward_qty": 2,
+		"chat": ["拨了一晚算盘，来闻闻松木酒香。", "元宝店长这小本生意越做越红火啦。"],
+		"leave": ["账目清清爽爽，改日再来捧场！"],
+	},
+	"vip_aling": {
+		"species": "customer_dog",
+		"name": "阿领",
+		"role": "律所合伙人",
+		"wishes": ["overtime_fizz", "goji_tonic"],
+		"reward_coins": 45,
+		"reward_material": "goji",
+		"reward_qty": 2,
+		"chat": ["卷宗刚封档，这杯正好松口气。", "小猫调酒有章法，比开庭准时多了。"],
+		"leave": ["精神头缓过来了，明晚见。"],
+	},
+	"vip_manman": {
+		"species": "customer_capybara",
+		"name": "慢慢",
+		"role": "深夜电台主持",
+		"wishes": ["campfire_old", "pepper_mule"],
+		"reward_coins": 50,
+		"reward_material": "black_pepper",
+		"reward_qty": 2,
+		"chat": ["刚下电台直播，嗓子就馋这口暖辣香。", "今晚的夜曲歌单，很配你们家霓虹。"],
+		"leave": ["带着暖意回去录片尾曲喽。"],
+	},
+	"vip_xiaohui": {
+		"species": "customer_rabbit",
+		"name": "小绘",
+		"role": "独立漫画家",
+		"wishes": ["mint_breeze", "berry_snow"],
+		"reward_coins": 65,
+		"reward_material": "mint_leaf",
+		"reward_qty": 2,
+		"chat": ["连载截稿啦！速写本画满了吧台猫。", "这杯薄荷色泽，直接能当新刊封面色。"],
+		"leave": ["灵感装满画袋，下期致谢写猫吧！"],
+	},
+	"vip_yedou": {
+		"species": "customer_raccoon",
+		"name": "夜豆",
+		"role": "赛博运维师",
+		"wishes": ["midnight_brew", "starlight_fizz"],
+		"reward_coins": 75,
+		"reward_material": "coffee_bean",
+		"reward_qty": 2,
+		"chat": ["机房零告警，奖励自己一杯冷萃特调。", "你们屋顶那对机械猫耳灯带信号真稳。"],
+		"leave": ["电量回满，回去盯下半夜值班喽。"],
+	},
+	"vip_feifei": {
+		"species": "customer_fox",
+		"name": "绯绯",
+		"role": "黑胶买手",
+		"wishes": ["plum_whisky", "golden_tide"],
+		"reward_coins": 95,
+		"reward_material": "smoked_plum",
+		"reward_qty": 2,
+		"chat": ["刚淘到绝版爵士胶片，配烟熏乌梅正妙。", "全街挑不出第二家这么懂火候的猫酒馆。"],
+		"leave": ["余韵醇厚，下回带新唱片来坐坐。"],
+	},
+}
+const VIP_ORDER: Array[String] = [
+	"vip_mingcai", "vip_aling", "vip_manman", "vip_xiaohui", "vip_yedou", "vip_feifei"
+]
+
+## 十二枚酒馆荣誉勋章里程碑。
+const HONOR_MEDALS: Array[Dictionary] = [
+	{"id": "first_cup", "title": "初夜开张", "desc": "售出第 1 杯酒水", "target": 1, "reward": 20},
+	{"id": "sales_25", "title": "满堂喝彩", "desc": "累计售出 25 杯酒水", "target": 25, "reward": 45},
+	{"id": "sales_100", "title": "百杯老店", "desc": "累计售出 100 杯酒水", "target": 100, "reward": 120},
+	{"id": "recipes_5", "title": "新酒问世", "desc": "累计收录 5 款配方", "target": 5, "reward": 40},
+	{"id": "recipes_all", "title": "全谱宗师", "desc": "收录全部 21 款配方", "target": 21, "reward": 220},
+	{"id": "infuse_1", "title": "精酿初成", "desc": "任意酒水升至 1 星", "target": 1, "reward": 50},
+	{"id": "infuse_3", "title": "三星名酿", "desc": "任意酒水升至 3 星", "target": 3, "reward": 140},
+	{"id": "prosperity_25", "title": "街景初兴", "desc": "街景繁荣度达到 25", "target": 25, "reward": 40},
+	{"id": "prosperity_210", "title": "赛博不夜城", "desc": "街景繁荣度达到 210", "target": 210, "reward": 160},
+	{"id": "cats_5", "title": "五猫同行", "desc": "名册猫咪达到 5 只", "target": 5, "reward": 60},
+	{"id": "cats_10", "title": "十猫俱乐部", "desc": "名册猫咪达到 10 只", "target": 10, "reward": 150},
+	{"id": "bond_care", "title": "猫街知己", "desc": "顺毛或招待熟客满 5 次", "target": 5, "reward": 80},
 ]
 ## 熟练度：完成的工作次数决定猫的等级，每级 +6% 工作速度。
 const CAT_LEVEL_BONUS: float = 0.06
 const CAT_MAX_LEVEL: int = 5
 const CHARM_APPEAL: float = 0.02
-const CHARM_APPEAL_CAP: float = 0.10
+const CHARM_APPEAL_CAP: float = 0.11
+const CHARM_OVERFLOW_TIP_PIVOT: float = 0.36
 const CHARM_OVERFLOW_TIP_RATE: float = 0.6
-const CHARM_OVERFLOW_TIP_CAP: float = 0.06
+const CHARM_OVERFLOW_TIP_CAP: float = 0.18
+const CLUB_MORALE_BASE_OFFSET: float = 6.5
+const CLUB_MORALE_PER_CHARM: float = 0.009
+const CLUB_MORALE_CAP: float = 0.15
+const IDLE_SALES_PER_CAT_WORK: int = 3
 
 ## level 为工位开放所需的酒馆等级。
 const STATIONS: Dictionary = {
@@ -366,8 +543,11 @@ static func order_templates(night: bool) -> Array[String]:
 	return out
 
 
-static func cat_lines(body: String, station: String, shop_open: bool, night: bool) -> Array[String]:
+static func cat_lines(body: String, station: String, shop_open: bool, night: bool, personality: String = "") -> Array[String]:
 	var out: Array[String] = []
+	if CAT_PERSONALITIES.has(personality):
+		for p_line: Variant in CAT_PERSONALITIES[personality].get("pet_lines", []):
+			out.append(str(p_line))
 	if station.begins_with("bar"):
 		for s: Variant in CAT_DUTY_LINES["bar"]:
 			out.append(str(s))
@@ -393,6 +573,13 @@ static func species_tier(species: String) -> int:
 
 static func species_material(species: String) -> String:
 	return str(SPECIES.get(species, {"material": ""})["material"])
+
+
+static func vip_for_species(species: String) -> String:
+	for vid: String in VIP_ORDER:
+		if str(VIP_REGULARS[vid]["species"]) == species:
+			return vid
+	return ""
 
 
 static func drink(id: String) -> Dictionary:
@@ -428,7 +615,26 @@ static func max_table_sets(level: int) -> int:
 
 
 static func gacha_cost(pulls: int) -> int:
-	return GACHA_BASE_COST + GACHA_COST_STEP * maxi(0, pulls)
+	return mini(GACHA_MAX_COST, GACHA_BASE_COST + GACHA_COST_STEP * maxi(0, pulls))
+
+
+## 计算已解锁酒水升至 target_star（1..MAX_INFUSION_STARS）所需的原料字典。
+static func infusion_cost(drink_id: String, target_star: int) -> Dictionary:
+	if not DRINKS.has(drink_id) or target_star < 1 or target_star > MAX_INFUSION_STARS:
+		return {}
+	var entry: Dictionary = DRINKS[drink_id]
+	var base_cost: Dictionary = entry["cost"]
+	if base_cost.is_empty():
+		var fav: String = str(entry.get("favorite", ""))
+		var mat: String = species_material(fav) if not fav.is_empty() else "pine_bark"
+		if mat.is_empty():
+			mat = "pine_bark"
+		return {mat: 1 + target_star * 2}
+	var result: Dictionary = {}
+	for material: String in base_cost:
+		var base_qty: int = int(base_cost[material])
+		result[material] = base_qty * target_star if base_qty <= 2 else base_qty + (target_star - 1) * 2
+	return result
 
 
 ## 列出某一等级新开放的内容，用于升级提示。
@@ -446,3 +652,15 @@ static func unlocks_at(level: int) -> PackedStringArray:
 		if int(STATIONS[id]["level"]) == level and level > 1:
 			result.append(str(STATIONS[id]["name"]))
 	return result
+
+
+## 计算第 rank（>=1）星名店声望解锁的补给礼盒奖励（金币 + 2份轮换调酒原料）。
+static func reputation_chest_reward(rank: int) -> Dictionary:
+	var r := maxi(1, rank)
+	var coins_amt := mini(REPUTATION_REWARD_COINS_CAP, REPUTATION_REWARD_COINS_BASE + (r - 1) * REPUTATION_REWARD_COINS_STEP)
+	var mat_id: String = REPUTATION_MAT_ROTATION[(r - 1) % REPUTATION_MAT_ROTATION.size()]
+	return {
+		"coins": coins_amt,
+		"material": mat_id,
+		"qty": REPUTATION_REWARD_MAT_QTY,
+	}

@@ -625,7 +625,7 @@ func _assert_stats_bottom_row_pinned_and_visible(tag: String) -> void:
 			var r_sr := _ctrl_screen_rect(ratio_lbl)
 			_expect(r_sr.position.y >= scroll_sr.end.y - 0.5 and r_sr.end.y <= panel_sr.end.y - 1.5 and win_sr.encloses(r_sr),
 				"%s：经营页「画面比例」文字未完整固定在面板底栏内 (%s vs panel=%s)" % [tag, r_sr, panel_sr])
-		for b_name: String in ["Scale0", "Scale1", "Scale2", "Minimize", "Quit"]:
+		for b_name: String in ["Scale0", "Scale1", "Scale2", "PeekMode", "Minimize", "Quit"]:
 			var b_ctrl := _hud.find_child(b_name, true, false) as Control
 			_expect(b_ctrl != null and b_ctrl.is_visible_in_tree(), "%s：经营页缺少按钮 %s" % [tag, b_name])
 			if b_ctrl != null:
@@ -1055,6 +1055,18 @@ func _run() -> void:
 		"15号在列表底部点选酒款后滚动条意外跳回首行 (%d -> %d)" % [before_pick_scroll, _hud._scroll.scroll_vertical])
 	var full_btn := _hud.find_child("Menu_coral_sail", true, false) as Button
 	_expect(full_btn != null and full_btn.disabled and full_btn.text == "酒单已满", "满10款菜单未标明酒单已满")
+	var auto_inf_btn := _hud.find_child("AutoInfuseToggle", true, false) as Button
+	var inf_focus_btn := _hud.find_child("InfuseFocused", true, false) as Button
+	_expect(auto_inf_btn != null and inf_focus_btn != null, "酒单页缺少余料自动精酿开关或手动精酿升星按钮")
+	_sim.progress.add_material("black_pepper", 4)
+	_hud._dirty = true
+	_hud.refresh()
+	await _settle_frames(1)
+	inf_focus_btn = _hud.find_child("InfuseFocused", true, false) as Button
+	_expect(inf_focus_btn != null and not inf_focus_btn.disabled, "余料充足时选中酒款的精酿按钮未解锁可点")
+	inf_focus_btn.pressed.emit()
+	await _settle_frames(2)
+	_expect(_sim.progress.infusion_stars("coral_sail") == 1 and _visible_text_blob(_hud._pinned).contains("精酿1星"), "点击精酿按钮后酒单详情未同步 1 星加成")
 	_assert_no_entrance_occlusion("1920满10款菜单15")
 	await _capture_png("screenshots/15_edge_menu_full_10.png")
 
@@ -1068,7 +1080,8 @@ func _run() -> void:
 		"1级未标明 2级开放: " + cats_edge_blob)
 	_expect(cats_edge_blob.contains("调酒0.90") and cats_edge_blob.contains("保洁0.80") and cats_edge_blob.contains("魅力1.50"),
 		"16号猫行未直读写出调酒/保洁/魅力: " + cats_edge_blob)
-	_expect(rec_btn != null and rec_btn.disabled and rec_btn.text == "还差 15金" and cats_edge_blob.contains("招募60金(下次110)"),
+	var expected_gacha_note := "招募%d金(下次%d)" % [TavernCatalog.gacha_cost(0), TavernCatalog.gacha_cost(1)]
+	_expect(rec_btn != null and rec_btn.disabled and rec_btn.text == "还差 15金" and cats_edge_blob.contains(expected_gacha_note),
 		"16号招募区未直读说明招募新猫费用与下次涨价: " + cats_edge_blob)
 	_assert_no_entrance_occlusion("1920猫猫直读与招募16")
 	await _capture_png("screenshots/16_edge_cats_lock_and_recruit_cost.png")
@@ -1108,7 +1121,7 @@ func _run() -> void:
 	var time_save_pct: int = roundi((1.0 - 1.0 / TavernCatalog.DAY_CRAFT_BONUS) * 100.0)
 	_expect(daytime_blob.contains("满5人统计比例") and daytime_blob.contains("忙碌度待统计") and daytime_blob.contains("当前就座 1/4 座"),
 		"18号未清晰区分实际值与暂未统计态: " + daytime_blob)
-	_expect(daytime_blob.contains("白天清闲时段 · 客流降至夜晚三成")
+	_expect(daytime_blob.contains("白天清闲时段 · 客流约为夜晚四成")
 		and daytime_blob.contains("当前单客离店掉率 57%（夜晚 35%，高 22 个百分点）")
 		and not daytime_blob.contains("封顶")
 		and daytime_blob.contains("单杯调酒省时 %d%%" % time_save_pct)
@@ -1387,10 +1400,11 @@ func _run() -> void:
 	_hud.show_tab("经营")
 	await _settle_frames(2)
 	var day80_blob := _visible_text_blob(_hud.get_node("TavernPanel"))
-	_expect(day80_blob.contains("白天清闲时段 · 客流降至夜晚三成")
+	var day80_traffic_pct: int = roundi(TavernSimulation.DAY_TRAFFIC * 100.0)
+	_expect(day80_blob.contains("白天清闲时段 · 客流约为夜晚四成")
 		and day80_blob.contains("当前单客离店掉率 95%封顶（夜晚 85%，高 10 个百分点）")
 		and day80_blob.contains("单杯调酒省时 15%")
-		and day80_blob.contains("客流30%·单客掉率95%/夜85%·调酒省时15%")
+		and day80_blob.contains("客流%d%%·单客掉率95%%/夜85%%·调酒省时15%%" % day80_traffic_pct)
 		and not day80_blob.contains("22 个百分点")
 		and not day80_blob.contains("+22")
 		and not day80_blob.contains("适合收集稀有原料"),
@@ -2235,6 +2249,400 @@ func _run() -> void:
 		"window_120pct": "1280x224",
 		"stroke_parity_1280x149_vs_1920x280": lowres_80_parity,
 	}
+
+	# M16: 猫咪荣誉领圈佩饰解锁、一键换装持久化、零单行截断与天际线零膨胀校验
+	await _mount_tavern({}, 1920.0, "keepsake_check.cfg")
+	await _settle_frames(2)
+	_expect(_sim.progress.unlocked_keepsake_ids() == ["none", "brass_bell"],
+		"初始新档应默认解锁素雅原装与黄铜铃铛两款佩饰")
+	_sim.progress.business_xp = 1200
+	_sim.progress.demo_cleared = true
+	_sim.progress.vip_wishes["vip_mingcai"] = true
+	_sim.progress.vip_wishes["vip_aling"] = true
+	_expect(_sim.progress.unlocked_keepsake_ids() == TavernCatalog.CAT_KEEPSAKE_ORDER,
+		"满级且达成2位熟客心愿后应解锁全部 5 款猫咪领圈佩饰")
+	_hud.set_panel_open(false)
+	await _settle_frames(1)
+	var base_rects: Array[Rect2] = _world.interaction_rects()
+	for kid: String in TavernCatalog.CAT_KEEPSAKE_ORDER:
+		_sim.progress.cats[0].keepsake = kid
+		_world.queue_redraw()
+		await _settle_frames(1)
+		_expect(_world.interaction_rects() == base_rects,
+			"佩戴猫咪领圈佩饰(%s)不得引起桌面鼠标穿透天际线膨胀" % kid)
+	_sim.progress.cats[0].keepsake = "none"
+	_hud.show_tab("猫猫")
+	await _settle_frames(2)
+	var focus_uid: int = _hud._focus_cat_uid
+	var focus_cat := _sim.progress.cat_by_uid(focus_uid)
+	var ks_btn := _hud.find_child("CatKeepsakeCycle", true, false) as Button
+	_expect(focus_cat != null and ks_btn != null and ks_btn.visible and ks_btn.text == "佩饰:素雅",
+		"标准高度猫猫页缺少佩饰切换按钮或初始文案异常")
+	if ks_btn != null and focus_cat != null:
+		for expected_kid: String in ["brass_bell", "neon_bow", "emerald_clover", "master_star"]:
+			ks_btn.pressed.emit()
+			await _settle_frames(1)
+			_expect(focus_cat.keepsake == expected_kid, "佩饰按钮循环切换顺序异常: " + focus_cat.keepsake)
+			_assert_typography_and_layout("cat_keepsake_" + expected_kid)
+	var ks_snap := _sim.to_snapshot()
+	var ks_restored := TavernSimulation.new(20261215, TavernLayout.DEFAULT_LEVEL, 1920.0)
+	ks_restored.restore(ks_snap)
+	_expect(ks_restored.progress.cat_by_uid(focus_uid).keepsake == "master_star", "猫咪领圈佩饰存档恢复不一致")
+
+	# M18: 桌面快捷热键（F8 窥屏 / M 记忆档位静音 / 1-5 切页）与荣誉册畅销招牌榜 Top 3 校验
+	_sim.progress.set_sfx_mode(TavernProgress.SFX_SOFT)
+	_expect(_hud.handle_hotkey(KEY_F1) and not _hud._toasts.is_empty() and str(_hud._toasts.back()).contains("快捷键"), "快捷键 F1 未弹出外场快捷键速查提示")
+	_expect(_hud.handle_hotkey(KEY_M) and _sim.progress.is_audio_muted(), "快捷键 M 未能一键静音")
+	_expect(_hud.handle_hotkey(KEY_M) and _sim.progress.sfx_mode == TavernProgress.SFX_SOFT, "再次按 M 未恢复静音前的轻柔档位")
+	_expect(_hud.handle_hotkey(KEY_1) and _hud._tab == "酒单", "快捷键 1 未切换至酒单页")
+	_expect(_hud.handle_hotkey(KEY_5) and _hud._tab == "经营", "快捷键 5 未切换至经营页")
+	_expect(_hud.handle_hotkey(KEY_F8) and _hud.peek_mode and not _world.visible, "快捷键 F8 未进入桌面窥屏模式")
+	_expect(not _hud.handle_hotkey(KEY_R), "桌面窥屏模式下不应误响应 R 开启工作台")
+	_expect(_hud.handle_hotkey(KEY_F8) and not _hud.peek_mode and _world.visible, "再次按 F8 未退出桌面窥屏模式")
+	var pre_hk_track := _sim.progress.bgm_track
+	var pre_hk_weather := _sim.progress.weather_mode
+	var hk_ws_hits: Array[String] = []
+	var hk_ws_cb := func(did: String) -> void: hk_ws_hits.append(did)
+	_hud.research_requested.connect(hk_ws_cb)
+	_expect(_hud.handle_hotkey(KEY_R) and hk_ws_hits.size() == 1, "外场快捷键 R 未请求开启调酒研发台")
+	_hud.research_requested.disconnect(hk_ws_cb)
+	_expect(_hud.handle_hotkey(KEY_J) and _sim.progress.bgm_track != pre_hk_track, "外场快捷键 J 未切换点唱机曲目")
+	_expect(_hud.handle_hotkey(KEY_W) and _sim.progress.weather_mode != pre_hk_weather, "外场快捷键 W 未轮换街区天气偏好")
+	_sim.progress.set_weather_mode(pre_hk_weather)
+
+	_sim.progress.recipes.append_array(["pine_lager", "brass_steam"])
+	_sim.progress.formulas["brass_steam"] = {"quality": 100, "garnish": 0, "title": "黄铜蒸汽特调"}
+	_sim.progress.infusions["brass_steam"] = 3
+	_sim.progress.drink_sales = {"camp_ale": 18, "pine_lager": 42, "brass_steam": 95}
+	_sim.progress.served_total = 155
+	_hud.show_tab("经营")
+	await _settle_frames(2)
+	var honors_btn := _hud.find_child("OpenHonorsView", true, false) as Button
+	if honors_btn != null:
+		honors_btn.pressed.emit()
+	await _settle_frames(2)
+	var top1_row := _hud.find_child("TopDrinkRow_1", true, false)
+	var top3_row := _hud.find_child("TopDrinkRow_3", true, false)
+	var copy_card_btn := _hud.find_child("CopyTavernCard", true, false) as Button
+	var honors_blob := _visible_text_blob(_hud)
+	_expect(top1_row != null and top3_row != null and copy_card_btn != null and honors_blob.contains("第1名 黄铜蒸汽特调·宗师·★★★") and honors_blob.contains("已售95杯"),
+		"荣誉册畅销招牌榜 Top 3 排序或宗师/精酿标签展示异常: " + honors_blob)
+	if copy_card_btn != null:
+		copy_card_btn.pressed.emit()
+	var copied_card := _hud.last_copied_business_card()
+	_expect(copied_card.contains("【猫猫酒馆 · 街角夜巷名片】") and copied_card.contains("黄铜蒸汽特调（★★★·宗师印）") and copied_card.contains("155 杯"),
+		"一键复制酒馆名片内容未如实汇总头牌招牌酒星级宗师印与累计奉客数: " + copied_card)
+	_assert_typography_and_layout("honors_top3_bestsellers")
+
+	# M20: 离线挂机交班收益核算（歇业零收益反例 + 正常营业 2 小时交班账单展示与领取防重发）
+	for c_off: TavernCat in _sim.progress.cats:
+		if not c_off.station.is_empty():
+			_sim.unassign_cat(c_off.uid)
+	_expect(_sim.evaluate_offline_shift(10000, 17200).is_empty() and not _sim.progress.has_offline_report(),
+		"无调酒猫歇业状态下不应凭空生成离线挂机收益")
+	_sim.assign_cat(_sim.progress.cats[1].uid, "bar_0")
+	var off_rep := _sim.evaluate_offline_shift(10000, 17200) # 离线 2 小时（7200s）
+	_expect(_sim.progress.has_offline_report() and int(off_rep.get("coins", 0)) > 0 and int(off_rep.get("cups", 0)) > 0,
+		"正常在岗营业离线 2 小时未生成店长交班简报")
+	await _settle_frames(2)
+	var off_row_ctrl := _hud.find_child("OfflineReportRow", true, false)
+	var claim_off_btn := _hud.find_child("ClaimOfflineReport", true, false) as Button
+	_expect(off_row_ctrl != null and claim_off_btn != null and _visible_text_blob(_hud).contains("离线交班（2小时"),
+		"荣誉册未置顶展示 2 小时离线交班账单")
+	_assert_typography_and_layout("honors_offline_shift_report")
+	var coins_pre_off: int = _sim.progress.coins
+	var xp_pre_off: int = _sim.progress.business_xp
+	var served_pre_off: int = _sim.progress.served_total
+	if claim_off_btn != null:
+		claim_off_btn.pressed.emit()
+	await _settle_frames(2)
+	_expect(not _sim.progress.has_offline_report() and _sim.progress.coins == coins_pre_off + int(off_rep["coins"]) and _sim.progress.business_xp == xp_pre_off + int(off_rep["xp"]) and _sim.progress.served_total == served_pre_off + int(off_rep["cups"]),
+		"领取离线交班账单后金币、经营值或累计出杯入账不准确")
+	_expect(not bool(_sim.progress.claim_offline_report().get("claimed", false)),
+		"已领取的离线交班账单被重复发放")
+
+	# M21: 桌面番茄专注伴工钟（F9 切换、荣誉册控制行零截断、窥屏胶囊 <=260px 联动及满钟全员呼噜犒劳）
+	_expect(_hud.handle_hotkey(KEY_F9) and _sim.progress.is_focus_active() and _sim.progress.focus_target_minutes == 25,
+		"快捷键 F9 未开启 25 分钟伴工专注钟")
+	await _settle_frames(2)
+	_assert_typography_and_layout("honors_focus_timer_active")
+	_hud.set_peek_mode(true)
+	await _settle_frames(2)
+	var peek_f_rects: Array[Rect2] = _hud.interaction_rects()
+	var peek_pill_ctrl := _hud.find_child("PeekRestorePill", true, false)
+	_expect(peek_f_rects.size() == 1 and peek_f_rects[0].size.x <= 260.0 and _visible_text_blob(peek_pill_ctrl).contains("专注25:00"),
+		"窥屏胶囊未显示专注倒计时或宽度越出 260px: %s" % [peek_f_rects])
+	_hud.set_peek_mode(false)
+	await _settle_frames(1)
+	for c_it: TavernCat in _sim.progress.cats:
+		c_it.purr_left = 0.0
+	var pre_focus_coins: int = _sim.progress.coins
+	var focus_done_signals: Array[int] = []
+	_sim.focus_session_completed.connect(func(mins: int, rew: int) -> void: focus_done_signals.append(mins * 100 + rew))
+	_sim.progress.focus_left = 1.2
+	_sim.advance(1.5)
+	_expect(not _sim.progress.is_focus_active() and _sim.progress.focus_sessions_completed == 1 and _sim.progress.coins >= pre_focus_coins + 25 and focus_done_signals == [2525],
+		"25 分钟专注满钟后未准确发放 +25 茶歇礼金或未发射信号")
+	for c_it2: TavernCat in _sim.progress.cats:
+		_expect(c_it2.is_purring(), "专注满钟后全店猫咪未进入呼噜好心情鼓舞态: " + c_it2.name)
+
+	# M23: 十款赛博街景装饰全覆盖微动态与天际线零膨胀核验
+	_hud.set_panel_open(false)
+	for dec_id: String in TavernCatalog.DECOR_ORDER:
+		_expect(TavernPropArt.has_decor_micro_animation(dec_id), "街景装饰缺少微动态支持: " + dec_id)
+		if dec_id not in _sim.progress.decor_owned:
+			_sim.progress.decor_owned.append(dec_id)
+		if not _sim.layout.decor.has(dec_id):
+			_sim.place_decor(dec_id)
+	await _settle_frames(1)
+	var dec_rects_t0: Array[Rect2] = []
+	for dec_id2: String in _sim.layout.decor:
+		dec_rects_t0.append(_world.object_bounds(dec_id2))
+	_sim.clock += 3.7
+	_world.queue_redraw()
+	await _settle_frames(2)
+	var dec_rects_t1: Array[Rect2] = []
+	for dec_id3: String in _sim.layout.decor:
+		dec_rects_t1.append(_world.object_bounds(dec_id3))
+	_expect(dec_rects_t0.size() == TavernCatalog.DECOR_ORDER.size() and dec_rects_t0 == dec_rects_t1,
+		"十款街景装饰动态推进过程中包围盒或天际线发生漂移膨胀")
+
+	# M27: 当班猫全员呼噜协奏彩蛋 + 雨夜过客防雨霓虹/寒夜呵气细节与天际线零膨胀校验
+	for c_reset: TavernCat in _sim.progress.cats:
+		c_reset.purr_left = 0.0
+	_sim.assign_cat(_sim.progress.cats[1].uid, "bar_0")
+	_sim.assign_cat(_sim.progress.cats[2].uid, "clean_0")
+	_expect(_sim.on_duty_cat_count() >= 2 and not _sim.is_purr_choir_active(), "未顺毛前不应激活全员呼噜协奏")
+	var choir_events: Array[int] = []
+	_sim.purr_choir_triggered.connect(func(cnt: int, _pt: Vector2) -> void: choir_events.append(cnt))
+	_sim.click_person(_sim.progress.cats[1].person_id())
+	_expect(not _sim.is_purr_choir_active() and choir_events.is_empty(), "仅单只当班猫呼噜时不应提前触发全员呼噜协奏")
+	_sim.click_person(_sim.progress.cats[2].person_id())
+	_expect(_sim.is_purr_choir_active() and choir_events == [_sim.on_duty_cat_count()],
+		"全部当班猫呼噜时未准确触发一次全员呼噜协奏: %s" % [choir_events])
+	_sim.click_person(_sim.progress.cats[2].person_id())
+	_expect(choir_events.size() == 1, "已处于全员呼噜协奏时重复点击不应重复刷屏触发")
+
+	_sim.auto_spawn = false
+	var rain_guest := _sim.spawn_passerby("customer_rabbit")
+	rain_guest.position = Vector2(_sim.layout.shop_bounds().end.x + 84.0, TavernLayout.GROUND)
+	rain_guest.walking = false
+	_sim.day_clock = TavernSimulation.NIGHT + 120.0 # 白天晴朗
+	_sim.progress.set_weather_mode(TavernProgress.WEATHER_CLEAR)
+	_world._process(6.5)
+	await _settle_frames(1)
+	_expect(not _world.has_guest_weather_detail(rain_guest), "白天晴朗状态下不应启用雨夜顾客微细节")
+	var guest_rects_clear: Array[Rect2] = _world.interaction_rects()
+	_sim.day_clock = 180.0 # 夜晚
+	_sim.progress.set_weather_mode(TavernProgress.WEATHER_RAIN)
+	_world._process(6.5)
+	await _settle_frames(1)
+	_expect(_world.has_guest_weather_detail(rain_guest), "微雨夜晚状态下未启用街面顾客防雨/寒夜微细节")
+	_expect(_world.interaction_rects() == guest_rects_clear, "启用雨夜顾客微细节与全员呼噜音符后桌面穿透天际线发生膨胀")
+
+	# M32: 猫咪名册「一键最优排班」与「两班倒轮换」（含 F7 热键与零误停业不变量）校验
+	_sim.progress.add_coins(900)
+	for _r_i: int in 4:
+		_sim.recruit()
+	_expect(_sim.progress.cats.size() >= 7, "测试两班轮换前招募替补猫数量不足")
+	var rng_pre_roster: int = _sim.rng.state
+	_hud.show_tab("猫猫")
+	await _settle_frames(2)
+	var best_roster_btn := _hud.find_child("AutoBestRoster", true, false) as Button
+	var rot_roster_btn := _hud.find_child("RotateShiftRoster", true, false) as Button
+	_expect(best_roster_btn != null and rot_roster_btn != null and not rot_roster_btn.disabled,
+		"猫猫页缺少最优排班或两班轮换操作栏")
+	_hud._scroll.scroll_vertical = 9999
+	await _settle_frames(2)
+	_assert_typography_and_layout("smart_auto_roster_bar")
+	if best_roster_btn != null:
+		best_roster_btn.pressed.emit()
+	await _settle_frames(2)
+	var b0_best := _sim.station_cat("bar_0")
+	var b1_best := _sim.station_cat("bar_1")
+	var cl_best := _sim.station_cat("clean_0")
+	_expect(b0_best != null and b1_best != null and cl_best != null and _sim.open_bar_slots() == 2,
+		"一键最优排班后未排满双调酒窗与保洁位")
+	for c_chk: TavernCat in _sim.progress.cats:
+		if c_chk.station.is_empty():
+			_expect(b0_best.cat.work_speed("craft") >= c_chk.work_speed("craft") - 0.001 and b1_best.cat.work_speed("craft") >= c_chk.work_speed("craft") - 0.001,
+				"一键最优排班遗漏了更高调酒效率的待机猫: " + c_chk.name)
+	var prev_duty_ids: Array[int] = [b0_best.cat.uid, b1_best.cat.uid, cl_best.cat.uid]
+	_expect(_hud.handle_hotkey(KEY_F7), "F7 热键未能触发两班轮换")
+	await _settle_frames(2)
+	var b0_rot := _sim.station_cat("bar_0")
+	var b1_rot := _sim.station_cat("bar_1")
+	var cl_rot := _sim.station_cat("clean_0")
+	_expect(b0_rot != null and b1_rot != null and cl_rot != null and _sim.open_bar_slots() == 2,
+		"两班轮换后出现工位空缺")
+	_expect(b0_rot.cat.uid not in prev_duty_ids and b1_rot.cat.uid not in prev_duty_ids and cl_rot.cat.uid not in prev_duty_ids,
+		"拥有充足替补猫时两班轮换未能将原三名当班猫全部轮休替下")
+	_expect(_sim.rng.state == rng_pre_roster and _sim.validate_invariants().is_empty(),
+		"智能排班或两班轮换消耗了主随机流或破坏了工位不变量")
+
+	# M34: 外场酒单页「一键智能配单（分层物种全覆盖+剔除低价稀释款）」与零随机流偏移校验
+	var rng_pre_smart_menu: int = _sim.rng.state
+	for full_did: String in TavernCatalog.DRINK_ORDER:
+		if not _sim.progress.recipes.has(full_did):
+			_sim.progress.recipes.append(full_did)
+	_sim.progress.menu.assign(["camp_ale", "moonlit_meow", "orchard_mist", "dawn_rain"])
+	var pre_avg_t0: float = _sim.progress.expected_ticket(0)
+	var pre_avg_t2: float = _sim.progress.expected_ticket(2)
+	_hud.show_tab("酒单")
+	await _settle_frames(2)
+	_hud._scroll.scroll_vertical = 9999
+	await _settle_frames(2)
+	_assert_typography_and_layout("smart_menu_optimize_bar")
+	var smart_menu_btn := _hud.find_child("SmartMenuOptimize", true, false) as Button
+	_expect(smart_menu_btn != null and not smart_menu_btn.disabled, "解锁多款配方后酒单页缺少可点击的智能配单按钮")
+	if smart_menu_btn != null:
+		smart_menu_btn.pressed.emit()
+	await _settle_frames(2)
+	_expect("camp_ale" not in _sim.progress.menu and "brass_steam" in _sim.progress.menu and "plum_whisky" in _sim.progress.menu,
+		"智能配单未能剔除营地麦酒并纳入高单价压轴酒款: %s" % [_sim.progress.menu])
+	var smart_cov: Dictionary = {}
+	for sm_id: String in _sim.progress.menu:
+		var sm_fav := str(TavernCatalog.drink(sm_id).get("favorite", ""))
+		if not sm_fav.is_empty():
+			smart_cov[sm_fav] = true
+	_expect(smart_cov.size() == TavernCatalog.SPECIES_ORDER.size(),
+		"全配方解锁后智能配单未覆盖全部 6 类顾客物种偏好: %d/6" % smart_cov.size())
+	_expect(_sim.progress.expected_ticket(0) > pre_avg_t0 + 4.0 and _sim.progress.expected_ticket(2) > pre_avg_t2 + 20.0,
+		"智能配单未显著提升员工客与总监客期望均单 (%.1f->%.1f, %.1f->%.1f)" % [
+			pre_avg_t0, _sim.progress.expected_ticket(0), pre_avg_t2, _sim.progress.expected_ticket(2)
+		])
+	_expect(_sim.rng.state == rng_pre_smart_menu, "智能配单意外消耗了主经济随机流")
+
+	# M36: 外场街区熟客进店金铃信号与荣誉册「心愿收集线索」四态导引及零单行截断校验
+	var rng_pre_vip_guide: int = _sim.rng.state
+	_sim.progress.vip_wishes.clear()
+	_sim.progress.recipes.erase("pine_lager")
+	_sim.progress.menu.erase("pine_lager")
+	var g_res := _sim.progress.next_vip_collection_guide()
+	_expect(str(g_res["jump_tab"]) == "研发" and str(g_res["text"]).contains("明财"),
+		"未解锁心愿酒时熟客收集导引未指向研发页: %s" % [g_res])
+	_sim.progress.recipes.append("pine_lager")
+	g_res = _sim.progress.next_vip_collection_guide()
+	_expect(str(g_res["jump_tab"]) == "酒单" and str(g_res["text"]).contains("上架"),
+		"已解锁未上架心愿酒时熟客收集导引未指向酒单页: %s" % [g_res])
+	_hud.show_tab("经营")
+	await _settle_frames(1)
+	var open_h_btn := _hud.find_child("OpenHonorsView", true, false) as Button
+	if open_h_btn != null:
+		open_h_btn.pressed.emit()
+	await _settle_frames(2)
+	_hud._scroll.scroll_vertical = 220
+	await _settle_frames(2)
+	_assert_typography_and_layout("vip_dossier_guide_row")
+	var vip_jump_btn := _hud.find_child("VipGuideJump", true, false) as Button
+	_expect(vip_jump_btn != null and vip_jump_btn.visible and vip_jump_btn.text == "去上架",
+		"荣誉册熟客心愿导引行未显示可点击的去上架按钮")
+	if vip_jump_btn != null:
+		vip_jump_btn.pressed.emit()
+	await _settle_frames(2)
+	_expect(_hud._tab == "酒单", "点击荣誉册熟客导引按钮未跳转至酒单页")
+	for vid_all: String in TavernCatalog.VIP_ORDER:
+		_sim.progress.vip_wishes[vid_all] = true
+	var g_done := _sim.progress.next_vip_collection_guide()
+	_expect(bool(g_done["all_done"]) and str(g_done["jump_tab"]).is_empty(),
+		"六大熟客心愿全达成后未切换为全满贯导引态")
+	var vip_arrivals: Array[String] = []
+	_sim.vip_guest_arrived.connect(func(v_id: String, _p_id: String, _pt: Vector2) -> void: vip_arrivals.append(v_id))
+	for pid_clr: String in _sim.people.keys():
+		var p_clr := _sim.people[pid_clr] as TavernPerson
+		if p_clr != null and not p_clr.is_cat():
+			if not p_clr.seat_id.is_empty():
+				_sim.layout.seat(p_clr.seat_id)["occupant"] = ""
+			_sim.people.erase(pid_clr)
+	_sim.queue.clear()
+	for s_clr_id: String in _sim.layout.seat_ids():
+		_sim.layout.seat(s_clr_id)["occupant"] = ""
+		_sim.layout.seat(s_clr_id)["dirty"] = false
+		_sim.layout.seat(s_clr_id)["cup"] = ""
+	var vip_guest := _sim.spawn_vip_guest("vip_feifei")
+	_expect(vip_guest != null and _sim.admit(vip_guest).is_empty() and vip_arrivals == ["vip_feifei"],
+		"具名街区熟客进店排队时未准确发射 vip_guest_arrived 信号: %s" % [vip_arrivals])
+	_expect(_sim.rng.state == rng_pre_vip_guide, "熟客进店信号与荣誉册线索导引意外消耗了主经济随机流")
+
+	# M42: 猫咪熟练度晋升星火信号与 Lv.5 首席猫匠轮廓内金星微芒（零天际线膨胀）校验
+	var test_cat_p := _sim.people.get(_sim.progress.cats[0].person_id()) as TavernPerson
+	_expect(test_cat_p != null, "缺少首只测试猫咪演员")
+	if test_cat_p != null:
+		test_cat_p.cat.works = 5 # Lv.1，再工作 1 次升 Lv.2 (6 * 1 * 1 = 6)
+		_expect(test_cat_p.cat.level() == 1 and not _world.has_master_cat_glint(test_cat_p),
+			"Lv.1 猫咪不应提前显示满级首席猫匠金星微芒")
+		var rects_before_lv5: Array[Rect2] = _world.interaction_rects()
+		var cat_lv_events: Array[int] = []
+		_sim.cat_leveled_up.connect(func(_uid: int, n_lv: int, _pt: Vector2) -> void: cat_lv_events.append(n_lv))
+		_sim._cat_worked(test_cat_p)
+		_expect(test_cat_p.cat.level() == 2 and cat_lv_events == [2],
+			"猫咪跨越熟练度门槛时未准确发射 cat_leveled_up 信号: %s" % [cat_lv_events])
+		test_cat_p.cat.works = 95 # Lv.4，再工作 1 次升 Lv.5 (6 * 4 * 4 = 96)
+		_sim._cat_worked(test_cat_p)
+		test_cat_p.speech = ""
+		test_cat_p.speech_left = 0.0
+		_world.queue_redraw()
+		await _settle_frames(1)
+		_expect(test_cat_p.cat.level() == 5 and cat_lv_events == [2, 5] and _world.has_master_cat_glint(test_cat_p),
+			"猫咪升至 Lv.5 后未触发满级信号或未激活首席猫匠金星微芒")
+		_expect(_world.interaction_rects() == rects_before_lv5,
+			"激活 Lv.5 首席猫匠金星微芒后外场桌面穿透天际线发生膨胀")
+
+	# M44: 外场建造页「一键置办（自动扩桌与购摆可负担陈设，严格保留既有餐桌外观）」与零随机流偏移校验
+	var rng_pre_expand: int = _sim.rng.state
+	for d_clr: String in _sim.layout.decor.keys():
+		_sim.store_decor(d_clr)
+	_sim.progress.decor_owned.assign(["camp_flags"])
+	var exist_sets: Array[String] = _sim.layout.set_ids()
+	if not exist_sets.is_empty():
+		_sim.layout.sets[exist_sets[0]]["look"] = 0
+	_sim.progress.coins = 5000
+	_hud.show_tab("建造")
+	await _settle_frames(2)
+	_hud._scroll.scroll_vertical = 9999
+	await _settle_frames(2)
+	_assert_typography_and_layout("smart_build_expand_bar")
+	var auto_exp_btn := _hud.find_child("AutoExpandBuild", true, false) as Button
+	_expect(auto_exp_btn != null and not auto_exp_btn.disabled, "金币充足且有未购陈设时建造页一键置办按钮未启用")
+	if auto_exp_btn != null:
+		auto_exp_btn.pressed.emit()
+	await _settle_frames(2)
+	_expect(_sim.layout.decor.size() == TavernCatalog.DECOR_ORDER.size() and _sim.layout.sets.size() == _sim.progress.max_table_sets(),
+		"一键置办未能将当前等级可购餐桌与 10 款陈设全部置办上场")
+	if not exist_sets.is_empty():
+		_expect(int(_sim.layout.sets[exist_sets[0]]["look"]) == 0, "一键置办擅自篡改了场上既有餐桌的玩家自选外观")
+	_expect(_sim.rng.state == rng_pre_expand, "一键置办意外消耗了主经济随机流")
+
+	# M46: 外场研发页底部「图鉴与宗师收集进度栏 + 冲刺宗师一键直达」与 20 款宗师满贯锁定校验
+	var rng_pre_mastery_bar: int = _sim.rng.state
+	_hud.show_tab("研发")
+	await _settle_frames(2)
+	_hud._scroll.scroll_vertical = 9999
+	await _settle_frames(2)
+	_assert_typography_and_layout("research_mastery_bar")
+	var next_m_btn := _hud.find_child("NextMasteryJump", true, false) as Button
+	var m_lbl := _hud.find_child("ResearchMasteryLabel", true, false) as Label
+	_expect(next_m_btn != null and not next_m_btn.disabled and next_m_btn.text == "冲刺宗师" and m_lbl != null and m_lbl.text.contains("宗师印"),
+		"外场研发页底部未展示可点击的冲刺宗师入口")
+	var requested_mastery_ids: Array[String] = []
+	var mastery_cb := func(did: String) -> void: requested_mastery_ids.append(did)
+	_hud.research_requested.connect(mastery_cb)
+	if next_m_btn != null:
+		next_m_btn.pressed.emit()
+	_hud.research_requested.disconnect(mastery_cb)
+	_expect(requested_mastery_ids.size() == 1 and not requested_mastery_ids[0].is_empty(),
+		"点击研发页冲刺宗师未携带下一款待冲刺目标配方请求开启工作台: %s" % [requested_mastery_ids])
+	for did_m: String in TavernCatalog.DRINK_ORDER:
+		if did_m != TavernCatalog.BASE_DRINK:
+			if did_m not in _sim.progress.recipes:
+				_sim.progress.recipes.append(did_m)
+			_sim.progress.formulas[did_m] = {"quality": 100}
+	_hud.refresh()
+	await _settle_frames(2)
+	_assert_typography_and_layout("research_mastery_grand_slam")
+	_expect(next_m_btn != null and next_m_btn.disabled and next_m_btn.text == "宗师满贯" and m_lbl != null and m_lbl.text == "图鉴 20/20 · 宗师印 20/20",
+		"20 款可调配酒全满 100 分后研发页底部未切换为宗师满贯锁定态: " + (m_lbl.text if m_lbl != null else "null"))
+	_expect(_sim.rng.state == rng_pre_mastery_bar, "研发页宗师收集冲刺栏意外消耗了主经济随机流")
 
 	_teardown_tavern()
 

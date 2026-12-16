@@ -17,6 +17,7 @@ var _interaction_rects: Array[Rect2] = []
 var _cat_bar_mode: bool = false
 var _desktop_config: DesktopWindowConfig
 var _usable: Rect2i
+var _was_minimized: bool = false
 
 
 func _begin_profile(cat_bar: bool) -> void:
@@ -28,6 +29,7 @@ func _begin_profile(cat_bar: bool) -> void:
 	if window.focus_entered.is_connected(restore_desktop_layer):
 		window.focus_entered.disconnect(restore_desktop_layer)
 	_placement_check_seconds = 0.0
+	_was_minimized = false
 	if _desktop_config == null:
 		_desktop_config = config
 	config = DesktopWindowConfig.new() if cat_bar else _desktop_config
@@ -94,7 +96,7 @@ func apply_desktop_window(save_data: Dictionary) -> void:
 	_fit_desktop_strip()
 	window.focus_exited.connect(_on_window_focus_exited)
 	window.focus_entered.connect(restore_desktop_layer)
-	restore_desktop_layer()
+	_force_restore_desktop_layer()
 
 
 ## 逻辑像素到屏幕像素的倍率：1920×1080 屏幕（含任务栏）在 100% 比例下严格为 1.0，4K 严格为 2.0。
@@ -133,7 +135,12 @@ func _fit_desktop_strip() -> void:
 
 func _process(delta: float) -> void:
 	if get_window().mode == Window.MODE_MINIMIZED:
+		_was_minimized = true
 		return
+	if _was_minimized:
+		_was_minimized = false
+		if not _cat_bar_mode:
+			_force_restore_desktop_layer()
 	_placement_check_seconds += delta
 	if _placement_check_seconds < 0.5:
 		return
@@ -150,12 +157,39 @@ func _process(delta: float) -> void:
 		window_placement_changed.emit(current_position, get_window().size)
 
 
-func restore_desktop_layer() -> void:
-	if _cat_bar_mode or DisplayServer.get_name() == "headless" or get_window().mode == Window.MODE_MINIMIZED:
+func has_open_subwindow() -> bool:
+	var root_win: Window = get_window()
+	if root_win == null or get_tree() == null or get_tree().root == null:
+		return false
+	for node: Node in get_tree().root.find_children("*", "Window", true, false):
+		var sub := node as Window
+		if sub != null and sub != root_win and is_instance_valid(sub) and not sub.is_queued_for_deletion() and sub.visible:
+			return true
+	return false
+
+
+func _force_restore_desktop_layer() -> void:
+	var window: Window = get_window()
+	if _cat_bar_mode or DisplayServer.get_name() == "headless" or window == null or window.mode == Window.MODE_MINIMIZED:
 		return
-	get_window().always_on_top = true
-	# 同时重申原生标志，避免 Window 缓存为 true 时跳过系统窗口层级更新。
-	DisplayServer.window_set_flag(DisplayServer.WINDOW_FLAG_ALWAYS_ON_TOP, true, get_window().get_window_id())
+	if has_open_subwindow():
+		return
+	window.always_on_top = true
+	DisplayServer.window_set_flag(DisplayServer.WINDOW_FLAG_ALWAYS_ON_TOP, true, window.get_window_id())
+
+
+func restore_desktop_layer() -> void:
+	var window: Window = get_window()
+	if _cat_bar_mode or DisplayServer.get_name() == "headless" or window == null or window.mode == Window.MODE_MINIMIZED:
+		return
+	if has_open_subwindow():
+		return
+	var wid: int = window.get_window_id()
+	if not window.always_on_top:
+		window.always_on_top = true
+	# 仅在系统原生置顶标志实际丢失时才调用 window_set_flag，避免 Win32 SetWindowPos 无 SWP_NOACTIVATE 反向抢夺子窗口或外部应用焦点。
+	if not DisplayServer.window_get_flag(DisplayServer.WINDOW_FLAG_ALWAYS_ON_TOP, wid):
+		DisplayServer.window_set_flag(DisplayServer.WINDOW_FLAG_ALWAYS_ON_TOP, true, wid)
 
 
 func _on_window_focus_exited() -> void:
@@ -165,6 +199,7 @@ func _on_window_focus_exited() -> void:
 func minimize_window() -> void:
 	if DisplayServer.get_name() != "headless":
 		_last_position = get_window().position
+		_was_minimized = true
 		get_window().mode = Window.MODE_MINIMIZED
 		window_placement_changed.emit(_last_position, get_window().size)
 

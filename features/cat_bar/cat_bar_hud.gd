@@ -5,6 +5,16 @@ extends CanvasLayer
 ## 2. 左下角改为平实的静态展示木牌（不再整块伪装成按钮），以“共N款·第k款”替代易误解为库存/满额的“1/2”，右侧配独立「下一款 ▸」切换按钮；
 ## 3. 自适应高位数资产与销量增长，确保与右上角满堂彩保持净空；单槽反馈不堆叠。
 
+signal audio_preset_cycled
+signal jukebox_cycled
+signal menu_drink_edit_requested(drink_id: String)
+signal bartender_interacted
+signal worker_interacted
+signal trophy_interacted
+signal stage_mic_interacted
+signal jukebox_prop_interacted
+signal window_interacted
+
 const GOLD := TavernTheme.GOLD
 const CREAM := TavernTheme.TEXT
 const MINT := TavernTheme.SAGE
@@ -38,12 +48,28 @@ var _menu_glass_holder: Control
 var _menu_title_label: Label
 var _menu_price_label: Label
 var _menu_next_button: Button
+var _menu_edit_button: Button
+var _current_menu_drink_id: String = ""
+var _audio_button: Button
+var _audio_icon: TextureRect
+var _audio_label: Label
+var _jukebox_button: Button
+var _jukebox_label: Label
+var _bartender_spot: Button
+var _worker_spot: Button
+var _trophy_spot: Button
+var _stage_mic_spot: Button
+var _jukebox_spot: Button
+var _window_spot: Button
 var _feedback_wrap: CenterContainer
 var _feedback_plate: PanelContainer
+var _feedback_icon: TextureRect
 var _feedback_label: Label
 var _feedback_tween: Tween
 var _drink_index: int = 0
 var _last_reason: String = ""
+var _last_coaster_toast: String = ""
+var _in_hall_mode: bool = true
 
 
 func _ready() -> void:
@@ -54,6 +80,9 @@ func _ready() -> void:
 	_build_research_hotspot()
 	_build_door_sign()
 	_build_menu_plate()
+	_build_counter_hotspots()
+	_build_jukebox_button()
+	_build_audio_button()
 	_build_feedback_plate()
 
 
@@ -66,7 +95,7 @@ func _build_wallet_plate() -> void:
 	_wallet_plate.add_theme_stylebox_override("panel", TavernTheme.pixel_frame(TavernTheme.DEEP, TavernTheme.BRASS, 1))
 
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 5)
+	row.add_theme_constant_override("separation", 4)
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_wallet_plate.add_child(row)
 
@@ -183,15 +212,98 @@ func _build_menu_plate() -> void:
 	_menu_next_button.pressed.connect(_next_drink)
 	m_row.add_child(_menu_next_button)
 
+	_menu_edit_button = Button.new()
+	_menu_edit_button.name = "MenuEditButton"
+	_menu_edit_button.text = "改良 ▸"
+	_menu_edit_button.visible = false
+	_menu_edit_button.custom_minimum_size = Vector2(58, 22)
+	_menu_edit_button.tooltip_text = "打开调酒研发台并直接定位该在售酒款进行改良或换杯饰"
+	TavernTheme.style_button(_menu_edit_button, false, GOLD)
+	_menu_edit_button.add_theme_font_override("font", TavernTheme.pixel_font())
+	_menu_edit_button.add_theme_font_size_override("font_size", 12)
+	_menu_edit_button.pressed.connect(_on_menu_edit_pressed)
+	m_row.add_child(_menu_edit_button)
+
 	TavernTheme.apply_pixel_theme(_sales, 12)
+
+
+func _build_jukebox_button() -> void:
+	_jukebox_button = Button.new()
+	_jukebox_button.name = "JukeboxButton"
+	_jukebox_button.text = ""
+	_jukebox_button.tooltip_text = "切换赛博点唱机背景曲目（雨夜电钢 / 琥珀爵士 / 星尘八音）"
+	_jukebox_button.position = Vector2(636.0, 492.0)
+	_jukebox_button.size = Vector2(102.0, 36.0)
+	_jukebox_button.custom_minimum_size = Vector2(102.0, 36.0)
+	TavernTheme.apply_pixel_theme(_jukebox_button, 12)
+	TavernTheme.style_button(_jukebox_button, false, TavernTheme.BRASS)
+	var row := HBoxContainer.new()
+	row.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 4)
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(PixelIcons.rect(PixelIcons.Id.SPARKLE, 14))
+	_jukebox_label = _make_pixel_label(row, GOLD)
+	_jukebox_label.text = "♪雨夜电钢"
+	_jukebox_button.add_child(row)
+	_jukebox_button.pressed.connect(_on_jukebox_button_pressed)
+	add_child(_jukebox_button)
+
+
+func _on_jukebox_button_pressed() -> void:
+	if _tavern == null or _tavern.progress == null:
+		return
+	var prog := _tavern.progress
+	if prog.is_audio_muted():
+		prog.set_sfx_mode(TavernProgress.SFX_SOFT)
+		prog.set_bgm_enabled(true)
+	elif not prog.bgm_enabled:
+		prog.set_bgm_enabled(true)
+	else:
+		prog.cycle_bgm_track()
+	jukebox_cycled.emit()
+	_refresh()
+	if not prog.is_audio_muted() and prog.bgm_enabled:
+		show_hall_toast(prog.bgm_track_mood_line(), CYAN)
+
+
+func _build_audio_button() -> void:
+	_audio_button = Button.new()
+	_audio_button.name = "AudioPresetButton"
+	_audio_button.text = ""
+	_audio_button.tooltip_text = "切换酒馆音效与室内背景乐档位（标准·乐 / 轻柔·乐 / 仅轻柔音 / 静音）"
+	_audio_button.position = Vector2(744.0, 492.0)
+	_audio_button.size = Vector2(104.0, 36.0)
+	_audio_button.custom_minimum_size = Vector2(104.0, 36.0)
+	TavernTheme.apply_pixel_theme(_audio_button, 12)
+	TavernTheme.style_button(_audio_button, false, TavernTheme.BRASS)
+	var row := HBoxContainer.new()
+	row.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 4)
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_audio_icon = PixelIcons.rect(PixelIcons.Id.SOUND_ON, 15)
+	row.add_child(_audio_icon)
+	_audio_label = _make_pixel_label(row, CREAM)
+	_audio_label.text = "标准·乐"
+	_audio_button.add_child(row)
+	_audio_button.pressed.connect(_on_audio_button_pressed)
+	add_child(_audio_button)
+
+
+func _on_audio_button_pressed() -> void:
+	if _tavern != null and _tavern.progress != null:
+		_tavern.progress.cycle_audio_preset()
+		audio_preset_cycled.emit()
+		_refresh()
 
 
 func _build_feedback_plate() -> void:
 	_feedback_wrap = CenterContainer.new()
 	_feedback_wrap.name = "FeedbackWrap"
-	_feedback_wrap.offset_left = 210.0
+	_feedback_wrap.offset_left = 100.0
 	_feedback_wrap.offset_top = 460.0
-	_feedback_wrap.offset_right = 750.0
+	_feedback_wrap.offset_right = 860.0
 	_feedback_wrap.offset_bottom = 488.0
 	_feedback_wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_feedback_wrap)
@@ -203,12 +315,80 @@ func _build_feedback_plate() -> void:
 	TavernTheme.apply_pixel_theme(_feedback_plate, 12)
 	_feedback_plate.add_theme_stylebox_override("panel", TavernTheme.pixel_frame(Color("241728"), GOLD, 1))
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 5)
+	row.add_theme_constant_override("separation", 4)
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_feedback_plate.add_child(row)
-	row.add_child(PixelIcons.rect(PixelIcons.Id.ALERT, 14))
+	_feedback_icon = PixelIcons.rect(PixelIcons.Id.ALERT, 14)
+	row.add_child(_feedback_icon)
 	_feedback_label = _make_pixel_label(row, CREAM)
 	_feedback_wrap.add_child(_feedback_plate)
+
+
+func _build_counter_hotspots() -> void:
+	_bartender_spot = _make_hotspot("BartenderSpot", Rect2(402.0, 144.0, 76.0, 74.0), "摸摸主调师猫 · 查看今夜酒签", bartender_interacted.emit)
+	_worker_spot = _make_hotspot("WorkerSpot", Rect2(508.0, 144.0, 76.0, 74.0), "摸摸跑堂猫 · 听听门外街区动静", worker_interacted.emit)
+	_trophy_spot = _make_hotspot("TrophySpot", Rect2(240.0, 204.0, 32.0, 34.0), "擦拭名店金杯 · 查看荣誉铭文", trophy_interacted.emit)
+	_stage_mic_spot = _make_hotspot("StageMicSpot", Rect2(292.0, 196.0, 32.0, 42.0), "轻触复古驻唱立麦 · 奏响夜店爵士安可", stage_mic_interacted.emit)
+	_jukebox_spot = _make_hotspot("JukeboxSpot", Rect2(657.0, 205.0, 36.0, 34.0), "轻拍赛博猫耳点唱机 · 切换夜店 Lo-Fi 曲目", jukebox_prop_interacted.emit)
+	_window_spot = _make_hotspot("WindowSpot", Rect2(432.0, 56.0, 104.0, 82.0), "夜眺猫头全景拱窗 · 切换街区夜空天象", window_interacted.emit)
+	_sync_counter_hotspots()
+
+
+func _make_hotspot(node_name: String, rect: Rect2, tip: String, on_press: Callable) -> Button:
+	var btn := Button.new()
+	btn.name = node_name
+	btn.text = ""
+	btn.tooltip_text = tip
+	btn.position = rect.position
+	btn.size = rect.size
+	btn.custom_minimum_size = rect.size
+	btn.focus_mode = Control.FOCUS_NONE
+	btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	var empty_sb := StyleBoxEmpty.new()
+	var hover_sb := StyleBoxFlat.new()
+	hover_sb.bg_color = Color(0.95, 0.76, 0.36, 0.09)
+	hover_sb.set_border_width_all(1)
+	hover_sb.border_color = Color(0.95, 0.78, 0.38, 0.62)
+	btn.add_theme_stylebox_override("normal", empty_sb)
+	btn.add_theme_stylebox_override("hover", hover_sb)
+	btn.add_theme_stylebox_override("pressed", hover_sb)
+	btn.add_theme_stylebox_override("disabled", empty_sb)
+	btn.pressed.connect(on_press)
+	add_child(btn)
+	return btn
+
+
+func _sync_counter_hotspots() -> void:
+	var b_active := false
+	var w_active := false
+	var t_active := false
+	var m_active := false
+	var j_active := false
+	if _in_hall_mode and _tavern != null and _tavern.progress != null:
+		var snap := CatBarStatusPresenter.build_snapshot(_tavern)
+		b_active = bool(snap["bartender_visible"]) and bool(snap["bartender_on_duty"])
+		w_active = bool(snap["worker_visible"]) and bool(snap["worker_on_duty"])
+		t_active = _tavern.progress.demo_cleared or _tavern.progress.reputation_rank() > 0
+		m_active = bool(snap["is_open"]) and (_tavern.progress.level() >= 3 or _tavern.progress.prosperity >= 25)
+		j_active = true
+	if _bartender_spot != null:
+		_bartender_spot.visible = b_active
+		_bartender_spot.disabled = not b_active
+	if _worker_spot != null:
+		_worker_spot.visible = w_active
+		_worker_spot.disabled = not w_active
+	if _trophy_spot != null:
+		_trophy_spot.visible = t_active
+		_trophy_spot.disabled = not t_active
+	if _stage_mic_spot != null:
+		_stage_mic_spot.visible = m_active
+		_stage_mic_spot.disabled = not m_active
+	if _jukebox_spot != null:
+		_jukebox_spot.visible = j_active
+		_jukebox_spot.disabled = not j_active
+	if _window_spot != null:
+		_window_spot.visible = j_active
+		_window_spot.disabled = not j_active
 
 
 func _make_divider(parent: Node) -> void:
@@ -272,8 +452,20 @@ func refresh_live_status() -> void:
 
 
 func set_hall_interactive(in_hall: bool) -> void:
+	_in_hall_mode = in_hall
 	if _menu_next_button != null:
 		_menu_next_button.disabled = not in_hall
+	if _menu_edit_button != null:
+		_menu_edit_button.disabled = not in_hall
+	if _stamp_card != null:
+		_stamp_card.visible = in_hall
+	if _audio_button != null:
+		_audio_button.visible = in_hall
+		_audio_button.disabled = not in_hall
+	if _jukebox_button != null:
+		_jukebox_button.visible = in_hall
+		_jukebox_button.disabled = not in_hall
+	_sync_counter_hotspots()
 	if not in_hall:
 		clear_feedback_reason()
 
@@ -293,13 +485,34 @@ func show_feedback_reason(reason: String, show_on_hall: bool = true) -> void:
 	_last_reason = cleaned
 	if not show_on_hall or _feedback_plate == null or _feedback_label == null:
 		return
-	_feedback_label.text = cleaned
+	_present_feedback_card(cleaned, PixelIcons.Id.ALERT, Color("241728"), GOLD, 2.4)
+
+
+func show_hall_toast(message: String, edge_color: Color = GOLD) -> void:
+	var cleaned := message.strip_edges()
+	if cleaned.is_empty():
+		return
+	_last_coaster_toast = cleaned
+	if not _in_hall_mode or _feedback_plate == null or _feedback_label == null:
+		return
+	_present_feedback_card(cleaned, PixelIcons.Id.SPARKLE, TavernTheme.DEEP, edge_color, 3.0)
+
+
+func get_last_coaster_toast() -> String:
+	return _last_coaster_toast
+
+
+func _present_feedback_card(text_val: String, icon_id: PixelIcons.Id, bg_col: Color, edge_col: Color, hold_sec: float) -> void:
+	if _feedback_icon != null:
+		_feedback_icon.texture = PixelIcons.tex(icon_id)
+	_feedback_plate.add_theme_stylebox_override("panel", TavernTheme.pixel_frame(bg_col, edge_col, 1))
+	_feedback_label.text = text_val
 	_feedback_plate.modulate.a = 1.0
 	_feedback_plate.visible = true
 	if _feedback_tween != null and _feedback_tween.is_valid():
 		_feedback_tween.kill()
 	_feedback_tween = _feedback_plate.create_tween()
-	_feedback_tween.tween_interval(2.4)
+	_feedback_tween.tween_interval(hold_sec)
 	_feedback_tween.tween_property(_feedback_plate, "modulate:a", 0.0, 0.3)
 	_feedback_tween.tween_callback(func() -> void: _feedback_plate.visible = false)
 
@@ -315,18 +528,37 @@ func _refresh() -> void:
 	var snap := CatBarStatusPresenter.build_snapshot(_tavern)
 	var is_open := bool(snap["is_open"])
 	var status_col: Color = snap["status_color"]
+	_sync_counter_hotspots()
 
 	_status_dot.color = status_col
 	_status_badge_label.text = str(snap["status_badge"])
 	_status_badge_label.add_theme_color_override("font_color", status_col)
 
-	_lv_label.text = "Lv.%d" % ledger.level()
+	var rep_stars: int = ledger.reputation_rank()
+	_lv_label.text = ("Lv.5★%d" % rep_stars) if rep_stars > 0 else ("Lv.%d" % ledger.level())
 	_coin_label.text = str(ledger.coins)
 	_cup_label.text = "%d杯" % ledger.served_total
 	_cross_check_label.text = str(snap["cross_check_text"])
 	_cross_check_label.add_theme_color_override("font_color", CREAM if is_open else GOLD)
-	_phase_icon.texture = PixelIcons.tex(PixelIcons.Id.MOON if bool(snap["phase_is_night"]) else PixelIcons.Id.SUN)
+	var hall_weather := _tavern.current_weather()
+	var hall_p_icon := PixelIcons.Id.RAIN if hall_weather == "rain" else (
+		PixelIcons.Id.SPARKLE if (hall_weather == "firefly" and bool(snap["phase_is_night"])) else (
+			PixelIcons.Id.MOON if bool(snap["phase_is_night"]) else PixelIcons.Id.SUN
+		)
+	)
+	_phase_icon.texture = PixelIcons.tex(hall_p_icon)
 	_phase_label.text = str(snap["phase_text"])
+	if _audio_button != null and _audio_icon != null and _audio_label != null:
+		var muted := ledger.is_audio_muted()
+		_audio_icon.texture = PixelIcons.tex(PixelIcons.Id.SOUND_OFF if muted else PixelIcons.Id.SOUND_ON)
+		_audio_label.text = ledger.audio_preset_label()
+		_audio_label.add_theme_color_override("font_color", MUTED if muted else (GOLD if ledger.bgm_enabled else CREAM))
+		TavernTheme.style_button(_audio_button, false, TavernTheme.RIM if muted else TavernTheme.BRASS)
+	if _jukebox_button != null and _jukebox_label != null:
+		var bgm_playing := not ledger.is_audio_muted() and ledger.bgm_enabled
+		_jukebox_label.text = ("♪" + ledger.bgm_track_name()) if bgm_playing else "♪点唱停播"
+		_jukebox_label.add_theme_color_override("font_color", CYAN if bgm_playing else MUTED)
+		TavernTheme.style_button(_jukebox_button, false, CYAN if bgm_playing else TavernTheme.RIM)
 	_wallet.text = "%s Lv.%d %d %d" % [str(snap["status_badge"]), ledger.level(), ledger.coins, ledger.served_total]
 	var lit := int(snap["stamp_lit"])
 	_stamp_title_label.text = str(snap["stamp_title"])
@@ -362,19 +594,25 @@ func _refresh() -> void:
 	)
 	var total_menu := ledger.menu.size()
 	if total_menu == 0:
+		_current_menu_drink_id = ""
 		_menu.text = "-"
 		_menu_title_label.text = "外场酒单：尚未配置"
 		_menu_price_label.text = "0"
 		_menu_next_button.visible = false
+		if _menu_edit_button != null:
+			_menu_edit_button.visible = false
 		_menu_plate.reset_size()
 		return
 
 	_drink_index = posmod(_drink_index, total_menu)
 	var id := ledger.menu[_drink_index]
+	_current_menu_drink_id = id
 	var d_icon := TavernIcon.make("drink", id, 18.0)
 	d_icon.size = Vector2(18, 18)
 	_menu_glass_holder.add_child(d_icon)
 	var d_name := ledger.drink_name(id)
+	if id == ledger.trending_drink_id():
+		d_name += "·◆热搜"
 	var d_price := ledger.list_price(id)
 
 	var menu_caption: String = ""
@@ -391,8 +629,17 @@ func _refresh() -> void:
 	_menu_title_label.add_theme_color_override("font_color", CREAM if is_open else MUTED)
 	_menu_price_label.text = str(d_price)
 	_menu_next_button.visible = total_menu > 1
+	if _menu_edit_button != null:
+		_menu_edit_button.visible = id != TavernCatalog.BASE_DRINK
+		_menu_edit_button.disabled = not _in_hall_mode
 	_menu.text = "%s %d" % [menu_caption, d_price]
 	_menu_plate.reset_size()
+
+
+func _on_menu_edit_pressed() -> void:
+	if not _in_hall_mode or _current_menu_drink_id.is_empty() or _current_menu_drink_id == TavernCatalog.BASE_DRINK:
+		return
+	menu_drink_edit_requested.emit(_current_menu_drink_id)
 
 
 func _next_drink() -> void:
@@ -443,7 +690,7 @@ func _spawn_toast_card(edge: Color) -> PanelContainer:
 	card.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	card.add_theme_stylebox_override("panel", TavernTheme.pixel_frame(TavernTheme.DEEP, edge, 1))
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 5)
+	row.add_theme_constant_override("separation", 4)
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	card.add_child(row)
 	_sales.add_child(card)

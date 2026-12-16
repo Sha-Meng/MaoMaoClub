@@ -171,25 +171,44 @@ class DiegeticSurface extends Panel:
 		WorkbenchArt.px_rect(self, 142.0, size.y - 15.0, 16.0, 4.0, CHALK_CORAL)
 
 
-## 品鉴笺右上角的像素猫爪印章（按分数段呈现招牌红金印、达标青绿印或练习灰褐印）。
+## 品鉴笺右上角的像素猫爪印章（100分呈现烫金双框宗师金印与金箔星火，90-99分呈现招牌红金印，达标青绿印，练习灰褐印）。
 class SommelierStamp extends Control:
 	var score: int = 0
 	var tested: bool = false
 	var min_pass: int = 60
+	var _foil_burst: float = 0.0
 
 	func _init() -> void:
 		size = Vector2(108.0, 74.0)
 		custom_minimum_size = size
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
 		texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		set_process(false)
+
+	func trigger_master_burst() -> void:
+		_foil_burst = 0.68
+		set_process(true)
+		queue_redraw()
+
+	func _process(delta: float) -> void:
+		if _foil_burst > 0.0:
+			_foil_burst = maxf(0.0, _foil_burst - delta)
+			queue_redraw()
+		if _foil_burst <= 0.0:
+			set_process(false)
 
 	func _draw() -> void:
 		var font := TavernTheme.pixel_font()
 		var stamp_col := Color("8c5d4c")
 		var fill_col := Color("f0e0c6")
 		var verdict := "待混合"
+		var is_master := tested and score >= 100
 		if tested:
-			if score >= 90:
+			if is_master:
+				stamp_col = Color("a82422")
+				fill_col = Color("fff3d4")
+				verdict = "宗师金印"
+			elif score >= 90:
 				stamp_col = Color("b63230")
 				fill_col = Color("ffe9d6")
 				verdict = "招牌特优"
@@ -202,15 +221,30 @@ class SommelierStamp extends Control:
 				fill_col = Color("f6e3dc")
 				verdict = "未满%d分" % min_pass
 		var box := Rect2(2.0, 2.0, size.x - 4.0, size.y - 4.0)
+		if is_master:
+			WorkbenchArt.px_rect(self, 0.0, 0.0, size.x, size.y, WorkbenchArt.GOLD)
 		WorkbenchArt.px_rect(self, box.position.x, box.position.y, box.size.x, box.size.y, stamp_col)
 		WorkbenchArt.px_rect(self, box.position.x + 3.0, box.position.y + 3.0, box.size.x - 6.0, box.size.y - 6.0, fill_col)
-		WorkbenchArt.px_rect(self, box.position.x + 5.0, box.position.y + 5.0, box.size.x - 10.0, 1.0, stamp_col)
-		WorkbenchArt.px_rect(self, box.position.x + 5.0, box.end.y - 6.0, box.size.x - 10.0, 1.0, stamp_col)
-		draw_texture_rect(PixelIcons.tex(PixelIcons.Id.CAT), Rect2(8.0, 8.0, 16.0, 16.0), false)
+		WorkbenchArt.px_rect(self, box.position.x + 5.0, box.position.y + 5.0, box.size.x - 10.0, 1.0, WorkbenchArt.BRASS if is_master else stamp_col)
+		WorkbenchArt.px_rect(self, box.position.x + 5.0, box.end.y - 6.0, box.size.x - 10.0, 1.0, WorkbenchArt.BRASS if is_master else stamp_col)
+		if is_master:
+			for c_pt: Vector2 in [Vector2(4.0, 4.0), Vector2(size.x - 7.0, 4.0), Vector2(4.0, size.y - 7.0), Vector2(size.x - 7.0, size.y - 7.0)]:
+				WorkbenchArt.px_rect(self, c_pt.x, c_pt.y, 3.0, 3.0, WorkbenchArt.GOLD)
+		draw_texture_rect(PixelIcons.tex(PixelIcons.Id.STAR if is_master else PixelIcons.Id.CAT), Rect2(8.0, 8.0, 16.0, 16.0), false)
 		draw_string(font, Vector2(26.0, 21.0), verdict, HORIZONTAL_ALIGNMENT_LEFT, 74.0, 12, stamp_col)
 		var score_str := ("%d" % score) if tested else "--"
 		draw_string(font, Vector2(6.0, 52.0), score_str, HORIZONTAL_ALIGNMENT_CENTER, 66.0, 24, stamp_col)
 		draw_string(font, Vector2(68.0, 50.0), "/100", HORIZONTAL_ALIGNMENT_LEFT, 34.0, 12, stamp_col)
+		if is_master and _foil_burst > 0.0:
+			var t := 1.0 - clampf(_foil_burst / 0.68, 0.0, 1.0)
+			var alpha := 1.0 - t * t
+			var center := size * 0.5
+			for i: int in 8:
+				var ang := float(i) * TAU / 8.0 + 0.24
+				var dist := lerpf(32.0, 58.0, t)
+				var sp := (center + Vector2(cos(ang) * dist * 1.15, sin(ang) * dist * 0.82)).round()
+				var col := Color(WorkbenchArt.GOLD if i % 2 == 0 else WorkbenchArt.BRASS_LIGHT, alpha)
+				WorkbenchArt.star(self, sp, 3.0 if i % 2 == 0 else 2.0, col)
 
 
 ## 黑板上的 10 席酒单容量像素格条。
@@ -256,6 +290,71 @@ class PixelAppealBar extends Control:
 			var col := Color("c96a28") if primary else INK_GREEN
 			WorkbenchArt.px_rect(self, 2.0, 3.0, fill_w, 8.0, col)
 			WorkbenchArt.px_rect(self, 2.0, 3.0, fill_w, 2.0, col.lightened(0.22))
+
+
+## 酒款四维风味像素格条（烈度·酸度·甜润·冰爽，直接映射真实配比份数）。
+class PixelFlavorStrip extends Control:
+	var profile: Dictionary = {}
+
+	func _init(p_profile: Dictionary = {}, p_width: float = 354.0) -> void:
+		profile = p_profile.duplicate()
+		size = Vector2(p_width, 20.0)
+		custom_minimum_size = size
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+
+	func _draw() -> void:
+		var font := TavernTheme.pixel_font()
+		WorkbenchArt.px_rect(self, 0.0, 0.0, size.x, size.y, Color("c7ab82"))
+		WorkbenchArt.px_rect(self, 1.0, 1.0, size.x - 2.0, size.y - 2.0, Color("f8edd6"))
+		var axes: Array[Dictionary] = [
+			{"name": "烈", "val": int(profile.get("spirit", 3)), "cap": int(profile.get("spirit_max", 4)), "col": Color("c46522")},
+			{"name": "酸", "val": int(profile.get("sour", 1)), "cap": int(profile.get("sour_max", 4)), "col": Color("9e871b")},
+			{"name": "甜", "val": int(profile.get("sweet", 1)), "cap": int(profile.get("sweet_max", 4)), "col": Color("b8444b")},
+			{"name": "冰", "val": int(profile.get("chill", 2)), "cap": int(profile.get("chill_max", 3)), "col": Color("2b7a78")},
+		]
+		var tag_str := str(profile.get("tag", ""))
+		var reserve_tag := 62.0 if (size.x >= 420.0 and not tag_str.is_empty()) else 0.0
+		var cell_w := floorf((size.x - 10.0 - reserve_tag) / 4.0)
+		for i: int in 4:
+			var ax: Dictionary = axes[i]
+			var bx := 6.0 + float(i) * cell_w
+			var col: Color = ax["col"] as Color
+			draw_string(font, Vector2(bx, 15.0), str(ax["name"]), HORIZONTAL_ALIGNMENT_LEFT, 16.0, 12, INK_DARK)
+			var cap := maxi(1, int(ax["cap"]))
+			var val := clampi(int(ax["val"]), 0, cap)
+			var pip_x := bx + 16.0
+			var pip_w := clampf(floorf((cell_w - 22.0 - float(cap - 1) * 2.0) / float(cap)), 7.0, 14.0)
+			for p_i: int in cap:
+				var px := pip_x + float(p_i) * (pip_w + 2.0)
+				WorkbenchArt.px_rect(self, px, 5.0, pip_w, 10.0, Color("8a6f4e"))
+				if p_i < val:
+					WorkbenchArt.px_rect(self, px + 1.0, 6.0, pip_w - 2.0, 8.0, col)
+					WorkbenchArt.px_rect(self, px + 1.0, 6.0, pip_w - 2.0, 2.0, col.lightened(0.26))
+				else:
+					WorkbenchArt.px_rect(self, px + 1.0, 6.0, pip_w - 2.0, 8.0, Color("e6d6b8"))
+		if reserve_tag > 0.0:
+			draw_string(font, Vector2(size.x - reserve_tag, 15.0), tag_str, HORIZONTAL_ALIGNMENT_RIGHT, reserve_tag - 6.0, 12, INK_GREEN)
+
+
+## 100 分完美定稿配方在图鉴中的烫金「宗师」像素朱印微章。
+class MasterMiniSeal extends Control:
+	var compact: bool = false
+
+	func _init(p_compact: bool = false) -> void:
+		compact = p_compact
+		size = Vector2(18.0, 18.0) if compact else Vector2(44.0, 20.0)
+		custom_minimum_size = size
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+
+	func _draw() -> void:
+		var font := TavernTheme.pixel_font()
+		WorkbenchArt.px_rect(self, 0.0, 0.0, size.x, size.y, WorkbenchArt.GOLD)
+		WorkbenchArt.px_rect(self, 1.0, 1.0, size.x - 2.0, size.y - 2.0, Color("a82422"))
+		WorkbenchArt.px_rect(self, 2.0, 2.0, size.x - 4.0, size.y - 4.0, Color("fff3d4"))
+		var txt := "宗" if compact else "宗师印"
+		draw_string(font, Vector2(0.0, 14.0 if compact else 15.0), txt, HORIZONTAL_ALIGNMENT_CENTER, size.x, 12, Color("a82422"))
 
 
 ## 黑板空席位的粉笔虚线框 StyleBox。

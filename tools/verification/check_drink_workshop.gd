@@ -784,23 +784,29 @@ func _run() -> void:
 	await process_frame
 	await process_frame
 
-	# 9A2-v5. 全点击无拖拽调酒闭环 + 手动控时停手技巧验证（早停扣分、金星满分、晚停过混扣分，绝无自动满分）
+	# 9A2-v5. 全点击无拖拽调酒闭环（含同瓶再次单击直接入壶、改点他瓶安全换量、点量酒器/调酒壶转倒） + 手动控时停手技巧验证
 	bench.select_project("pine_lager")
 	await process_frame
 	var spoon: Vector2 = bench.stage.item_center(&"bar_spoon")
 	_click(gin)
-	_click(jigger)
+	_expect(bench.stage.is_jigger_filled() and bench.trial.doses == [0, 0, 0, 0], "首次单击基酒瓶应先量入量酒器")
+	_click(gin)
+	_expect(not bench.stage.is_jigger_filled() and bench.trial.doses == [1, 0, 0, 0], "量酒器已装同种基酒时再次单击该酒瓶应注入调酒壶")
 	_click(gin)
 	_click(jigger)
 	_click(gin)
 	_click(shaker)
-	_click(lemon)
-	_click(jigger)
+	# 先误点一次糖浆再改点柠檬汁：验证改点不同酒瓶只安全替换量酒器而不误入壶，随后再点柠檬汁入壶
 	_click(syrup)
-	_click(jigger)
+	_click(lemon)
+	_expect(bench.stage.is_jigger_filled() and bench.trial.doses == [3, 0, 0, 0], "改点另一液体瓶应仅安全替换量酒器内容")
+	_click(lemon)
+	_expect(not bench.stage.is_jigger_filled() and bench.trial.doses == [3, 1, 0, 0], "再次单击柠檬汁瓶未能将已量取的柠檬汁转倒入壶")
+	_click(syrup)
+	_click(syrup)
 	_click(ice)
 	_click(ice)
-	_expect(bench.trial.doses == [3, 1, 1, 2] and bench.stage.are_target_ingredients_met(), "全点击投料（含单击冰桶加冰与单击调酒壶接量酒器）未集齐松香拉格配比: " + str(bench.trial.doses))
+	_expect(bench.trial.doses == [3, 1, 1, 2] and bench.stage.are_target_ingredients_met(), "全点击投料（含同瓶连点入壶、单击冰桶加冰与单击调酒壶接量酒器）未集齐松香拉格配比: " + str(bench.trial.doses))
 
 	# 复现实机阻断场景：单击长柄吧勺持续搅拌到过头（meter=100 自动停手得 55 分）-> 点酒杯自动滤酒期间不催点铃 -> 自动开笺瞬间防误关 -> 后台连续成交入账零报错 -> 留底继续微调复测
 	_click(spoon)
@@ -1028,6 +1034,148 @@ func _run() -> void:
 	await process_frame
 	_expect("goji_tonic" in ledger.menu and ledger.menu.size() == TavernCatalog.MENU_LIMIT, "腾位后上架新品失败")
 
+	# 10B. 内外场精酿星级（★1–★3）、累计销量、四维风味图谱与 100 分宗师金印收集核验
+	var pine_prof := DrinkTrial.flavor_profile("pine_lager")
+	var amber_prof := DrinkTrial.flavor_profile("sunset_amber")
+	_expect(int(pine_prof["spirit"]) == 3 and int(pine_prof["sour"]) == 1 and int(pine_prof["sweet"]) == 1 and int(pine_prof["chill"]) == 2,
+		"松香拉格四维风味图谱未对齐权威目标配比: %s" % [pine_prof])
+	_expect(int(amber_prof["spirit"]) == 4 and int(amber_prof["sour"]) == 0 and str(amber_prof["tag"]) == "醇烈厚韵",
+		"落日琥珀四维风味图谱与风味标签异常: %s" % [amber_prof])
+	ledger.infusions["pine_lager"] = 2
+	ledger.drink_sales["pine_lager"] = 14
+	bench.open_menu()
+	await process_frame
+	_expect(bench._menu_drink_origin_tag("pine_lager").contains("★2"), "粉笔黑板酒单未直显已精酿酒款星级")
+	bench.select_project("pine_lager")
+	bench.open_ticket()
+	await process_frame
+	var ticket_f_strip := bench.find_child("TicketFlavorStrip", true, false) as WorkbenchOverlays.PixelFlavorStrip
+	_expect(ticket_f_strip != null and int(ticket_f_strip.profile.get("spirit", -1)) == 3, "铁夹便签未挂载四维像素风味图谱")
+	bench.open_book()
+	await process_frame
+	_expect(ledger.mastered_recipe_count() >= 3 and bench._book_summary.text.contains("宗师%d印" % ledger.mastered_recipe_count()),
+		"研发图鉴顶栏未汇总100分宗师金印数: " + bench._book_summary.text)
+	_expect(bench._book_summary.text.contains("精酿2★"), "研发图鉴顶栏未汇总精酿总星数: " + bench._book_summary.text)
+	_expect(bench.find_child("RowMasterSeal_pine_lager", true, false) != null and bench.find_child("BookMasterSeal", true, false) != null,
+		"100分完美定稿配方在图鉴目录或详情页未加盖烫金宗师微章")
+	var book_f_strip := bench.find_child("BookFlavorStrip", true, false) as WorkbenchOverlays.PixelFlavorStrip
+	_expect(book_f_strip != null and int(book_f_strip.profile.get("chill", -1)) == 2, "研发图鉴右页未挂载四维像素风味图谱")
+	var detail_found_star := false
+	for d_lbl_node: Node in bench._book_detail_holder.find_children("*", "Label", true, false):
+		var dtxt := (d_lbl_node as Label).text
+		if dtxt.contains("精酿2星") and dtxt.contains("售 14 杯"):
+			detail_found_star = true
+		if dtxt.contains("当前标价"):
+			_expect(dtxt.contains("%d金" % ledger.list_price("pine_lager")), "图鉴右页未计入精酿2星标价加成: " + dtxt)
+	_expect(detail_found_star, "图鉴右页未同步显示精酿2星与累计销量")
+	var trend_id := ledger.trending_drink_id()
+	_expect(not trend_id.is_empty() and trend_id != TavernCatalog.BASE_DRINK and TavernCatalog.DRINKS.has(trend_id),
+		"街坊热搜推荐酒款 ID 非法: " + trend_id)
+	var next_unm_btn := bench.find_child("BookNextUnmastered", true, false) as Button
+	_expect(next_unm_btn != null and not next_unm_btn.disabled and next_unm_btn.text.begins_with("下一杯冲宗师："),
+		"图鉴右页缺少下一杯冲宗师快捷导引按钮")
+	var focus_before_jump := bench._book_focus_id
+	if next_unm_btn != null:
+		next_unm_btn.pressed.emit()
+	await process_frame
+	_expect(bench._book_focus_id != focus_before_jump and ledger.rating(bench._book_focus_id) < 100,
+		"点击下一杯冲宗师未跳转至未满 100 分的配方: %s -> %s" % [focus_before_jump, bench._book_focus_id])
+	var full_master_prog := TavernProgress.new()
+	for did_m: String in TavernCatalog.DRINK_ORDER:
+		if did_m == TavernCatalog.BASE_DRINK:
+			continue
+		if not full_master_prog.recipes.has(did_m):
+			full_master_prog.recipes.append(did_m)
+		full_master_prog.formulas[did_m] = {"quality": 100, "garnish": 0}
+	_expect(full_master_prog.next_unmastered_drink_id("pine_lager") == "", "20款调酒配方全满100分后 next_unmastered_drink_id 应返回空串")
+	var book_tab0 := bench.find_child("BookTab_0", true, false) as Button
+	var book_tab1 := bench.find_child("BookTab_1", true, false) as Button
+	var book_tab2 := bench.find_child("BookTab_2", true, false) as Button
+	_expect(book_tab0 != null and book_tab0.text.contains("/20") and book_tab1 != null and book_tab1.text.contains("10/10") and book_tab2 != null and book_tab2.text.contains("/10"),
+		"研发图鉴分类筛选页签未实时显示各分类已录数量")
+	# M28: 图鉴手账右页一键上下架切换与满10款一键跳粉笔黑板校验
+	bench._set_book_focus("moonlit_meow")
+	await process_frame
+	var b_menu_jump := bench.find_child("BookMenuToggle", true, false) as Button
+	_expect(b_menu_jump != null and b_menu_jump.text == "去酒单腾位 →", "菜单满10款时未上架已录酒款在图鉴右页未显示去酒单腾位: " + (b_menu_jump.text if b_menu_jump != null else "null"))
+	if b_menu_jump != null:
+		b_menu_jump.pressed.emit()
+	await process_frame
+	_expect(bench.active_overlay_name() == &"menu", "点击图鉴右页去酒单腾位未切换至粉笔黑板今日酒单")
+	bench.open_book()
+	bench._set_book_focus("goji_tonic")
+	await process_frame
+	var b_unlist_btn := bench.find_child("BookMenuToggle", true, false) as Button
+	_expect(b_unlist_btn != null and not b_unlist_btn.disabled and b_unlist_btn.text == "从酒单下架", "在售已录酒款在图鉴右页未提供从酒单下架按钮")
+	if b_unlist_btn != null:
+		b_unlist_btn.pressed.emit()
+	await process_frame
+	_expect("goji_tonic" not in ledger.menu and ledger.menu.size() == TavernCatalog.MENU_LIMIT - 1, "图鉴右页一键从酒单下架未生效")
+	var b_relist_btn := bench.find_child("BookMenuToggle", true, false) as Button
+	_expect(b_relist_btn != null and not b_relist_btn.disabled and b_relist_btn.text == "一键上架", "腾出空位后图鉴右页未切换为一键上架")
+	if b_relist_btn != null:
+		b_relist_btn.pressed.emit()
+	await process_frame
+	_expect("goji_tonic" in ledger.menu and ledger.menu.size() == TavernCatalog.MENU_LIMIT, "图鉴右页一键上架未生效")
+	# M38: 图鉴右页「按记录备料」一键装填历史最佳剂量并保持开壶可微调态校验
+	var b_load_best := bench.find_child("BookLoadBest", true, false) as Button
+	_expect(b_load_best != null and not b_load_best.disabled and b_load_best.text == "按记录备料", "已录配方在图鉴右页缺少按记录备料按钮")
+	if b_load_best != null:
+		b_load_best.pressed.emit()
+	await process_frame
+	_expect(bench.active_overlay_name() == &"none" and bench.trial.drink_id() == "goji_tonic" and bench.trial.doses == [2, 3, 0, 2] and not bench.stage.is_sealed() and bench.stage.can_undo(),
+		"图鉴右页按记录备料未能将枸杞养生啤最佳配比装入开壶可撤回态: %s" % [bench.trial.doses])
+	bench.select_project("pine_lager")
+	bench.stage.reset_workbench(false)
+	await process_frame
+	# M34: 粉笔黑板今日酒单「智能配单」按钮与 100 分宗师标签校验
+	bench.open_menu()
+	await process_frame
+	_expect(bench._menu_drink_origin_tag("pine_lager").contains("100分宗师") and bench._menu_drink_origin_tag("camp_ale") == "开张自带",
+		"粉笔黑板未为满分酒款显示 100分宗师 或改动了开张自带标签: " + bench._menu_drink_origin_tag("pine_lager"))
+	var ws_smart_btn := bench.find_child("WorkshopSmartMenu", true, false) as Button
+	_expect(ws_smart_btn != null and not ws_smart_btn.disabled, "粉笔黑板顶栏缺少智能配单按钮")
+	if ws_smart_btn != null:
+		ws_smart_btn.pressed.emit()
+	await process_frame
+	_expect("camp_ale" not in ledger.menu and "goji_tonic" in ledger.menu and "pine_lager" in ledger.menu and "golden_tide" in ledger.menu,
+		"粉笔黑板智能配单未保留高价值代表款或未剔除营地麦酒: %s" % [ledger.menu])
+	_expect(bench._menu_rule_hint.text.contains("分层精选"), "粉笔黑板智能配单后未刷新提示文案: " + bench._menu_rule_hint.text)
+	_expect(bench._menu_active_header.text.contains("种风味") and bench._menu_active_header.text.contains("宗师"),
+		"粉笔黑板在售标题未汇总宗师印与风味种类: " + bench._menu_active_header.text)
+	bench.close_overlay()
+	await process_frame
+	# M43: 调酒工作台 PC 快捷热键（B 图鉴 / M 酒单 / T 便签 / H 试饮官贴士）及品鉴命名框避让校验
+	_expect(bench.handle_workshop_hotkey(KEY_B) and bench.active_overlay_name() == &"book", "热键 B 未能展开研发图鉴")
+	_expect(bench.handle_workshop_hotkey(KEY_M) and bench.active_overlay_name() == &"menu", "热键 M 未能切换至粉笔今日酒单")
+	_expect(bench.handle_workshop_hotkey(KEY_T) and bench.active_overlay_name() == &"ticket", "热键 T 未能切换至目标便签")
+	_expect(bench.handle_workshop_hotkey(KEY_T) and bench.active_overlay_name() == &"none", "再次按热键 T 未能收起目标便签")
+	_expect(bench.handle_workshop_hotkey(KEY_H) and bench.stage.last_coach_tip().contains("试饮官"), "静息态热键 H 未唤起试饮官贴士")
+	bench.stage.clear_badges()
+	bench.stage.load_formula_to_workbench([3, 1, 1, 2], 0, 0, ledger.garnish("pine_lager"))
+	bench.trial.strength = bench.trial.goal()
+	bench.stage.cup_poured = true
+	bench.open_tasting()
+	await process_frame
+	var star_preview := bench.preview_business_metrics()
+	_expect(int(star_preview["price"]) == ledger.list_price("pine_lager"), "品鉴笺预计标价未计入精酿2星加成")
+	_expect(is_equal_approx(float(star_preview["primary_attraction"]), ledger.attraction("pine_lager", int(star_preview["primary_tier"]))), "品鉴笺预计吸引率未计入精酿2星加成")
+	_expect(bench._taste_compare.text.contains("精酿★2") and bench._taste_stamp._foil_burst > 0.0, "品鉴笺未显示精酿星级或未触发100分宗师金印星火")
+	# M49: 品鉴笺已定稿/已存状态下「下一杯：XXX →」一键连调直通车核验
+	var taste_next_btn := bench.find_child("TasteNextDrink", true, false) as Button
+	_expect(taste_next_btn != null and taste_next_btn.visible and taste_next_btn.text.begins_with("下一杯："),
+		"已定稿酒款在品鉴笺未展示一键连调下一杯按钮")
+	if taste_next_btn != null:
+		taste_next_btn.pressed.emit()
+	await process_frame
+	_expect(bench.active_overlay_name() == &"none" and bench.trial.drink_id() != "pine_lager" and ledger.rating(bench.trial.drink_id()) < 100,
+		"点击品鉴笺下一杯连调按钮未收起品鉴笺或未切换至下一款待冲刺酒款: " + bench.trial.drink_id())
+	bench.select_project("pine_lager")
+	bench.stage.load_formula_to_workbench([3, 1, 1, 2], 0, 0, ledger.garnish("pine_lager"))
+	bench.trial.strength = bench.trial.goal()
+	bench.stage.cup_poured = true
+	await process_frame
+
 	# 11. 四级 Esc 层级验证：命名框失焦 -> 关闭弹层 -> 取消手中拖拽 -> 静息关闭窗口
 	bench.open_tasting()
 	await process_frame
@@ -1044,6 +1192,26 @@ func _run() -> void:
 	# 老玩家重进无新手小手打扰核验 + 三级 Esc 取消拖拽 + 四级 Esc 关窗
 	_expect(not bench.stage.is_novice_guide_active(), "已有定稿记录的老玩家仍显示新手手势引导")
 	await _snap_frame("18_veteran_clean_workbench")
+
+	# M19: 试饮官三花多阶段实时工序贴士与窗外动态天气同步校验
+	ledger.set_weather_mode(TavernProgress.WEATHER_RAIN)
+	_expect(bench.stage.current_weather_id() == "rain", "调酒工作台窗外未同步微雨天气模式")
+	bench.stage.queue_redraw()
+	await process_frame
+	ledger.set_weather_mode(TavernProgress.WEATHER_FIREFLY)
+	_expect(bench.stage.current_weather_id() == "firefly", "调酒工作台窗外未同步萤火天气模式")
+	ledger.set_weather_mode(TavernProgress.WEATHER_AUTO)
+	bench.select_project("pine_lager")
+	_click(bench.stage.item_center(&"calico_cat"))
+	await process_frame
+	_expect(bench.stage.last_coach_tip().contains("试饮官") and bench.stage.last_coach_tip().contains("松香拉格"),
+		"点击试饮官三花未给出当前目标酒款的缺量工序贴士: " + bench.stage.last_coach_tip())
+	bench.stage.load_formula_to_workbench([1, 0, 0, 0], 2, 0, 0, false, "pine_lager")
+	_expect(bench.stage.calico_coach_tip().contains("误投") and bench.stage.calico_coach_tip().contains("月光金酒"),
+		"误投基酒时试饮官贴士未准确提示换回目标基酒: " + bench.stage.calico_coach_tip())
+	bench.stage.reset_workbench(false)
+	bench.stage.clear_badges()
+	await process_frame
 	_button(whiskey, true)
 	_move(whiskey + Vector2(36.0, 20.0), MOUSE_BUTTON_MASK_LEFT, Vector2(36.0, 20.0))
 	_expect(bench.stage.has_active_gesture(), "拖拽手势未激活")

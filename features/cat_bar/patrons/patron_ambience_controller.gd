@@ -20,6 +20,7 @@ var activity := PatronActivitySystem.new()
 var _seat_positions: Dictionary[StringName, Vector2] = {}
 var _business_open: bool = true
 var _ui_suspended: bool = false
+var _menu_colors: Array[Color] = [Color("e0a43a")]
 
 
 func _ready() -> void:
@@ -77,6 +78,7 @@ func spawn_now() -> PatronAmbienceActor:
 	var prototype := _prototypes[_rng.randi_range(0, _prototypes.size() - 1)]
 	var actor := _obtain_actor()
 	actor.activate(visitor_id, prototype, seat_id, _seat_positions[seat_id], config.stay_seconds)
+	actor.set_drink_color(_color_for_visitor(visitor_id))
 	_active.append(actor)
 	patron_entered.emit(visitor_id, prototype.patron_id, seat_id)
 	return actor
@@ -85,6 +87,17 @@ func spawn_now() -> PatronAmbienceActor:
 func set_suspended(value: bool) -> void:
 	_ui_suspended = value
 	activity.set_suspended(_ui_suspended or not _business_open)
+
+
+func trigger_cheers(gold_bonus: bool = false) -> int:
+	if not _business_open:
+		return 0
+	var count := 0
+	for actor: PatronAmbienceActor in _active:
+		actor.trigger_cheer(gold_bonus)
+		if actor.is_cheering():
+			count += 1
+	return count
 
 
 func set_business_open(value: bool) -> void:
@@ -99,6 +112,22 @@ func set_business_open(value: bool) -> void:
 
 func is_business_open() -> bool:
 	return _business_open
+
+
+func set_menu_colors(colors: Array[Color]) -> void:
+	_menu_colors = colors.duplicate() if not colors.is_empty() else [Color("e0a43a")]
+	for actor: PatronAmbienceActor in _active:
+		actor.set_drink_color(_color_for_visitor(actor.visitor_id))
+
+
+func get_menu_colors() -> Array[Color]:
+	return _menu_colors.duplicate()
+
+
+func _color_for_visitor(vid: int) -> Color:
+	if _menu_colors.is_empty():
+		return Color("e0a43a")
+	return _menu_colors[posmod(vid - 1, _menu_colors.size())]
 
 
 func active_count() -> int:

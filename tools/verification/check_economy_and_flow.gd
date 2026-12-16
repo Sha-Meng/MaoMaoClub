@@ -20,8 +20,9 @@ func _initialize() -> void:
 	_check_quality_garnish_menu_and_day_night()
 	_check_service_flow_overlap_and_ultrawide_gait()
 	_check_ambient_dialogue_and_notice_integrity()
+	_check_idle_infusion_cat_growth_and_decoupled_tips()
 	if _failures.is_empty():
-		print("通过：边界旧档与自选外观保留、同种子三屏宽标准/普通五级窗口与经济随机零漂移、品质/三杯饰/菜单反例、昼夜单客掉率与总产区分、同物种防叠、超宽屏恒速步态及状态自洽生活化对白。")
+		print("通过：边界旧档与自选外观保留、同种子三屏宽标准/普通五级窗口、精酿升星与余料安全自动精酿、待机猫历练与20猫三层协同、繁荣度解耦小费、品质/三杯饰/菜单反例、昼夜单客掉率与总产区分、同物种防叠及状态自洽对白。")
 	for failure: String in _failures:
 		push_error("经济与动线回归失败: " + failure)
 	quit(0 if _failures.is_empty() else 1)
@@ -188,13 +189,13 @@ func _check_cross_width_standard_and_ordinary_pacing() -> void:
 		_expect(ord_minutes.front() >= 18.0 and ord_minutes.back() <= 30.0,
 			"宽度 %d 普通 70Q 五种子越出 18–30 分钟原窗口: %.2f~%.2f" % [int(width), ord_minutes.front(), ord_minutes.back()])
 		if is_equal_approx(width, 1280.0):
-			_expect(absf(std_minutes[2] - 21.50) < 0.02 and absf(fifths[2] - 72.4) < 0.2,
+			_expect(absf(std_minutes[2] - 21.92) < 0.02 and absf(fifths[2] - 72.4) < 0.2,
 				"1280 宽度已锁定经济随机结果发生漂移: std_med=%.2f t5_med=%.1f" % [std_minutes[2], fifths[2]])
 		elif is_equal_approx(width, 1920.0):
-			_expect(absf(std_minutes[2] - 19.67) < 0.02 and absf(fifths[2] - 73.8) < 0.25,
+			_expect(absf(std_minutes[2] - 19.58) < 0.02 and absf(fifths[2] - 73.8) < 0.25,
 				"1920 宽度已锁定经济随机结果发生漂移: std_med=%.2f t5_med=%.1f" % [std_minutes[2], fifths[2]])
 		elif is_equal_approx(width, 4096.0):
-			_expect(absf(std_minutes[2] - 21.33) < 0.02 and absf(fifths[2] - 83.8) < 0.35,
+			_expect(absf(std_minutes[2] - 20.92) < 0.02 and absf(fifths[2] - 83.8) < 0.35,
 				"4096 宽度已锁定经济随机结果发生漂移: std_med=%.2f t5_med=%.1f" % [std_minutes[2], fifths[2]])
 
 	var min_t5: float = minf(t5_medians[0], minf(t5_medians[1], t5_medians[2]))
@@ -622,3 +623,85 @@ func _check_ambient_dialogue_and_notice_integrity() -> void:
 				active_seen[wp.speech] = true
 	_expect(consecutive_dups == 0 and simultaneous_dups == 0,
 		"同物种对白出现连续复读或同屏重句: consecutive=%d simultaneous=%d" % [consecutive_dups, simultaneous_dups])
+
+
+## 6. 验证酒水精酿升星(★1–★3)、余料安全自动精酿、待机猫挂机历练、20猫三层梯队协同与繁荣度自动解耦餐桌小费。
+func _check_idle_infusion_cat_growth_and_decoupled_tips() -> void:
+	# 6A. 手动精酿升星（零成本酒与材料酒）+ 价格/吸引力加成 + 存档往返
+	var p := TavernProgress.new()
+	var base_ale_price: int = p.list_price("camp_ale")
+	var base_ale_appeal: float = p.attraction("camp_ale", 0)
+	_expect(not p.can_infuse("camp_ale"), "无松木皮时不应允许精酿营地麦酒")
+	p.add_material("pine_bark", 15)
+	_expect(p.infuse_drink("camp_ale") and p.infusion_stars("camp_ale") == 1, "营地麦酒升 1 星失败")
+	_expect(p.list_price("camp_ale") > base_ale_price and p.attraction("camp_ale", 0) > base_ale_appeal, "精酿 1 星未提升售价或吸引率")
+	_expect(p.infuse_drink("camp_ale") and p.infuse_drink("camp_ale") and p.infusion_stars("camp_ale") == 3, "营地麦酒升至满星 3 星失败")
+	_expect(not p.can_infuse("camp_ale") and not p.infuse_drink("camp_ale"), "满星 3 星后不应允许继续精酿")
+	_expect(int(p.materials["pine_bark"]) == 0, "营地麦酒 3+5+7=15 松木皮扣减不精确")
+
+	# 6B. 自动精酿安全预留：绝不侵占未解锁配方的研发总预留量，超出后自动升星
+	var auto_sim := TavernSimulation.new(2026, TavernLayout.DEFAULT_LEVEL, 1920.0)
+	var reserve: Dictionary = auto_sim.progress.reserved_materials_for_locked_recipes()
+	var need_pine: int = int(reserve["pine_bark"])
+	_expect(need_pine > 0, "未解锁配方松木皮总预留应大于 0")
+	auto_sim.progress.add_material("pine_bark", need_pine + 2) # 距 1 星成本 3 还差 1 份富余
+	auto_sim.set_auto_infuse(true)
+	_expect(auto_sim.progress.infusion_stars("camp_ale") == 0 and int(auto_sim.progress.materials["pine_bark"]) == need_pine + 2,
+		"余料未超出未研发总预留时自动精酿不应抢料")
+	auto_sim.progress.add_material("pine_bark", 1)
+	auto_sim._maybe_auto_infuse()
+	_expect(auto_sim.progress.infusion_stars("camp_ale") == 1 and int(auto_sim.progress.materials["pine_bark"]) == need_pine,
+		"余料超出未研发总预留后自动精酿未生效或侵占了预留库存")
+	var snap := auto_sim.to_snapshot()
+	var restored_sim := TavernSimulation.new(2026, TavernLayout.DEFAULT_LEVEL, 1920.0)
+	restored_sim.restore(snap)
+	_expect(restored_sim.progress.infusion_stars("camp_ale") == 1 and restored_sim.progress.auto_infuse,
+		"精酿星级或自动精酿开关读档丢失")
+
+	# 6C. 待机猫挂机历练升级 + 20 只猫三层协同边际递增 + 抽卡封顶 340
+	_expect(TavernCatalog.gacha_cost(0) == 60 and TavernCatalog.gacha_cost(20) == TavernCatalog.GACHA_MAX_COST and TavernCatalog.GACHA_MAX_COST == 340,
+		"抽卡费用曲线或 340 上限异常")
+	var idle_cat_sim := TavernSimulation.new(17, TavernLayout.DEFAULT_LEVEL, 1920.0)
+	var manager_cat: TavernCat = idle_cat_sim.progress.cats[0]
+	_expect(manager_cat.station.is_empty() and manager_cat.level() == 1, "初始店长猫应处于街面待机 1 级")
+	var target_idle_sales: int = 8 * TavernCatalog.IDLE_SALES_PER_CAT_WORK
+	while idle_cat_sim.progress.served_total < target_idle_sales and idle_cat_sim.clock < 600.0:
+		idle_cat_sim.advance(1.0)
+	_expect(manager_cat.works >= 8 and manager_cat.level() >= 2, "待机迎宾猫在 %d 单成交后未能自动历练升至 Lv.2+" % target_idle_sales)
+
+	var roster_sim := TavernSimulation.new(101, TavernLayout.DEFAULT_LEVEL, 1920.0)
+	var prev_tip: float = roster_sim.hospitality_tip_rate()
+	var prev_morale: float = roster_sim.club_morale_bonus()
+	for idx: int in range(17):
+		var c := TavernCat.from_data({"uid": 20 + idx, "name": "后援%d" % idx, "body": "manager", "tint": idx % 6, "rarity": 1, "craft": 1.0, "tidy": 1.0, "charm": 1.4})
+		roster_sim.progress.cats.append(c)
+		roster_sim._add_cat_person(c, roster_sim.layout.cat_spot_x(idx))
+		var now_tip: float = roster_sim.hospitality_tip_rate()
+		var now_morale: float = roster_sim.club_morale_bonus()
+		if idx >= 3:
+			_expect(now_tip > prev_tip, "第 %d 只待机猫未继续提升伴坐小费率: %.4f -> %.4f" % [idx + 2, prev_tip, now_tip])
+		_expect(now_morale >= prev_morale, "后援士气加成不应回退")
+		prev_tip = now_tip
+		prev_morale = now_morale
+	_expect(is_equal_approx(roster_sim.charm_bonus(), TavernCatalog.CHARM_APPEAL_CAP) and roster_sim.club_morale_bonus() > 0.12,
+		"满编猫团魅力或士气加成未达预期区间")
+
+	# 6D. 繁荣度餐桌小费与外观解耦：保留 0 档初始外观也能领到高繁荣度餐桌小费
+	var tip_sim := TavernSimulation.new(42, TavernLayout.DEFAULT_LEVEL, 1920.0)
+	tip_sim.auto_spawn = false
+	tip_sim.unassign_cat(tip_sim.progress.cats[0].uid)
+	# 将唯一的待机猫元宝也暂时放到 clean_0（替换小满并把多余待机魅力清零，或直接验证总小费）
+	for dec_id: String in ["camp_flags", "barrel", "lantern"]:
+		tip_sim.progress.decor_owned.append(dec_id)
+		tip_sim.layout.place_decor(dec_id)
+	tip_sim._refresh_prosperity()
+	_expect(tip_sim.progress.prosperity_level() >= 1, "测试装饰繁荣度应达 1 级(>=25)")
+	for set_id: String in tip_sim.layout.set_ids():
+		tip_sim.layout.sets[set_id]["look"] = 0
+	var tips_received: Array[int] = []
+	tip_sim.tip_earned.connect(func(c: int, _pos: Vector2) -> void: tips_received.append(c))
+	var diner_g: TavernPerson = tip_sim.spawn_passerby("customer_fox")
+	diner_g.price = 50
+	_expect(tip_sim.admit(diner_g).is_empty(), "小费解耦测试顾客进店失败")
+	tip_sim._pay_tip(diner_g)
+	_expect(not tips_received.is_empty() and tips_received[0] >= 3, "餐桌保持 0 档外观时未自动享受繁荣度 1 级(+6%%)环境小费")

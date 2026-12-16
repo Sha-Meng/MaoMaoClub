@@ -75,6 +75,7 @@ class FloatBadge extends RefCounted:
 var trial: DrinkTrial
 var progress: TavernProgress
 var sfx: WorkbenchSfx
+var weather_source: Callable = Callable()
 var backdrop_override: Texture2D = null: set = set_backdrop_override
 var overlay_blocked: bool = false
 var meter: float = 0.0
@@ -131,9 +132,11 @@ var _pour_fx_bottle_idx: int = -1
 
 var _serve_pour_clock: float = -1.0
 var _auto_taste_clock: float = -1.0
+var _ice_ripple_clock: float = -1.0
 var _bell_ring_wave: float = 0.0
 var _cat_emote_clock: float = -1.0
 var _cat_emote_text: String = "♪"
+var _last_coach_tip: String = ""
 
 var _drops: Array[SplashDrop] = []
 var _badges: Array[FloatBadge] = []
@@ -362,6 +365,7 @@ func reset_workbench(play_rinse_sfx: bool = false) -> void:
 	_serve_pour_clock = -1.0
 	_auto_taste_clock = -1.0
 	_pour_fx_clock = -1.0
+	_ice_ripple_clock = -1.0
 	_badges.clear()
 	if trial != null:
 		trial.clear_cup()
@@ -517,6 +521,64 @@ func clear_badges() -> void:
 
 func active_badge_count() -> int:
 	return _badges.size()
+
+
+func current_weather_id() -> String:
+	if weather_source.is_valid():
+		var w := str(weather_source.call())
+		if not w.is_empty():
+			return w
+	if progress != null:
+		if progress.weather_mode == TavernProgress.WEATHER_RAIN:
+			return "rain"
+		if progress.weather_mode == TavernProgress.WEATHER_FIREFLY:
+			return "firefly"
+	return "clear"
+
+
+func last_coach_tip() -> String:
+	return _last_coach_tip
+
+
+func trigger_calico_coach() -> String:
+	if sfx != null:
+		sfx.play(&"pop", 1.35)
+	show_cat_reaction("喵★" if (cup_poured and trial != null and trial.quality() == 100) else "喵♪")
+	_last_coach_tip = calico_coach_tip()
+	_push_badge(_last_coach_tip, Vector2(740.0, 198.0), WorkbenchArt.GOLD)
+	return _last_coach_tip
+
+
+func calico_coach_tip() -> String:
+	if trial == null:
+		return "试饮官：喵~任选后排基酒打底即可开始试调"
+	if has_wrong_spirit_error():
+		return "试饮官：喵呜！基酒误投啦，点「退1份」或冲洗换用%s" % DrinkTrial.SPIRITS[int(trial.target()[0])]
+	if has_wrong_method_error():
+		var m_word := "开口吧勺搅拌" if int(trial.target()[5]) == 0 else "扣盖摇壶摇和"
+		return "试饮官：喵~这杯要用「%s」工序，留意壶口提示哦" % m_word
+	if cup_poured:
+		return "试饮官：酒香四溢喵！点品鉴杯或按铜铃看我的品鉴笺（%d分）" % trial.quality()
+	if trial.strength >= 0 and trial.doses[0] > 0:
+		return "试饮官：冰镇完成喵！点或拖至右侧品鉴杯滤酒入杯吧"
+	if _sealed:
+		return "试饮官：已扣紧顶盖喵！点或按住调酒壶摇至右侧金星★停手"
+	if trial.has_explicit_target():
+		var ideal := trial.target()
+		var miss := first_missing_target_slot()
+		if miss >= 0:
+			var m_nm := DrinkTrial.SPIRITS[int(ideal[0])] if miss == 0 else DrinkTrial.INGREDIENTS[miss]
+			var diff_n := int(ideal[miss + 1]) - trial.doses[miss]
+			var unit_s := ("%d块" % diff_n) if miss == 3 else ("%d份" % diff_n)
+			return "试饮官：调「%s」还差%s%s，按铜牌一步步来喵" % [TavernCatalog.drink_name(trial.explicit_target_id()), m_nm, unit_s]
+		var ex := first_excess_target_slot()
+		if ex >= 0:
+			return "试饮官：有配料略多1份，点左下「退1份」就能精准满分喵"
+		var mix_w := "吧勺搅拌" if int(ideal[5]) == 0 else "摇杯盖封口摇和"
+		return "试饮官：四项配料分毫不差！快用%s至金星★停手喵" % mix_w
+	if trial.doses[0] == 0:
+		return "试饮官：自由试调免材料喵！任选基酒打底探索10款店创酒"
+	return "试饮官：当前趋近「%s」喵，混合后按铜铃我来打分" % TavernCatalog.drink_name(trial.actual_house_id())
 
 
 func has_wrong_spirit_error() -> bool:
@@ -1241,8 +1303,7 @@ func _handle_quick_click(id: StringName, _point: Vector2) -> void:
 			sfx.play(&"pop", 0.85)
 			exit_requested.emit()
 		&"calico_cat":
-			sfx.play(&"pop", 1.35)
-			show_cat_reaction("喵♪")
+			trigger_calico_coach()
 		&"undo_scoop":
 			undo_last_addition()
 		&"bar_sink":
@@ -1327,9 +1388,8 @@ func _handle_quick_click(id: StringName, _point: Vector2) -> void:
 				else:
 					var lkind := _liquid_kind_for(id)
 					if _jigger_kind == lkind:
-						_props[&"jigger"].scale.squash(-3.0)
-						sfx.play(&"hover", 1.15, -18.0)
-						_push_badge("量酒器已备好 1 份 · 点下方「双头量酒器」或调酒壶注入", _props[&"jigger"].home - Vector2(0, 66), WorkbenchArt.GOLD)
+						if _pour_liquid_to_shaker(_jigger_kind, false):
+							_jigger_kind = -1
 					else:
 						_fill_jigger(lkind)
 			elif id == &"ice_bucket":
@@ -1366,7 +1426,7 @@ func _fill_jigger(kind: int) -> void:
 	)
 	sfx.play(&"pour", 1.25)
 	var prefix := "已换量 " if replaced else "已量取 "
-	_push_badge(prefix + label + " · 点量酒器或拖入调酒壶", _props[&"jigger"].home - Vector2(0, 66), _liquid_color(kind).lightened(0.25))
+	_push_badge(prefix + label + " · 点量酒器或再点该瓶入壶", _props[&"jigger"].home - Vector2(0, 66), _liquid_color(kind).lightened(0.25))
 	state_changed.emit()
 
 
@@ -1500,7 +1560,8 @@ func _drop_ice_to_shaker() -> bool:
 	_props[&"shaker"].scale.squash(3.1)
 	_props[&"shaker"].offset.impulse(Vector2(0.0, 92.0))
 	sfx.play_step(&"ice", trial.doses[3])
-	_spawn_splash(SHAKER_HOME + Vector2(0.0, -64.0), WorkbenchArt.FROST, 9)
+	_ice_ripple_clock = 0.0
+	_spawn_splash(SHAKER_HOME + Vector2(0.0, -64.0), WorkbenchArt.FROST, 11)
 	var ice_msg := _format_dose_progress_badge(3, "老冰", 1, "块")
 	var ice_col := (ice_msg["color"] as Color) if (ice_msg["color"] as Color).a > 0.01 else WorkbenchArt.FROST
 	_push_badge(str(ice_msg["text"]), SHAKER_BADGE_POS, ice_col)
@@ -1880,6 +1941,11 @@ func _process(delta: float) -> void:
 		if _pour_fx_clock >= 0.42:
 			_pour_fx_clock = -1.0
 
+	if _ice_ripple_clock >= 0.0:
+		_ice_ripple_clock += delta
+		if _ice_ripple_clock >= 0.38:
+			_ice_ripple_clock = -1.0
+
 	if _serve_pour_clock >= 0.0:
 		_serve_pour_clock += delta
 		if _serve_pour_clock >= 0.56:
@@ -2116,7 +2182,7 @@ func _build_dosage_plaque_data(drop_preview: Dictionary) -> Dictionary:
 			var j_nm := DrinkTrial.SPIRITS[_jigger_kind] if _jigger_kind <= 4 else ("柠檬汁" if _jigger_kind == 10 else "糖浆")
 			var j_ml := DrinkTrial.PORTIONS[0 if _jigger_kind <= 4 else (1 if _jigger_kind == 10 else 2)]
 			col2 = WorkbenchArt.GOLD
-			line2 = "下一步：点「双头量酒器」或拖入调酒壶（已备好 %s %dml）" % [j_nm, j_ml]
+			line2 = "下一步：点「双头量酒器」或再点酒瓶入壶（%s %dml）" % [j_nm, j_ml]
 		elif miss >= 0:
 			var m_nm := DrinkTrial.SPIRITS[int(ideal[0])] if miss == 0 else DrinkTrial.INGREDIENTS[miss]
 			var diff_n := int(ideal[miss + 1]) - trial.doses[miss]
@@ -2147,7 +2213,7 @@ func _build_dosage_plaque_data(drop_preview: Dictionary) -> Dictionary:
 	else:
 		if _jigger_kind >= 0:
 			col2 = WorkbenchArt.GOLD
-			line2 = "量酒器已备好 1 份：点击量酒器或拖入调酒壶即可注入"
+			line2 = "量酒器已备好 1 份：点击量酒器或再点该瓶即可注入"
 		elif trial.doses[0] == 0:
 			col2 = WorkbenchArt.GOLD
 			line2 = "第一步：单击或拖任意基酒入壶打底（或点铁夹便签选目标配方）"
@@ -2163,7 +2229,7 @@ func _draw() -> void:
 	var wrong_md := has_wrong_method_error()
 	var ready_to_pour := trial != null and trial.doses[0] > 0 and trial.strength >= 0 and not cup_poured and not wrong_sp and not wrong_md
 	var sel_garnish := trial.garnish if trial != null else 0
-	WorkbenchArt.draw_environment(self, size, _time, ready_to_pour, sel_garnish, current_pipeline_step(), current_pipeline_error_step(), backdrop_override)
+	WorkbenchArt.draw_environment(self, size, _time, ready_to_pour, sel_garnish, current_pipeline_step(), current_pipeline_error_step(), backdrop_override, current_weather_id())
 	var font := TavernTheme.pixel_font()
 	var drop_preview := _active_drop_preview()
 
@@ -2590,8 +2656,20 @@ func _draw_coupe_vessel(p: PropState) -> void:
 
 
 func _draw_active_pour_streams() -> void:
+	if _ice_ripple_clock >= 0.0:
+		var ir := clampf(_ice_ripple_clock / 0.38, 0.0, 1.0)
+		var ia := 1.0 - ir * ir
+		var mouth := (SHAKER_HOME + Vector2(0.0, -68.0)).round()
+		var half_w := roundf(lerpf(12.0, 34.0, ir))
+		WorkbenchArt.px_rect(self, mouth.x - half_w, mouth.y - 2.0, 8.0, 2.0, Color(WorkbenchArt.FROST, ia))
+		WorkbenchArt.px_rect(self, mouth.x + half_w - 8.0, mouth.y - 2.0, 8.0, 2.0, Color(WorkbenchArt.FROST, ia))
+		WorkbenchArt.px_rect(self, mouth.x - half_w * 0.6, mouth.y + 2.0, half_w * 1.2, 2.0, Color(WorkbenchArt.CYAN, ia * 0.72))
+		WorkbenchArt.star(self, mouth + Vector2(-half_w * 0.75, -8.0 - ir * 10.0), 2.5, Color(WorkbenchArt.FROST, ia))
+		WorkbenchArt.star(self, mouth + Vector2(half_w * 0.75, -6.0 - ir * 12.0), 2.0, Color(WorkbenchArt.CYAN, ia))
+
 	if _pour_fx_clock >= 0.0:
-		var t := sin(clampf(_pour_fx_clock / 0.42, 0.0, 1.0) * PI)
+		var prog := clampf(_pour_fx_clock / 0.42, 0.0, 1.0)
+		var t := sin(prog * PI)
 		var start := _pour_fx_from
 		if _drag_id != &"" and _is_liquid_source(_drag_id):
 			start = item_center(_drag_id) + Vector2(28.0, 26.0)
@@ -2601,6 +2679,12 @@ func _draw_active_pour_streams() -> void:
 			var w := roundf(4.0 + t * 2.0)
 			WorkbenchArt.px_rect(self, pt.x - w * 0.5, pt.y - 3.0, w, 8.0, _pour_fx_color)
 			WorkbenchArt.px_rect(self, pt.x - 1.0, pt.y - 3.0, 2.0, 8.0, _pour_fx_color.lightened(0.45))
+		for b_i: int in 3:
+			var bt := fposmod(prog * 2.6 + float(b_i) * 0.33, 1.0)
+			var bpt := start.lerp(_pour_fx_to, bt).round() + Vector2(sin(bt * TAU + float(b_i)) * 4.0, 0.0).round()
+			WorkbenchArt.px_rect(self, bpt.x - 1.0, bpt.y - 1.0, 3.0, 3.0, _pour_fx_color.lightened(0.55))
+		var crown_w := roundf(10.0 + t * 12.0)
+		WorkbenchArt.px_rect(self, _pour_fx_to.x - crown_w * 0.5, _pour_fx_to.y - 1.0, crown_w, 2.0, Color(_pour_fx_color.lightened(0.5), 0.85 * t))
 		if _pour_fx_bottle_idx >= 0 and _drag_id == &"":
 			draw_set_transform((start - Vector2(20.0, 18.0)).round(), 1.98)
 			draw_texture_rect(WorkbenchArt.BOTTLES[_pour_fx_bottle_idx], Rect2(-28.0, -54.0, 56.0, 108.0), false)
@@ -2612,10 +2696,17 @@ func _draw_active_pour_streams() -> void:
 		var shaker_at := (COUPE_HOME + Vector2(-92.0, -112.0 * lift - 24.0)).round()
 		var spout := shaker_at + Vector2(46.0, 26.0)
 		var target_lip := COUPE_HOME + Vector2(0.0, -36.0)
+		var hue := trial.tint()
 		for i: int in 12:
 			var pt := spout.lerp(target_lip, float(i) / 12.0).round()
-			WorkbenchArt.px_rect(self, pt.x - 3.0, pt.y - 3.0, 6.0, 8.0, trial.tint())
-			WorkbenchArt.px_rect(self, pt.x - 1.0, pt.y - 3.0, 2.0, 8.0, trial.tint().lightened(0.48))
+			WorkbenchArt.px_rect(self, pt.x - 3.0, pt.y - 3.0, 6.0, 8.0, hue)
+			WorkbenchArt.px_rect(self, pt.x - 1.0, pt.y - 3.0, 2.0, 8.0, hue.lightened(0.48))
+		for d_i: int in 3:
+			var dt := fposmod(p * 3.0 + float(d_i) * 0.33, 1.0)
+			var dpt := spout.lerp(target_lip, dt).round() + Vector2((d_i - 1) * 3, 0)
+			WorkbenchArt.px_rect(self, dpt.x - 1.0, dpt.y - 1.0, 3.0, 3.0, WorkbenchArt.CREAM)
+		var lip_w := roundf(14.0 + lift * 14.0)
+		WorkbenchArt.px_rect(self, target_lip.x - lip_w * 0.5, target_lip.y - 1.0, lip_w, 2.0, Color(WorkbenchArt.CREAM, 0.85 * lift))
 		draw_set_transform(shaker_at, 1.82 * lift + 0.35)
 		draw_texture_rect(WorkbenchArt.SHAKER, Rect2(-56.0, -84.0, 112.0, 168.0), false)
 		draw_set_transform(Vector2.ZERO)

@@ -398,7 +398,7 @@ static func diagnose_business(simulation: TavernSimulation, awaiting_post_reopen
 			"state": "low_traffic",
 			"severity": "info",
 			"header_alert": "",
-			"title": "白天清闲时段 · 客流降至夜晚三成",
+			"title": "白天清闲时段 · 客流约为夜晚四成",
 			"detail": balance_clauses("当前单客离店掉率 %d%%%s（夜晚 %d%%，高 %d 个百分点），单杯调酒省时 %d%%；可点「跳到夜晚」恢复客流。" % [
 				int(dm["day_pct"]), cap_tag, int(dm["night_pct"]), int(dm["delta_pts"]), int(dm["time_save_pct"])
 			]),
@@ -506,10 +506,16 @@ static func selected_cat_detail(simulation: TavernSimulation, cat: TavernCat) ->
 	var craft_spd: float = cat.work_speed("craft")
 	var tidy_spd: float = cat.work_speed("tidy")
 	var charm_spd: float = cat.work_speed("charm")
-	var role_line := "「%s」%d级 · 调酒%.2f(出杯) 保洁%.2f(收杯) 魅力%.2f(待机揽客)" % [
-		cat.name, cat.level(), craft_spd, tidy_spd, charm_spd
+	var trait_full: String = cat.personality_title()
+	var trait_short: String = cat.personality_short()
+	var role_line := "「%s」%d级·%s · 调酒%.2f(出杯) 保洁%.2f(收杯) 魅力%.2f(揽客)" % [
+		cat.name, cat.level(), trait_full, craft_spd, tidy_spd, charm_spd
 	]
-	if visual_cols(role_line) > 34.5:
+	if visual_cols(role_line) > 33.5:
+		role_line = "「%s」%d级·%s · 调酒%.2f(出杯) 保洁%.2f(收杯) 魅力%.2f(揽客)" % [
+			cat.name, cat.level(), trait_short, craft_spd, tidy_spd, charm_spd
+		]
+	if visual_cols(role_line) > 34.0:
 		role_line = "「%s」%d级 · 调酒%.2f(出杯) 保洁%.2f(收杯) 魅力%.2f(揽客)" % [
 			cat.name, cat.level(), craft_spd, tidy_spd, charm_spd
 		]
@@ -531,20 +537,36 @@ static func selected_cat_detail(simulation: TavernSimulation, cat: TavernCat) ->
 		else:
 			effect_line = "正在保洁位收杯；若调离，餐桌空杯需等 16 秒才会自动收走。"
 	else:
+		var morale_pct: int = roundi(simulation.club_morale_bonus() * 100.0)
+		var morale_note := ("，全队出杯收杯鼓舞+%d%%" % morale_pct) if morale_pct > 0 else ("，每售%d杯自动历练成长" % TavernCatalog.IDLE_SALES_PER_CAT_WORK)
 		if open_bars == 0:
-			effect_line = "当前在外场待机揽客；派上调酒窗即可恢复迎客（出杯×%.2f）。" % craft_spd
+			effect_line = "当前在外场待机揽客%s；派上调酒窗即可恢复迎客（出杯×%.2f）。" % [morale_note, craft_spd]
 		elif bar2_open and simulation.station_cat("bar_1") == null:
-			effect_line = "当前在外场待机揽客；点「2号」可开启双调酒窗同时出杯。"
+			effect_line = "当前在外场待机揽客%s；点「2号」可开启双调酒窗同时出杯。" % morale_note
 		elif simulation.station_cat("bar_0") != null:
 			var b0: TavernPerson = simulation.station_cat("bar_0")
-			effect_line = "当前待机揽客；点「1号」将替下%s（出杯 %.2f→%.2f）。" % [
-				b0.cat.name, b0.cat.work_speed("craft"), craft_spd
+			effect_line = "当前待机揽客%s；点「1号」将替下%s（出杯 %.2f→%.2f）。" % [
+				morale_note, b0.cat.name, b0.cat.work_speed("craft"), craft_spd
 			]
 		else:
-			effect_line = "当前在外场待机揽客，可随时派往调酒窗或保洁位。"
+			effect_line = "当前在外场待机揽客%s，可随时派往调酒窗或保洁位。" % morale_note
+	var next_works: int = cat.works_for_next_level()
+	var work_prog := ("当班%d/%d次" % [cat.works, next_works]) if next_works > 0 else ("当班%d次(满级)" % cat.works)
+	var purr_note := ("·呼噜+8%%(%ds)" % maxi(1, roundi(cat.purr_left))) if cat.is_purring() else ""
+	var career_line := "履历：%s·%s · %s · 顺毛%d次%s" % [
+		cat.career_badge(), cat.specialty_label(), work_prog, cat.pet_count, purr_note
+	]
+	if visual_cols(career_line) > 27.0:
+		var compact_purr := "·呼噜" if cat.is_purring() else ""
+		career_line = "履历：%s·%s · %s · 顺毛%d次%s" % [
+			cat.career_badge(), cat.specialty_label(), work_prog, cat.pet_count, compact_purr
+		]
+	if visual_cols(career_line) > 27.5:
+		career_line = "履历：%s · %s · 顺毛%d次" % [cat.career_badge(), work_prog, cat.pet_count]
 	return {
 		"line1": balance_clauses(role_line),
 		"line2": balance_clauses(effect_line),
+		"career_line": career_line,
 		"warn": is_warn,
 	}
 
@@ -705,11 +727,12 @@ static func format_mix_timing(simulation: TavernSimulation, drink_id: String) ->
 	var progress: TavernProgress = simulation.progress
 	var base_sec: float = progress.mix_seconds(drink_id)
 	var day_mult: float = 1.0 if simulation.is_night() else TavernCatalog.DAY_CRAFT_BONUS
+	var morale_mult: float = 1.0 + simulation.club_morale_bonus()
 	var actuals: Array[float] = []
 	for slot: int in 2:
 		var holder: TavernPerson = simulation.station_cat("bar_%d" % slot)
 		if holder != null:
-			var spd: float = maxf(0.1, holder.cat.work_speed("craft") * day_mult)
+			var spd: float = maxf(0.1, holder.cat.work_speed("craft") * day_mult * morale_mult)
 			actuals.append(base_sec / spd)
 	if actuals.is_empty():
 		return "基准%.1f秒(当前无调酒猫)" % base_sec
@@ -755,6 +778,8 @@ static func selected_menu_drink_detail(simulation: TavernSimulation, drink_id: S
 	var progress: TavernProgress = simulation.progress
 	var drink: Dictionary = TavernCatalog.drink(drink_id)
 	var score: int = progress.rating(drink_id)
+	var stars: int = progress.infusion_stars(drink_id)
+	var star_clause: String = (" · 精酿%d星" % stars) if stars > 0 else ""
 	var style: int = clampi(progress.garnish(drink_id), 0, DrinkTrial.GARNISHES.size() - 1)
 	var sold: int = int(progress.drink_sales.get(drink_id, 0))
 	var timing_txt: String = format_mix_timing(simulation, drink_id)
@@ -768,9 +793,9 @@ static func selected_menu_drink_detail(simulation: TavernSimulation, drink_id: S
 			var ap_clause := ("吸引+%d个百分点" % ap_pts) if ap_pts > 0 else (("吸引-%d个百分点" % absi(ap_pts)) if ap_pts < 0 else "吸引不变")
 			var tm_clause := ("用时+%d%%" % tm_pct) if tm_pct > 0 else (("用时-%d%%" % absi(tm_pct)) if tm_pct < 0 else "标准用时")
 			g_fx = ("%s，%s" % [tm_clause, ap_clause]) if tm_pct < 0 else ("%s，%s" % [ap_clause, tm_clause])
-		line1 = "「%s」%d分 · 配%s(%s) · %s · 售%d杯" % [progress.drink_name(drink_id), score, g_name, g_fx, timing_txt, sold]
+		line1 = "「%s」%d分%s · 配%s(%s) · %s · 售%d杯" % [progress.drink_name(drink_id), score, star_clause, g_name, g_fx, timing_txt, sold]
 	else:
-		line1 = "「%s」基础配方 · %s · 已售%d杯" % [progress.drink_name(drink_id), timing_txt, sold]
+		line1 = "「%s」基础配方%s · %s · 已售%d杯" % [progress.drink_name(drink_id), star_clause, timing_txt, sold]
 
 	var charm: float = simulation.charm_bonus()
 	var on_menu: bool = drink_id in progress.menu
@@ -839,6 +864,32 @@ static func selected_menu_drink_detail(simulation: TavernSimulation, drink_id: S
 	}
 
 
+## 生成酒单页选中酒款的精酿按钮紧凑文本与可用状态。
+static func infusion_button_spec(progress: TavernProgress, drink_id: String, ultra_compact: bool = false) -> Dictionary:
+	var stars: int = progress.infusion_stars(drink_id)
+	if stars >= TavernCatalog.MAX_INFUSION_STARS:
+		return {"text": "满3星" if ultra_compact else "精酿满3星", "ready": false, "maxed": true}
+	var cost: Dictionary = progress.next_infusion_cost(drink_id)
+	var missing: Dictionary = progress.missing_for_infusion(drink_id)
+	if missing.is_empty() and not cost.is_empty():
+		var parts := PackedStringArray()
+		for mat: String in cost:
+			parts.append("%s%d" % [TavernCatalog.material_name(mat), int(cost[mat])])
+		var cost_short := "·".join(parts)
+		if ultra_compact or visual_cols("精酿%d星(%s)" % [stars + 1, cost_short]) > 13.0:
+			return {"text": "精酿%d星" % (stars + 1), "ready": true, "maxed": false}
+		return {"text": "精酿%d星(%s)" % [stars + 1, cost_short], "ready": true, "maxed": false}
+	for mat: String in missing:
+		var m_name: String = TavernCatalog.material_name(mat)
+		var short_n: int = int(missing[mat])
+		return {
+			"text": ("缺料%d" % short_n) if ultra_compact else ("精酿缺%s×%d" % [m_name, short_n]),
+			"ready": false,
+			"maxed": false,
+		}
+	return {"text": "精酿", "ready": false, "maxed": false}
+
+
 ## 建造页街景繁荣进度与下一门槛自然中文说明（对齐最新物种权重表，明确可掉而非必掉，均衡断行零孤字）。
 static func prosperity_milestone_report(progress: TavernProgress) -> Dictionary:
 	var pros: int = progress.prosperity
@@ -849,7 +900,7 @@ static func prosperity_milestone_report(progress: TavernProgress) -> Dictionary:
 	if pros < s0:
 		var fox_w1: int = int(TavernCatalog.SPECIES["customer_fox"]["weights"][1])
 		var line_a := "满 %d 繁荣：引来画手兔子(可掉薄荷叶)、连帽浣熊(可掉咖啡豆)" % s0
-		var line_b := ("并偶访围巾狐狸(%d%%，可掉烟熏梅)，解锁荧光猫草座(+6%%小费)" % fox_w1) if fox_w1 > 0 else "并解锁荧光猫草座（离店小费 +6%）"
+		var line_b := ("并偶访围巾狐狸(%d%%，可掉烟熏梅)，全桌小费+6%%·解锁猫草座" % fox_w1) if fox_w1 > 0 else "全桌离店小费自动升至 +6%，并解锁荧光猫草座"
 		return {
 			"next": s0,
 			"gap": s0 - pros,
@@ -864,7 +915,7 @@ static func prosperity_milestone_report(progress: TavernProgress) -> Dictionary:
 			"gap": s1 - pros,
 			"ratio": float(pros - s0) / float(maxi(1, s1 - s0)),
 			"progress_text": "街景繁荣 %d/%d（还差 %d 繁荣）· 进店+%d%%" % [pros, s1, s1 - pros, bonus_pct],
-			"result_text": "满%d繁荣：围巾狐狸升常客(%d%%，可掉烟熏梅)，解锁脉冲铆钉座(+12%%小费)" % [s1, fox_w2],
+			"result_text": "满%d繁荣：围巾狐狸升常客(%d%%，可掉烟熏梅)，全桌小费+12%%·解锁铆钉座" % [s1, fox_w2],
 		}
 	if pros < s2:
 		var fox_w3: int = int(TavernCatalog.SPECIES["customer_fox"]["weights"][3])
@@ -873,14 +924,14 @@ static func prosperity_milestone_report(progress: TavernProgress) -> Dictionary:
 			"gap": s2 - pros,
 			"ratio": float(pros - s1) / float(maxi(1, s2 - s1)),
 			"progress_text": "街景繁荣 %d/%d（还差 %d 繁荣）· 进店+%d%%" % [pros, s2, s2 - pros, bonus_pct],
-			"result_text": "满 %d 繁荣：围巾狐狸比重升至 %d%%，解锁猫皇天鹅绒座(+18%%小费)" % [s2, fox_w3],
+			"result_text": "满 %d 繁荣：围巾狐狸比重升至 %d%%，全桌小费+18%%·解锁天鹅绒座" % [s2, fox_w3],
 		}
 	return {
 		"next": -1,
 		"gap": 0,
 		"ratio": 1.0,
 		"progress_text": "街景繁荣 %d（已达最高档）· 进店+%d%%" % [pros, bonus_pct],
-		"result_text": "六类客群全部常驻到访，已解锁全部四款餐桌外观（最高+18%小费）",
+		"result_text": "六类客群全部常驻到访，全桌自动享+18%小费，四款外观可自由换装",
 	}
 
 

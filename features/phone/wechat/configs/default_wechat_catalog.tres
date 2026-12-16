@@ -29,6 +29,25 @@ mixed_praise_prefixes = {
 "drink": "酒合口就好；",
 "light": "招牌顺眼就好；"
 }
+quick_topics = Array[Dictionary]([{
+"label": "怎么开张",
+"prompt": "没有调酒猫也没桌怎么开张？"
+}, {
+"label": "第五杯灯",
+"prompt": "第五杯满堂彩是什么？"
+}, {
+"label": "新酒上架",
+"prompt": "新酒定稿了怎么上架？"
+}, {
+"label": "点唱曲目",
+"prompt": "今晚点唱机放的曲子真耐听"
+}, {
+"label": "名店金杯",
+"prompt": "吧台的名店金杯真亮眼"
+}, {
+"label": "道声晚安",
+"prompt": "晚安"
+}])
 topic_buckets = Array[Dictionary]([{
 "is_clue": true,
 "keywords": PackedStringArray("怎么开张", "怎样开张", "如何开张", "怎么开店", "怎样开店", "怎么营业", "怎样营业", "怎么开门", "为什么停业", "为什么歇业", "怎么停业", "怎么歇业", "为何停业", "为何歇业", "没有调酒猫", "没调酒猫", "无调酒猫", "缺调酒猫", "吧台没猫", "没有猫", "没猫", "缺猫", "怎么排班", "没有桌", "没桌", "缺桌", "桌椅已收", "桌椅收", "怎么摆桌", "不接单", "没人点单", "没客人", "没人来"),
@@ -123,6 +142,18 @@ topic_buckets = Array[Dictionary]([{
 "priority": 4,
 "replies": PackedStringArray("小店夜里忙一阵、闲一阵，节奏刚刚好。", "老客喝得舒坦，比光盯着账本数字更长久。"),
 "topic_id": "shift_chat"
+}, {
+"followup_replies": PackedStringArray("三首曲子轮着听，夜班也没那么单调。", "你要是偏爱哪一首，在点唱机或经营页留着就行。"),
+"keywords": PackedStringArray("点唱机", "切歌", "背景乐", "雨夜电钢", "琥珀爵士", "星尘八音", "八音盒"),
+"priority": 7,
+"replies": PackedStringArray("大厅右下角和外场经营页都能切歌，我盘账时常留着琥珀爵士。", "雨夜电钢适合下小雨的时候听，星尘八音夜深了放很清静。"),
+"topic_id": "jukebox_music"
+}, {
+"followup_replies": PackedStringArray("口碑是一杯杯攒出来的，稳扎稳打就好。", "有空在经营页翻翻勋章册，能看清店里走了多远。"),
+"keywords": PackedStringArray("顺毛", "呼噜", "精酿", "升星", "勋章", "名店", "金杯"),
+"priority": 7,
+"replies": PackedStringArray("富余的材料拿去精酿升星很实在，老客尝得出酒底的厚实劲儿。", "吧台那只名店金杯擦得挺亮，算给大伙儿这段日子留个念想。"),
+"topic_id": "tavern_honors"
 }])
 negative_buckets = Array[Dictionary]([{
 "keywords": PackedStringArray("酒", "喝", "味", "杯", "口", "麦", "拉格", "配方", "酸", "甜", "苦", "涩", "淡", "腻"),
@@ -208,6 +239,25 @@ mixed_praise_prefixes = {
 "drink": "酒合胃口就好！",
 "light": "灯牌讨喜就好！"
 }
+quick_topics = Array[Dictionary]([{
+"label": "怎样试调",
+"prompt": "怎么调酒，怎样试调？"
+}, {
+"label": "材料来源",
+"prompt": "材料不够怎么办？"
+}, {
+"label": "有点累了",
+"prompt": "在干嘛，今天有点累"
+}, {
+"label": "点唱音乐",
+"prompt": "点唱机这首八音盒挺好听"
+}, {
+"label": "吃夜宵没",
+"prompt": "吃夜宵了吗"
+}, {
+"label": "辛苦多谢",
+"prompt": "谢谢"
+}])
 topic_buckets = Array[Dictionary]([{
 "is_clue": true,
 "keywords": PackedStringArray("怎么开张", "怎样开张", "如何开张", "怎么开店", "怎样开店", "怎么营业", "怎样营业", "怎么开门", "为什么停业", "为什么歇业", "怎么停业", "怎么歇业", "为何停业", "为何歇业", "没有调酒猫", "没调酒猫", "无调酒猫", "缺调酒猫", "吧台没猫", "没有猫", "没猫", "缺猫", "怎么排班", "没有桌", "没桌", "缺桌", "桌椅已收", "桌椅收", "怎么摆桌", "不接单", "没人点单", "没客人", "没人来"),
@@ -302,6 +352,18 @@ topic_buckets = Array[Dictionary]([{
 "priority": 4,
 "replies": PackedStringArray("外头忙起来脚不沾地，回里头喘口气还挺自在的。", "看见外头客人举杯聊得开心，跑堂也没那么累啦。"),
 "topic_id": "shift_chat"
+}, {
+"followup_replies": PackedStringArray("跟着拍子擦桌子，一眨眼就擦完一圈啦！", "随时点一下大厅底下的点唱机就能换曲子听。"),
+"keywords": PackedStringArray("点唱机", "切歌", "背景乐", "雨夜电钢", "琥珀爵士", "星尘八音", "八音盒"),
+"priority": 7,
+"replies": PackedStringArray("我最喜欢星尘八音那首，叮叮咚咚听着像在拆糖纸！", "点唱机切到琥珀爵士的时候，我端托盘走路都想踩着点子晃尾巴哈哈。"),
+"topic_id": "jukebox_music"
+}, {
+"followup_replies": PackedStringArray("被顺顺毛真的会忍不住打呼噜，干活都更有劲啦！", "经营页的熟客勋章册攒起来特别有成就感。"),
+"keywords": PackedStringArray("顺毛", "呼噜", "精酿", "升星", "勋章", "名店", "金杯"),
+"priority": 7,
+"replies": PackedStringArray("外场伙伴被顺毛打起呼噜的时候，手脚都会轻快一截呢！", "看到吧台摆上亮闪闪的名店金杯，我都忍不住多瞄了好几眼！"),
+"topic_id": "tavern_honors"
 }])
 negative_buckets = Array[Dictionary]([{
 "keywords": PackedStringArray("酒", "喝", "味", "杯", "口", "麦", "拉格", "配方", "酸", "甜", "苦", "涩", "淡", "腻"),
@@ -387,6 +449,25 @@ mixed_praise_prefixes = {
 "drink": "酒顺口最要紧；",
 "light": "招牌夜里确实耐看；"
 }
+quick_topics = Array[Dictionary]([{
+"label": "像素招牌",
+"prompt": "今晚像素招牌亮起来真好看"
+}, {
+"label": "满堂彩头",
+"prompt": "第五杯满堂彩是什么？"
+}, {
+"label": "晚风凉快",
+"prompt": "今晚晚风挺凉快"
+}, {
+"label": "点唱爵士",
+"prompt": "今晚点唱机的琥珀爵士真松弛"
+}, {
+"label": "名店口碑",
+"prompt": "瞧见吧台的名店金杯和精酿了"
+}, {
+"label": "道声晚安",
+"prompt": "晚安"
+}])
 topic_buckets = Array[Dictionary]([{
 "is_clue": true,
 "keywords": PackedStringArray("怎么开张", "怎样开张", "如何开张", "怎么开店", "怎样开店", "怎么营业", "怎样营业", "怎么开门", "为什么停业", "为什么歇业", "怎么停业", "怎么歇业", "为何停业", "为何歇业", "没有调酒猫", "没调酒猫", "无调酒猫", "缺调酒猫", "吧台没猫", "没有猫", "没猫", "缺猫", "怎么排班", "没有桌", "没桌", "缺桌", "桌椅已收", "桌椅收", "怎么摆桌", "不接单", "没人点单", "没客人", "没人来"),
@@ -481,6 +562,18 @@ topic_buckets = Array[Dictionary]([{
 "priority": 4,
 "replies": PackedStringArray("露台人多的时候热闹，清静的时候在里头坐坐也舒服。", "我就喜欢这种不催客的慢节奏街坊小店。"),
 "topic_id": "shift_chat"
+}, {
+"followup_replies": PackedStringArray("好曲子配半杯温酒，待多久都不觉得闷。", "你们选的三首曲子都很衬这条老街的夜色。"),
+"keywords": PackedStringArray("点唱机", "切歌", "背景乐", "雨夜电钢", "琥珀爵士", "星尘八音", "八音盒"),
+"priority": 7,
+"replies": PackedStringArray("店里放雨夜电钢的时候最适合靠卡座看书，琴声不吵人。", "琥珀爵士那段贝斯很松弛，听着一天的紧绷劲儿都散了。"),
+"topic_id": "jukebox_music"
+}, {
+"followup_replies": PackedStringArray("一条街能养出一家长久的名店挺不容易的。", "下次过来再尝尝你们升过星的招牌酒。"),
+"keywords": PackedStringArray("顺毛", "呼噜", "精酿", "升星", "勋章", "名店", "金杯"),
+"priority": 7,
+"replies": PackedStringArray("精酿升星后的酒香气更绵长，我们几个老街坊一喝就尝得出来。", "瞧见吧台添了那只名店金杯，小店名气大起来还是这么亲切。"),
+"topic_id": "tavern_honors"
 }])
 negative_buckets = Array[Dictionary]([{
 "keywords": PackedStringArray("酒", "喝", "味", "杯", "口", "麦", "拉格", "配方", "酸", "甜", "苦", "涩", "淡", "腻"),
@@ -567,6 +660,25 @@ mixed_praise_prefixes = {
 "drink": "酒合口味就不算白喝；",
 "light": "招牌拍着好看就行；"
 }
+quick_topics = Array[Dictionary]([{
+"label": "海边晚风",
+"prompt": "今晚晚风挺凉快"
+}, {
+"label": "点唱旋律",
+"prompt": "点唱机的星尘八音挺好听"
+}, {
+"label": "名店精酿",
+"prompt": "评上名店啦，留杯精酿给你"
+}, {
+"label": "吃夜宵没",
+"prompt": "吃夜宵了吗"
+}, {
+"label": "有点累了",
+"prompt": "在干嘛，今天有点累"
+}, {
+"label": "旅途晚安",
+"prompt": "晚安"
+}])
 topic_buckets = Array[Dictionary]([{
 "is_clue": true,
 "keywords": PackedStringArray("怎么开张", "怎样开张", "为什么停业", "为什么歇业", "没有调酒猫", "没桌", "缺料", "材料不够", "第五杯", "满堂彩", "怎么调酒", "怎样试调", "怎么上架", "上架"),
@@ -608,6 +720,18 @@ topic_buckets = Array[Dictionary]([{
 "priority": 5,
 "replies": PackedStringArray("听你这么说，我都想早点买票回城看看店里那扇猫头窗了。", "海边今晚的晚霞也很漂亮，跟你们巷口的灯光算遥相呼应啦。"),
 "topic_id": "signboard_neon"
+}, {
+"followup_replies": PackedStringArray("等我回城一定要坐在点唱机旁边听完一整轮。", "慢车上的广播要是也有这么好听的爵士乐就好啦。"),
+"keywords": PackedStringArray("点唱机", "切歌", "背景乐", "雨夜电钢", "琥珀爵士", "星尘八音", "八音盒"),
+"priority": 7,
+"replies": PackedStringArray("星尘八音听名字就很适合边看夜景边发呆，回城一定去店里听听！", "雨夜配电钢慢歌最有旅行电影的味道啦。"),
+"topic_id": "jukebox_music"
+}, {
+"followup_replies": PackedStringArray("我已经把你们家的精酿酒写进回城必喝清单第一条了！", "到时候借吧台那只名店金杯当背景拍张纪念照吧。"),
+"keywords": PackedStringArray("顺毛", "呼噜", "精酿", "升星", "勋章", "名店", "金杯"),
+"priority": 7,
+"replies": PackedStringArray("在外地都刷到你们小店评上星级名店的消息啦，真替你们高兴！", "留一杯精酿好酒给我，下趟慢车到站就直奔你们巷口。"),
+"topic_id": "tavern_honors"
 }])
 negative_buckets = Array[Dictionary]([{
 "keywords": PackedStringArray("太酸", "偏酸", "好酸", "有点酸", "发酸"),
@@ -729,6 +853,46 @@ trigger_tags = Array[StringName]([&"meet_patron", &"new_day"])
 weight = 2
 text = "海边小站刚停雨，给你寄了张日落明信片！"
 cooldown_events = 5
+mutex_key = &"traveler_msg"
+
+[sub_resource type="Resource" id="MsgManagerInfuse"]
+script = ExtResource("3")
+template_id = &"msg_manager_infuse_note"
+author_ids = Array[StringName]([&"manager_cat"])
+trigger_tags = Array[StringName]([&"drink_mastered"])
+weight = 3
+text = "刚尝了一小口新精酿的底酒，香气比先前厚实不少，手头稳当。"
+cooldown_events = 4
+mutex_key = &"manager_msg"
+
+[sub_resource type="Resource" id="MsgWorkerVipGift"]
+script = ExtResource("3")
+template_id = &"msg_worker_vip_smile"
+author_ids = Array[StringName]([&"worker_cat"])
+trigger_tags = Array[StringName]([&"vip_wish_met"])
+weight = 3
+text = "刚才外头熟客喝到对胃口的酒可开心啦，走前还冲我招了招手！"
+cooldown_events = 4
+mutex_key = &"worker_msg"
+
+[sub_resource type="Resource" id="MsgMingcaiTrophy"]
+script = ExtResource("3")
+template_id = &"msg_mingcai_alley_fame"
+author_ids = Array[StringName]([&"regular_mingcai"])
+trigger_tags = Array[StringName]([&"star_reputation"])
+weight = 3
+text = "最近巷子里好几个人都在聊你们家小酒馆，口碑慢慢传开啦。"
+cooldown_events = 4
+mutex_key = &"mingcai_msg"
+
+[sub_resource type="Resource" id="MsgTravelerReturn"]
+script = ExtResource("3")
+template_id = &"msg_traveler_ticket_home"
+author_ids = Array[StringName]([&"traveler_cat"])
+trigger_tags = Array[StringName]([&"star_reputation", &"drink_mastered"])
+weight = 2
+text = "听说店里最近越来越热闹，我已经买好回城的慢车票啦！"
+cooldown_events = 4
 mutex_key = &"traveler_msg"
 
 [sub_resource type="Resource" id="MomentManagerLime"]
@@ -899,11 +1063,59 @@ image_ids = Array[StringName]([])
 cooldown_events = 8
 mutex_key = &"author_traveler"
 
+[sub_resource type="Resource" id="MomentManagerInfusion"]
+script = ExtResource("4")
+template_id = &"moment_manager_oak_infuse"
+author_ids = Array[StringName]([&"manager_cat"])
+trigger_tags = Array[StringName]([&"drink_mastered"])
+weight = 3
+text = "试着把陈皮和香料多浸了半宿，倒进浅碟杯里挂壁的那圈琥珀光看着很沉稳。"
+category = &"reflection"
+image_ids = Array[StringName]([&"glass_coupe_placeholder"])
+cooldown_events = 8
+mutex_key = &"author_manager"
+
+[sub_resource type="Resource" id="MomentWorkerVipToast"]
+script = ExtResource("4")
+template_id = &"moment_worker_vip_coaster"
+author_ids = Array[StringName]([&"worker_cat"])
+trigger_tags = Array[StringName]([&"vip_wish_met"])
+weight = 3
+text = "熟面孔喝高兴了连杯垫都摆得整整齐齐，收桌时瞧见心情都跟着亮堂起来！"
+category = &"daily"
+image_ids = Array[StringName]([])
+cooldown_events = 8
+mutex_key = &"author_worker"
+
+[sub_resource type="Resource" id="MomentMingcaiReputation"]
+script = ExtResource("4")
+template_id = &"moment_mingcai_gold_cup"
+author_ids = Array[StringName]([&"regular_mingcai"])
+trigger_tags = Array[StringName]([&"star_reputation"])
+weight = 3
+text = "看吧台边悄悄添了只黄铜小奖杯，暖灯照在杯耳上，老街坊看着也替小店高兴。"
+category = &"bar_checkin"
+image_ids = Array[StringName]([])
+cooldown_events = 8
+mutex_key = &"author_mingcai"
+
+[sub_resource type="Resource" id="MomentTravelerStation"]
+script = ExtResource("4")
+template_id = &"moment_traveler_night_platform"
+author_ids = Array[StringName]([&"traveler_cat"])
+trigger_tags = Array[StringName]([&"vip_wish_met", &"star_reputation"])
+weight = 3
+text = "慢车路过灯火亮堂的车站街角，隔着车窗拍了一张，下一站就回城去喝一杯。"
+category = &"travel_vlog"
+image_ids = Array[StringName]([&"ingredient_daybreak_white_rum_generated"])
+cooldown_events = 8
+mutex_key = &"author_traveler"
+
 [resource]
 script = ExtResource("1")
 contacts = Array[ExtResource("2")]([SubResource("ContactManager"), SubResource("ContactWorker"), SubResource("ContactMingcai"), SubResource("ContactTraveler")])
-message_templates = Array[ExtResource("3")]([SubResource("MsgManagerTidy"), SubResource("MsgManagerLime"), SubResource("MsgManagerVinyl"), SubResource("MsgWorkerIce"), SubResource("MsgWorkerLemon"), SubResource("MsgWorkerBreeze"), SubResource("MsgMingcaiDraft"), SubResource("MsgMingcaiWalk"), SubResource("MsgTravelerSunset")])
-moment_templates = Array[ExtResource("4")]([SubResource("MomentManagerLime"), SubResource("MomentManagerBottles"), SubResource("MomentManagerRecords"), SubResource("MomentManagerAmber"), SubResource("MomentWorkerIce"), SubResource("MomentWorkerSnack"), SubResource("MomentWorkerWindow"), SubResource("MomentWorkerTray"), SubResource("MomentWorkerCounter"), SubResource("MomentMingcaiPuddle"), SubResource("MomentMingcaiPen"), SubResource("MomentMingcaiWalk"), SubResource("MomentMingcaiGlass"), SubResource("MomentTravelerSea")])
+message_templates = Array[ExtResource("3")]([SubResource("MsgManagerTidy"), SubResource("MsgManagerLime"), SubResource("MsgManagerVinyl"), SubResource("MsgWorkerIce"), SubResource("MsgWorkerLemon"), SubResource("MsgWorkerBreeze"), SubResource("MsgMingcaiDraft"), SubResource("MsgMingcaiWalk"), SubResource("MsgTravelerSunset"), SubResource("MsgManagerInfuse"), SubResource("MsgWorkerVipGift"), SubResource("MsgMingcaiTrophy"), SubResource("MsgTravelerReturn")])
+moment_templates = Array[ExtResource("4")]([SubResource("MomentManagerLime"), SubResource("MomentManagerBottles"), SubResource("MomentManagerRecords"), SubResource("MomentManagerAmber"), SubResource("MomentWorkerIce"), SubResource("MomentWorkerSnack"), SubResource("MomentWorkerWindow"), SubResource("MomentWorkerTray"), SubResource("MomentWorkerCounter"), SubResource("MomentMingcaiPuddle"), SubResource("MomentMingcaiPen"), SubResource("MomentMingcaiWalk"), SubResource("MomentMingcaiGlass"), SubResource("MomentTravelerSea"), SubResource("MomentManagerInfusion"), SubResource("MomentWorkerVipToast"), SubResource("MomentMingcaiReputation"), SubResource("MomentTravelerStation")])
 message_history_limit = 64
 moment_history_limit = 32
 processed_event_limit = 128

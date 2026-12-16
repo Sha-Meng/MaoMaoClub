@@ -28,6 +28,11 @@ func resume_tavern(saved: Dictionary, width: float, level: GDLevelSceneRes = Tav
 	if _tavern == null:
 		_tavern = TavernSimulation.new(Time.get_ticks_usec(), level, width)
 		_tavern.restore(saved)
+		var tav_sec: Variant = saved.get("tavern")
+		if tav_sec is Dictionary and not (tav_sec as Dictionary).is_empty():
+			var last_unix: int = TavernData.integer(saved.get("last_saved_unix_time", 0), 0)
+			if last_unix > 0:
+				_tavern.evaluate_offline_shift(last_unix, int(Time.get_unix_time_from_system()))
 	else:
 		_tavern.set_pointer(Vector2.ZERO, false)
 		if not is_equal_approx(_tavern.layout.width, width):

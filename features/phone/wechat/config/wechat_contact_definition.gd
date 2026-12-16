@@ -28,6 +28,31 @@ class_name WechatContactDefinition
 @export var negative_buckets: Array[Dictionary] = []
 ## 混合评价（如“酒好喝但灯太暗”“招牌很好看但这杯太甜”）中承接正面分句的简短前缀，键为 "drink" / "light"
 @export var mixed_praise_prefixes: Dictionary = {}
+## 会话输入栏上方一键快捷话题胶囊配置，每项为 {"label": String, "prompt": String}
+@export var quick_topics: Array[Dictionary] = []
+
+
+func resolved_quick_topics() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for item: Dictionary in quick_topics:
+		var lbl := str(item.get("label", "")).strip_edges()
+		var prm := str(item.get("prompt", "")).strip_edges()
+		if not lbl.is_empty() and not prm.is_empty():
+			out.append({"label": lbl, "prompt": prm})
+	if not out.is_empty():
+		return out
+	out.append({"label": "打个招呼", "prompt": "晚上好"})
+	for interest: String in interests:
+		var clean_int := interest.strip_edges()
+		if clean_int.is_empty():
+			continue
+		var short_lbl := clean_int.substr(0, 4)
+		out.append({"label": short_lbl, "prompt": "平时你也喜欢%s吗？" % clean_int})
+		if out.size() >= 4:
+			break
+	out.append({"label": "吃夜宵没", "prompt": "吃夜宵了吗"})
+	out.append({"label": "道声晚安", "prompt": "晚安"})
+	return out
 
 
 func validate_definition() -> PackedStringArray:
@@ -92,4 +117,8 @@ func validate_definition() -> PackedStringArray:
 		var prefix_val := String(mixed_praise_prefixes[praise_key]).strip_edges()
 		if prefix_val.is_empty():
 			errors.append("%s: mixed_praise_prefixes[%s] 不能为空" % [contact_id, String(praise_key)])
+	for qt_idx: int in range(quick_topics.size()):
+		var qt: Dictionary = quick_topics[qt_idx]
+		if str(qt.get("label", "")).strip_edges().is_empty() or str(qt.get("prompt", "")).strip_edges().is_empty():
+			errors.append("%s: quick_topics[%d] label 与 prompt 不能为空" % [contact_id, qt_idx])
 	return errors

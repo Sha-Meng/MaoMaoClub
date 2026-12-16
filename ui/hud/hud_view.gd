@@ -10,6 +10,7 @@ signal scale_requested(value: float)
 signal layout_edited
 signal interaction_changed
 signal research_requested(target: String)
+signal sfx_requested(cue: StringName)
 
 const TABS: Array[String] = ["酒单", "研发", "猫猫", "建造", "经营"]
 const TAB_ICONS: Array[PixelIcons.Id] = [
@@ -84,6 +85,8 @@ var simulation: TavernSimulation
 var world: TavernWorldView
 var selected_id: String = ""
 var panel_open: bool = false
+var peek_mode: bool = false
+var _last_copied_card: String = ""
 var _dock_right: bool = false
 var _plate: PanelContainer
 var _plate_coin: Label
@@ -121,6 +124,10 @@ var _toast_left: float = 0.0
 var _toast_is_shift: bool = false
 var _dirty: bool = true
 var _bench: Button
+var _peek_pill: Button
+var _peek_label: Label
+var _peek_start_coins: int = 0
+var _peek_start_served: int = 0
 
 var _was_hard_closed: bool = false
 var _awaiting_reopen_sale: bool = false
@@ -131,6 +138,7 @@ var _focus_menu_drink: String = ""
 var _focus_research_drink: String = ""
 var _focus_cat_uid: int = 0
 var _focus_decor_id: String = ""
+var _stats_subview: int = 0
 var _reset_scroll_next_build: bool = false
 var _panel_column: VBoxContainer
 var _header_row: HBoxContainer
@@ -161,6 +169,7 @@ func configure(model: TavernSimulation, world_view: TavernWorldView) -> void:
 	_build_banner()
 	_build_toast()
 	_build_bench()
+	_build_peek_pill()
 	_pointer_cue = PixelIcons.rect(PixelIcons.Id.HAND_HOLD, 22)
 	_pointer_cue.visible = false
 	add_child(_pointer_cue)
@@ -415,6 +424,55 @@ func _build_bench() -> void:
 	add_child(_bench)
 
 
+func _build_peek_pill() -> void:
+	_peek_pill = Button.new()
+	_peek_pill.name = "PeekRestorePill"
+	_peek_pill.visible = false
+	_peek_pill.custom_minimum_size = Vector2(158, 26)
+	TavernTheme.style_button(_peek_pill, true, GOLD)
+	var row := HBoxContainer.new()
+	row.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 4)
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_peek_pill.add_child(row)
+	row.add_child(PixelIcons.rect(PixelIcons.Id.CAT, 14))
+	_peek_label = _inline_label(row, TavernTheme.DEEP)
+	_peek_label.text = "窥屏+0金·0杯 ▸展开"
+	_peek_pill.pressed.connect(func() -> void: set_peek_mode(false))
+	add_child(_peek_pill)
+
+
+func set_peek_mode(enabled: bool) -> void:
+	if peek_mode == enabled:
+		return
+	peek_mode = enabled
+	if enabled:
+		_peek_start_coins = simulation.progress.coins if (simulation != null and simulation.progress != null) else 0
+		_peek_start_served = simulation.progress.served_total if (simulation != null and simulation.progress != null) else 0
+		panel_open = false
+		if _panel != null:
+			_panel.visible = false
+		if world != null:
+			world.edit_mode = false
+			world.set_peek_hidden(true)
+		sfx_requested.emit(&"ui_tab")
+	else:
+		if world != null:
+			world.set_peek_hidden(false)
+		sfx_requested.emit(&"door_chime")
+		if simulation != null and simulation.progress != null:
+			var dc: int = maxi(0, simulation.progress.coins - _peek_start_coins)
+			var ds: int = maxi(0, simulation.progress.served_total - _peek_start_served)
+			if dc > 0 or ds > 0:
+				_show_shift_toast("窥屏期间售出 %d 杯，进账 +%d 金币！" % [ds, dc])
+			else:
+				_show_shift_toast("已恢复街面酒馆视图")
+	_signature = ""
+	refresh()
+	interaction_changed.emit()
+
+
 func show_toast(message: String) -> void:
 	if message.is_empty():
 		return
@@ -595,11 +653,12 @@ func _carrying_cat() -> bool:
 func _refresh_plate_values() -> void:
 	var progress: TavernProgress = simulation.progress
 	var lv := progress.level()
+	var rep := progress.reputation_rank()
 	_plate_coin.text = str(progress.coins)
-	_plate_lv.text = "%d级" % lv
+	_plate_lv.text = ("5级★%d" % rep) if rep > 0 else ("%d级" % lv)
 	var ceiling := progress.xp_ceiling()
 	if ceiling < 0:
-		_plate_xp.set_value(1.0, GOLD)
+		_plate_xp.set_value(maxf(0.08, progress.reputation_progress_ratio()), GOLD)
 	else:
 		var floor_xp: int = TavernCatalog.LEVEL_XP[clampi(lv - 1, 0, TavernCatalog.LEVEL_XP.size() - 1)]
 		var span := maxi(1, ceiling - floor_xp)
@@ -608,8 +667,15 @@ func _refresh_plate_values() -> void:
 	var lit := simulation.lit_lamps()
 	for i: int in _plate_lamps.size():
 		_plate_lamps[i].color = (TavernTheme.NEON_PINK if lit >= 5 else CYAN) if i < lit else Color("303a63")
-	_plate_phase_icon.texture = PixelIcons.tex(PixelIcons.Id.MOON if simulation.is_night() else PixelIcons.Id.SUN)
-	_plate_clock.text = clock_short()
+	var cur_w := simulation.current_weather()
+	var plate_icon_id := PixelIcons.Id.RAIN if cur_w == "rain" else (
+		PixelIcons.Id.SPARKLE if (cur_w == "firefly" and simulation.is_night()) else (
+			PixelIcons.Id.MOON if simulation.is_night() else PixelIcons.Id.SUN
+		)
+	)
+	_plate_phase_icon.texture = PixelIcons.tex(plate_icon_id)
+	var f_clock := progress.focus_clock_text()
+	_plate_clock.text = (clock_short() + " · 专注" + f_clock) if not f_clock.is_empty() else clock_short()
 
 
 func refresh() -> void:
@@ -628,9 +694,37 @@ func refresh() -> void:
 			win.snap_2d_transforms_to_pixel = use_logical_snap
 		if win.snap_2d_vertices_to_pixel != use_logical_snap:
 			win.snap_2d_vertices_to_pixel = use_logical_snap
-	for ctrl: Control in [_panel, _plate, _banner, _toast, _bench]:
+	for ctrl: Control in [_panel, _plate, _banner, _toast, _bench, _peek_pill]:
 		if ctrl != null and ctrl.scale != ui_s:
 			ctrl.scale = ui_s
+	if peek_mode:
+		_panel.visible = false
+		_plate.visible = false
+		_bench.visible = false
+		_banner.visible = false
+		_toast.visible = false
+		if _pointer_cue != null:
+			_pointer_cue.visible = false
+		if _peek_pill != null:
+			_peek_pill.visible = true
+			var dc: int = maxi(0, simulation.progress.coins - _peek_start_coins)
+			var ds: int = maxi(0, simulation.progress.served_total - _peek_start_served)
+			if simulation.progress.is_focus_active():
+				_peek_label.text = "专注%s · +%d金 ▸展开" % [simulation.progress.focus_clock_text(), dc]
+			else:
+				_peek_label.text = ("猫馆歇业 · ▸展开" if (_is_hard_closed() and ds == 0) else ("窥屏+%d金·%d杯 ▸展开" % [dc, ds]))
+			var text_w := TavernTheme.pixel_font().get_string_size(_peek_label.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x
+			var pill_sz := Vector2(maxf(158.0, roundf(text_w + 38.0)), 26.0)
+			_peek_pill.custom_minimum_size = pill_sz
+			_peek_pill.size = pill_sz
+			var scaled_pill := pill_sz * ui_s
+			_peek_pill.position = _snap_ui_pos(Vector2(maxf(6.0, size.x - scaled_pill.x - 12.0), maxf(4.0, size.y - scaled_pill.y - 6.0)), px)
+		if world != null:
+			world.set_panel_occlusion_rect(Rect2())
+			world.set_hud_occlusion_rects([])
+		return
+	elif _peek_pill != null:
+		_peek_pill.visible = false
 	var avail_unscaled_h: float = floorf((size.y - 1.0) / ui_s.y)
 	_target_panel_height = clampf(minf(PANEL_SIZE.y, avail_unscaled_h), MIN_PANEL_HEIGHT, PANEL_SIZE.y)
 	var want_compact: bool = _target_panel_height < 245.0
@@ -714,12 +808,13 @@ func refresh() -> void:
 func _refresh_panel_header() -> void:
 	var progress: TavernProgress = simulation.progress
 	var lv: int = progress.level()
-	_header_lv.text = "%d级" % lv
+	var rep: int = progress.reputation_rank()
+	_header_lv.text = ("5级·声望★%d" % rep) if rep > 0 else ("%d级" % lv)
 	if _compact_lv_lbl != null:
-		_compact_lv_lbl.text = "%d级" % lv
+		_compact_lv_lbl.text = ("★%d" % rep) if rep > 0 else ("%d级" % lv)
 	var ceiling: int = progress.xp_ceiling()
 	if ceiling < 0:
-		_header_xp.set_value(1.0, GOLD)
+		_header_xp.set_value(maxf(0.08, progress.reputation_progress_ratio()), GOLD)
 	else:
 		var floor_xp: int = TavernCatalog.LEVEL_XP[clampi(lv - 1, 0, TavernCatalog.LEVEL_XP.size() - 1)]
 		_header_xp.set_value(float(progress.business_xp - floor_xp) / float(maxi(1, ceiling - floor_xp)), GOOD)
@@ -738,20 +833,30 @@ func _refresh_tab_badges() -> void:
 		return
 	# 同一时刻至多在最直接的单一目标页签亮起提醒点，绝不同时点亮多个三角造成误导
 	var target_tab := ""
+	var badge_color := WARN
 	if simulation.open_bar_slots() == 0:
 		target_tab = "猫猫"
 	elif simulation.layout.sets.is_empty():
 		target_tab = "建造"
 	elif simulation.station_cat("clean_0") == null and int(ExteriorHudPresenter.live_seat_counts(simulation)["dirty"]) >= 2:
 		target_tab = "猫猫"
+	elif int(simulation.progress.unclaimed_honor_summary()["count"]) > 0:
+		target_tab = "经营"
+		badge_color = GOLD
 	for tab_name: String in _tab_alerts:
-		var badge: Control = _tab_alerts[tab_name] as Control
+		var badge := _tab_alerts[tab_name] as ColorRect
 		badge.visible = (tab_name == target_tab and _tab != target_tab)
+		if badge.visible:
+			badge.color = badge_color
 
 
 func interaction_rects() -> Array[Rect2]:
 	var rects: Array[Rect2] = []
 	if _panel == null:
+		return rects
+	if peek_mode:
+		if _peek_pill != null and _peek_pill.visible:
+			rects.append(_canvas_rect(_peek_pill).grow(2.0))
 		return rects
 	if panel_open:
 		rects.append(_canvas_rect(_panel).grow(2.0))
@@ -881,6 +986,8 @@ func _select_tab(title_text: String) -> void:
 		_reset_scroll_next_build = true
 		if _scroll != null:
 			_scroll.scroll_vertical = 0
+		if panel_open:
+			sfx_requested.emit(&"ui_tab")
 	world.edit_mode = title_text == "建造" and panel_open
 	for key: String in _tab_buttons:
 		var button: Button = _tab_buttons[key] as Button
@@ -907,6 +1014,8 @@ func set_panel_open(value: bool) -> void:
 
 
 func show_tab(title_text: String) -> void:
+	if title_text == "经营":
+		_stats_subview = 0
 	if not panel_open:
 		panel_open = true
 		_panel.visible = true
@@ -943,11 +1052,107 @@ func set_selection(id: String) -> void:
 	_dirty = true
 
 
+func _has_open_workshop_window() -> bool:
+	var parent_node := get_parent()
+	if parent_node == null:
+		return false
+	var ws := parent_node.get_node_or_null("DrinkWorkshopWindow") as Window
+	return ws != null and not ws.is_queued_for_deletion() and ws.visible
+
+
 func _unhandled_key_input(event: InputEvent) -> void:
+	if _has_open_workshop_window():
+		return
 	if event.is_action_pressed("ui_cancel"):
+		if peek_mode:
+			set_peek_mode(false)
+			get_viewport().set_input_as_handled()
+			return
 		set_panel_open(false)
 		world.cancel_pointer()
 		get_viewport().set_input_as_handled()
+		return
+	if event is InputEventKey:
+		var key_ev := event as InputEventKey
+		if not key_ev.pressed or key_ev.echo or key_ev.ctrl_pressed or key_ev.alt_pressed or key_ev.meta_pressed:
+			return
+		var focus_owner := get_viewport().gui_get_focus_owner()
+		if focus_owner is LineEdit or focus_owner is TextEdit:
+			return
+		if handle_hotkey(key_ev.keycode):
+			get_viewport().set_input_as_handled()
+
+
+func handle_hotkey(keycode: Key) -> bool:
+	if simulation == null or simulation.progress == null:
+		return false
+	match keycode:
+		KEY_F1:
+			if not simulation.progress.is_audio_muted():
+				sfx_requested.emit(&"ui_click")
+			show_toast("快捷键：1-5切页 · R研发 · J切歌 · W天气 · F7轮班 · F8窥屏 · F9伴工钟 · M静音")
+			return true
+		KEY_R:
+			if not peek_mode:
+				if not simulation.progress.is_audio_muted():
+					sfx_requested.emit(&"ui_click")
+				research_requested.emit("")
+				return true
+		KEY_J:
+			var prog_j := simulation.progress
+			if prog_j.is_audio_muted():
+				prog_j.set_sfx_mode(TavernProgress.SFX_SOFT)
+				prog_j.set_bgm_enabled(true)
+			elif not prog_j.bgm_enabled:
+				prog_j.set_bgm_enabled(true)
+			else:
+				prog_j.cycle_bgm_track()
+			if not prog_j.is_audio_muted():
+				sfx_requested.emit(&"ui_click")
+			show_toast(prog_j.bgm_track_mood_line())
+			_edited()
+			return true
+		KEY_W:
+			var prog_w := simulation.progress
+			prog_w.set_weather_mode((prog_w.weather_mode + 1) % TavernProgress.WEATHER_MODE_NAMES.size())
+			if not prog_w.is_audio_muted():
+				sfx_requested.emit(&"ui_click")
+			show_toast("街区天气切至「%s」（偏好：%s）" % [
+				simulation.weather_display_name(),
+				TavernProgress.WEATHER_MODE_NAMES[prog_w.weather_mode]
+			])
+			_edited()
+			return true
+		KEY_F7:
+			var do_rotate := simulation.progress.cats.size() > simulation.unlocked_station_count()
+			_trigger_smart_roster(do_rotate)
+			return true
+		KEY_F8:
+			set_peek_mode(not peek_mode)
+			if not simulation.progress.is_audio_muted():
+				sfx_requested.emit(&"ui_tab")
+			return true
+		KEY_F9:
+			var next_m := simulation.progress.cycle_focus_timer()
+			if not simulation.progress.is_audio_muted():
+				sfx_requested.emit(&"ui_click")
+			show_toast(("已开启 %d 分钟伴工专注钟（F8 可切窥屏陪伴）" % next_m) if next_m > 0 else "已停止伴工专注钟")
+			_edited()
+			return true
+		KEY_M:
+			var now_muted := simulation.progress.toggle_quick_mute()
+			if not now_muted:
+				sfx_requested.emit(&"ui_click")
+			show_toast("桌面酒馆已静音（按 M 恢复音效）" if now_muted else ("已恢复酒馆音效（%s）" % simulation.progress.audio_preset_label()))
+			_edited()
+			return true
+		KEY_1, KEY_2, KEY_3, KEY_4, KEY_5:
+			if panel_open and not peek_mode:
+				var idx := int(keycode) - int(KEY_1)
+				if idx >= 0 and idx < TABS.size():
+					show_tab(TABS[idx])
+					return true
+	return false
 
 
 func _tab_signature() -> String:
@@ -955,7 +1160,7 @@ func _tab_signature() -> String:
 	var density_tag := "|c%d_u%d" % [int(_compact_panel), int(_ultra_compact_panel)]
 	match _tab:
 		"酒单":
-			return "%s|%s|%s|%d%s" % [progress.recipes, progress.menu, progress.formulas, progress.prosperity_level(), density_tag]
+			return "%s|%s|%s|%s|%s|%d%s" % [progress.recipes, progress.menu, progress.formulas, progress.infusions, progress.auto_infuse, progress.prosperity_level(), density_tag]
 		"研发":
 			return "%s|%d|%d%s" % [progress.recipes, progress.level(), progress.prosperity, density_tag]
 		"猫猫":
@@ -970,7 +1175,12 @@ func _tab_signature() -> String:
 			return "%s|%s|%s|%d|%d|%d|%d|%s%s" % [looks, progress.decor_owned, simulation.layout.decor.keys(), progress.level(),
 				progress.prosperity, progress.max_table_look(), progress.table_sets_owned, selected_id, density_tag]
 		"经营":
-			return "%s|%s|%d|%d%s" % [simulation.is_night(), simulation.display_scale, simulation.open_bar_slots(), simulation.layout.sets.size(), density_tag]
+			var sub_tag := ("sub1_%d_%d" % [progress.served_total, int(progress.has_offline_report())]) if _stats_subview == 1 else ("sub0_%d" % int(progress.has_offline_report()))
+			return "%s|%s|%d|%d|%s|m%d_v%d_r%d_%d%s" % [
+				simulation.is_night(), simulation.display_scale, simulation.open_bar_slots(), simulation.layout.sets.size(),
+				sub_tag, progress.claimed_medals.size(), progress.claimed_vip_gifts.size(),
+				progress.reputation_rank(), progress.claimed_reputation_rank, density_tag
+			]
 	return density_tag
 
 
@@ -1027,21 +1237,60 @@ func _build_menu_tab() -> void:
 	_ensure_menu_focus(progress)
 
 	if not _ultra_compact_panel:
-		var top := _hbox(_pinned, 5)
+		var top := _hbox(_pinned, 4)
 		top.add_child(PixelIcons.rect(PixelIcons.Id.MENU, 14))
 		_inline_label(top, GOLD).text = "在售 %d/%d 款" % [progress.menu.size(), TavernCatalog.MENU_LIMIT]
 		top.add_child(MenuSlotPegs.new(progress.menu.size(), TavernCatalog.MENU_LIMIT))
 		var top_sp := Control.new()
 		top_sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		top.add_child(top_sp)
-		var rule_note := "至少保留 1 款在售" if progress.menu.size() <= 1 else (
-			"已满10款，先下架再换" if progress.menu.size() >= TavernCatalog.MENU_LIMIT else "点选酒款查看详情"
-		)
-		_inline_label(top, WARN if progress.menu.size() >= TavernCatalog.MENU_LIMIT else DIM).text = rule_note
+		var auto_btn := _button("AutoInfuseToggle", "", top)
+		auto_btn.custom_minimum_size = Vector2(92, 19)
+		auto_btn.pressed.connect(func() -> void:
+			simulation.set_auto_infuse(not progress.auto_infuse)
+			show_toast("已开启余料自动精酿（预留未研发原料后自动升星）" if progress.auto_infuse else "已关闭余料自动精酿")
+			_edited())
+		var infuse_btn := _button("InfuseFocused", "", top)
+		infuse_btn.custom_minimum_size = Vector2(126, 19)
+		infuse_btn.pressed.connect(func() -> void:
+			if not _focus_menu_drink.is_empty() and simulation.infuse_drink(_focus_menu_drink):
+				_edited())
+		_updaters.append(func() -> void:
+			_ensure_menu_focus(progress)
+			auto_btn.text = "余料精酿:开" if progress.auto_infuse else "余料精酿:关"
+			TavernTheme.style_button(auto_btn, progress.auto_infuse, CYAN if progress.auto_infuse else TavernTheme.RIM)
+			var spec: Dictionary = ExteriorHudPresenter.infusion_button_spec(progress, _focus_menu_drink, false)
+			infuse_btn.text = str(spec["text"])
+			var ok_inf: bool = bool(spec["ready"])
+			infuse_btn.disabled = not ok_inf
+			TavernTheme.style_button(infuse_btn, ok_inf, GOLD if ok_inf else (CYAN if bool(spec["maxed"]) else TavernTheme.RIM)))
 
 	if not _focus_menu_drink.is_empty():
 		var detail_box := _detail_strip(_pinned)
-		var d_l1 := _inline_label(detail_box, GOLD)
+		var d_l1: Label
+		if _ultra_compact_panel:
+			var u_head := _hbox(detail_box, 4)
+			d_l1 = _inline_label(u_head, GOLD)
+			d_l1.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			var u_auto := _button("AutoInfuseToggle", "", u_head)
+			u_auto.custom_minimum_size = Vector2(58, 17)
+			u_auto.pressed.connect(func() -> void:
+				simulation.set_auto_infuse(not progress.auto_infuse)
+				_edited())
+			var u_inf := _button("InfuseFocused", "", u_head)
+			u_inf.custom_minimum_size = Vector2(60, 17)
+			u_inf.pressed.connect(func() -> void:
+				if not _focus_menu_drink.is_empty() and simulation.infuse_drink(_focus_menu_drink):
+					_edited())
+			_updaters.append(func() -> void:
+				u_auto.text = "余料:开" if progress.auto_infuse else "余料:关"
+				TavernTheme.style_button(u_auto, progress.auto_infuse, CYAN if progress.auto_infuse else TavernTheme.RIM)
+				var u_spec: Dictionary = ExteriorHudPresenter.infusion_button_spec(progress, _focus_menu_drink, true)
+				u_inf.text = str(u_spec["text"])
+				u_inf.disabled = not bool(u_spec["ready"])
+				TavernTheme.style_button(u_inf, bool(u_spec["ready"]), GOLD if bool(u_spec["ready"]) else TavernTheme.RIM))
+		else:
+			d_l1 = _inline_label(detail_box, GOLD)
 		var d_l2 := _inline_label(detail_box, CYAN if _ultra_compact_panel else TEXT)
 		d_l1.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		d_l2.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -1098,6 +1347,8 @@ func _build_menu_tab() -> void:
 		var price_lbl := _inline_label(row, GOLD)
 		var sec_lbl := _inline_label(row, DIM)
 		_updaters.append(func() -> void:
+			var stars_n: int = progress.infusion_stars(drink_id)
+			name_lbl.text = progress.drink_name(drink_id) + ((" " + "★".repeat(stars_n)) if stars_n > 0 else "")
 			price_lbl.text = str(progress.list_price(drink_id))
 			sec_lbl.text = "基准%.1f秒" % progress.mix_seconds(drink_id)
 			name_lbl.add_theme_color_override("font_color", GOLD if drink_id == _focus_menu_drink else (TEXT if on_menu else DIM)))
@@ -1111,6 +1362,35 @@ func _build_menu_tab() -> void:
 			_focus_menu_drink = drink_id
 			progress.set_on_menu(drink_id, not on_menu)
 			_edited())
+
+	_add_hairline(_content)
+	var smart_row := _hbox(_content, 4)
+	smart_row.name = "SmartMenuBar"
+	smart_row.add_child(PixelIcons.rect(PixelIcons.Id.SPARKLE, 13))
+	var smart_lbl := _inline_label(smart_row, CYAN)
+	smart_lbl.name = "SmartMenuLabel"
+	smart_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	smart_lbl.clip_text = true
+	smart_lbl.text = "分层精选配单（覆盖偏好·剔除低价稀释）"
+	var smart_btn := _button("SmartMenuOptimize", "智能配单", smart_row)
+	smart_btn.custom_minimum_size = Vector2(68, 18 if _ultra_compact_panel else 19)
+	TavernTheme.style_button(smart_btn, progress.recipes.size() > 1, GOLD if progress.recipes.size() > 1 else TavernTheme.RIM)
+	smart_btn.disabled = progress.recipes.size() <= 1
+	smart_btn.pressed.connect(func() -> void:
+		var res: Dictionary = progress.smart_optimize_menu()
+		var cov_n: int = int(res.get("species_covered", 0))
+		var cnt_n: int = int(res.get("count", progress.menu.size()))
+		if bool(res.get("changed", false)):
+			if not progress.menu.is_empty():
+				_focus_menu_drink = progress.menu[0]
+			sfx_requested.emit(&"fanfare")
+			show_toast("已完成智能配单：精选 %d 款在售 · 覆盖 %d/6 物种偏好（员工均单 %.0f金）" % [
+				cnt_n, cov_n, float(res.get("avg_tier0", 0.0))
+			])
+			_edited()
+		else:
+			sfx_requested.emit(&"ui_click")
+			show_toast("当前酒单已是分层最优配置（在售 %d 款 · 覆盖 %d/6 物种偏好）" % [cnt_n, cov_n]))
 
 
 # --- 2. 研发（紧凑6料库存条 + 选中配方展开自然中文缺口溯源 + 清爽单行列表） ---
@@ -1245,6 +1525,31 @@ func _build_research_tab() -> void:
 				var lbl: Label = mat_labels[material] as Label
 				lbl.text = "%d/%d" % [have, need]
 				lbl.add_theme_color_override("font_color", GOOD if have >= need else WARN))
+
+	if not pending.is_empty():
+		_add_hairline(_content)
+	var mastery_row := _hbox(_content, 4)
+	mastery_row.name = "ResearchMasteryBar"
+	mastery_row.add_child(PixelIcons.rect(PixelIcons.Id.SPARKLE, 13))
+	var mastery_lbl := _inline_label(mastery_row, CYAN)
+	mastery_lbl.name = "ResearchMasteryLabel"
+	mastery_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	mastery_lbl.clip_text = true
+	var mastery_btn := _button("NextMasteryJump", "冲刺宗师", mastery_row)
+	mastery_btn.custom_minimum_size = Vector2(68, 18 if _ultra_compact_panel else 19)
+	mastery_btn.pressed.connect(func() -> void:
+		var next_id: String = progress.next_unmastered_drink_id(_focus_research_drink)
+		if not next_id.is_empty():
+			research_requested.emit(next_id))
+	_updaters.append(func() -> void:
+		var crafted_cnt: int = maxi(0, progress.recipes.size() - 1)
+		var master_cnt: int = progress.mastered_recipe_count()
+		var next_id: String = progress.next_unmastered_drink_id(_focus_research_drink)
+		mastery_lbl.text = "图鉴 %d/20 · 宗师印 %d/20" % [crafted_cnt, master_cnt]
+		var has_next: bool = not next_id.is_empty()
+		mastery_btn.disabled = not has_next
+		mastery_btn.text = "冲刺宗师" if has_next else "宗师满贯"
+		TavernTheme.style_button(mastery_btn, has_next, GOLD if has_next else TavernTheme.RIM))
 
 
 # --- 3. 猫猫（三工位席去重推荐 + 选中猫单处展示换岗后果 + 清爽单行名册） ------
@@ -1420,13 +1725,34 @@ func _build_cats_tab() -> void:
 			recruit.disabled = false
 			TavernTheme.style_button(recruit, true, GOLD))
 
-	# 顶部固定详情条：第一行直接解释调酒/保洁/魅力岗位作用，第二行展示选中猫换岗后果
+	# 顶部固定详情条：第一行直接解释调酒/保洁/魅力岗位作用，第二行展示选中猫换岗后果（标准高度下附第三行猫咪生涯履历）
 	if not progress.cats.is_empty():
 		var cat_detail := _detail_strip(_pinned)
 		var cd_l1 := _inline_label(cat_detail, GOLD)
 		var cd_l2 := _inline_label(cat_detail, TEXT)
 		cd_l1.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		cd_l2.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		var cd_l3: Label = null
+		var keepsake_btn: Button = null
+		if not _compact_panel and not _ultra_compact_panel:
+			var career_row := _hbox(cat_detail, 4)
+			cd_l3 = _inline_label(career_row, CYAN)
+			cd_l3.name = "CatCareerLine"
+			cd_l3.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			cd_l3.clip_text = true
+			keepsake_btn = _button("CatKeepsakeCycle", "", career_row)
+			keepsake_btn.custom_minimum_size = Vector2(84, 18)
+			keepsake_btn.pressed.connect(func() -> void:
+				_ensure_cat_focus(progress)
+				var target_cat := progress.cat_by_uid(_focus_cat_uid)
+				if target_cat == null:
+					return
+				progress.cycle_cat_keepsake(target_cat.uid)
+				var unlocked_cnt := progress.unlocked_keepsake_ids().size()
+				show_toast("已为「%s」换上「%s」（已解锁 %d/%d 款荣誉佩饰）" % [
+					target_cat.name, target_cat.keepsake_title(), unlocked_cnt, TavernCatalog.CAT_KEEPSAKE_ORDER.size()
+				])
+				_edited())
 		_updaters.append(func() -> void:
 			_ensure_cat_focus(progress)
 			var f_cat: TavernCat = progress.cat_by_uid(_focus_cat_uid)
@@ -1435,7 +1761,14 @@ func _build_cats_tab() -> void:
 			var info: Dictionary = ExteriorHudPresenter.selected_cat_detail(simulation, f_cat)
 			cd_l1.text = str(info["line1"])
 			cd_l2.text = str(info["line2"])
-			cd_l2.add_theme_color_override("font_color", WARN if bool(info["warn"]) else (GOLD if simulation.open_bar_slots() == 0 else TEXT)))
+			cd_l2.add_theme_color_override("font_color", WARN if bool(info["warn"]) else (GOLD if simulation.open_bar_slots() == 0 else TEXT))
+			if cd_l3 != null:
+				cd_l3.text = str(info.get("career_line", ""))
+				cd_l3.add_theme_color_override("font_color", TavernTheme.NEON_PINK if f_cat.is_purring() else CYAN)
+			if keepsake_btn != null:
+				keepsake_btn.text = "佩饰:" + f_cat.keepsake_short()
+				var wearing := f_cat.keepsake != "none"
+				TavernTheme.style_button(keepsake_btn, wearing, GOLD if wearing else TavernTheme.BRASS))
 
 	_add_hairline(_pinned)
 
@@ -1454,7 +1787,11 @@ func _build_cats_tab() -> void:
 
 		var name_lbl: Label
 		var lv_lbl: Label
-		if cat.name.length() > 4:
+		var craft_lbl: Label
+		var tidy_lbl: Label
+		var charm_val_lbl: Label
+		var two_line_row: bool = cat.name.length() > 4
+		if two_line_row:
 			var left_col := VBoxContainer.new()
 			left_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			left_col.add_theme_constant_override("separation", 0)
@@ -1464,9 +1801,9 @@ func _build_cats_tab() -> void:
 			name_lbl.text = cat.name
 			lv_lbl = _inline_label(title_row, DIM)
 			var skill_row := _hbox(left_col, 5)
-			_inline_label(skill_row, CYAN).text = "调酒%.2f" % cat.work_speed("craft")
-			_inline_label(skill_row, GOOD).text = "保洁%.2f" % cat.work_speed("tidy")
-			_inline_label(skill_row, TavernTheme.NEON_PINK).text = "魅力%.2f" % cat.work_speed("charm")
+			craft_lbl = _inline_label(skill_row, CYAN)
+			tidy_lbl = _inline_label(skill_row, GOOD)
+			charm_val_lbl = _inline_label(skill_row, TavernTheme.NEON_PINK)
 		else:
 			name_lbl = _inline_label(row, TEXT)
 			name_lbl.text = cat.name
@@ -1474,9 +1811,12 @@ func _build_cats_tab() -> void:
 			var r_sp := Control.new()
 			r_sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			row.add_child(r_sp)
-			_inline_label(row, CYAN).text = "调酒%.2f" % cat.work_speed("craft")
-			_inline_label(row, GOOD).text = "保洁%.2f" % cat.work_speed("tidy")
-			_inline_label(row, TavernTheme.NEON_PINK).text = "魅力%.2f" % cat.work_speed("charm")
+			craft_lbl = _inline_label(row, CYAN)
+			tidy_lbl = _inline_label(row, GOOD)
+			charm_val_lbl = _inline_label(row, TavernTheme.NEON_PINK)
+		craft_lbl.text = "调酒%.2f" % cat.work_speed("craft")
+		tidy_lbl.text = "保洁%.2f" % cat.work_speed("tidy")
+		charm_val_lbl.text = "魅力%.2f" % cat.work_speed("charm")
 
 		var station_defs: Array = [
 			["bar_0", "1号"],
@@ -1502,8 +1842,35 @@ func _build_cats_tab() -> void:
 				_assign_with_feedback(cat, station))
 
 		_updaters.append(func() -> void:
-			lv_lbl.text = "%d级" % cat.level()
+			var purr_on: bool = cat.is_purring()
+			if two_line_row:
+				lv_lbl.text = "%d级·%s%s" % [cat.level(), cat.personality_short(), "♥" if purr_on else ""]
+			else:
+				lv_lbl.text = ("%d级♥" % cat.level()) if purr_on else ("%d级" % cat.level())
+			lv_lbl.add_theme_color_override("font_color", TavernTheme.NEON_PINK if purr_on else DIM)
+			craft_lbl.text = "调酒%.2f" % cat.work_speed("craft")
+			tidy_lbl.text = "保洁%.2f" % cat.work_speed("tidy")
+			charm_val_lbl.text = "魅力%.2f" % cat.work_speed("charm")
 			name_lbl.add_theme_color_override("font_color", GOLD if cat.uid == _focus_cat_uid else TEXT))
+
+	_add_hairline(_content)
+	var auto_row := _hbox(_content, 4)
+	auto_row.name = "AutoRosterBar"
+	auto_row.add_child(PixelIcons.rect(PixelIcons.Id.SHAKER, 13))
+	var auto_lbl := _inline_label(auto_row, CYAN)
+	auto_lbl.name = "AutoRosterLabel"
+	auto_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	auto_lbl.clip_text = true
+	auto_lbl.text = "智能排班（F7快捷轮换）"
+	var best_btn := _button("AutoBestRoster", "最优排班", auto_row)
+	best_btn.custom_minimum_size = Vector2(68, 18 if _ultra_compact_panel else 19)
+	TavernTheme.style_button(best_btn, false, GOLD)
+	best_btn.pressed.connect(func() -> void: _trigger_smart_roster(false))
+	var rot_btn := _button("RotateShiftRoster", "两班轮换", auto_row)
+	rot_btn.custom_minimum_size = Vector2(68, 18 if _ultra_compact_panel else 19)
+	TavernTheme.style_button(rot_btn, false, CYAN)
+	rot_btn.disabled = progress.cats.size() < 2
+	rot_btn.pressed.connect(func() -> void: _trigger_smart_roster(true))
 
 
 # --- 4. 建造（自然中文繁荣进度 + 餐桌操作预判 + 选中陈设单处展开跨门槛后果） ---
@@ -1592,9 +1959,12 @@ func _build_build_tab() -> void:
 		var t_line2: HBoxContainer = t_line1 if _ultra_compact_panel else _hbox(_pinned, 5)
 		if not _ultra_compact_panel:
 			var look_info: Dictionary = TavernCatalog.TABLE_LOOKS[active_look]
-			var tip_pct := roundi(float(look_info["tip"]) * 100.0)
+			var pros_tip_pct := roundi(float(TavernCatalog.TABLE_LOOKS[progress.max_table_look()]["tip"]) * 100.0)
 			var look_lbl := _inline_label(t_line2, DIM)
-			look_lbl.text = "桌椅外观：%s%s" % [str(look_info["name"]), ("（离店小费+%d%%）" % tip_pct) if tip_pct > 0 else "（基础款）"]
+			look_lbl.text = "桌椅外观：%s%s" % [
+				str(look_info["name"]),
+				("（全桌+%d%%小费）" % pros_tip_pct) if pros_tip_pct > 0 else "（基础款）"
+			]
 			look_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			look_lbl.clip_text = true
 
@@ -1734,11 +2104,45 @@ func _build_build_tab() -> void:
 				action.text = ("购买 %d金" % cost_val) if can_afford else ("还差 %d金" % (cost_val - progress.coins))
 				TavernTheme.style_button(action, can_afford, GOLD if can_afford else WARN))
 
+	_add_hairline(_content)
+	var expand_row := _hbox(_content, 4)
+	expand_row.name = "SmartBuildBar"
+	expand_row.add_child(PixelIcons.rect(PixelIcons.Id.SPARKLE, 13))
+	var expand_lbl := _inline_label(expand_row, CYAN)
+	expand_lbl.name = "SmartBuildLabel"
+	expand_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	expand_lbl.clip_text = true
+	expand_lbl.text = "快捷扩建（自动购摆可负担餐桌与陈设）"
+	var expand_btn := _button("AutoExpandBuild", "一键置办", expand_row)
+	expand_btn.custom_minimum_size = Vector2(68, 18 if _ultra_compact_panel else 19)
+	expand_btn.pressed.connect(func() -> void:
+		var res: Dictionary = simulation.auto_expand_affordable_street()
+		var t_add: int = int(res.get("tables_added", 0))
+		var d_add: int = int(res.get("decor_added", 0))
+		var p_gain: int = int(res.get("prosperity_gain", 0))
+		if t_add > 0 or d_add > 0:
+			sfx_requested.emit(&"fanfare")
+			show_toast("已完成一键置办：新增餐桌 %d 套 · 陈设 %d 件（繁荣 +%d，现 %d）" % [
+				t_add, d_add, p_gain, progress.prosperity
+			])
+			_edited()
+		else:
+			sfx_requested.emit(&"ui_click")
+			show_toast("当前暂无可继续购置或摆出的餐桌与街景陈设"))
+	_updaters.append(func() -> void:
+		var can_exp: bool = simulation.has_expandable_street_items()
+		expand_btn.disabled = not can_exp
+		TavernTheme.style_button(expand_btn, can_exp, GOLD if can_exp else TavernTheme.RIM))
+
 
 # --- 5. 经营（单一行动入口 + 统一分子分母口径 + 真实昼夜收益与保存退出） ------
 
 func _build_stats_tab() -> void:
 	var progress: TavernProgress = simulation.progress
+	if _stats_subview == 1:
+		_build_honors_subview(progress)
+		_build_stats_bottom_controls()
+		return
 
 	# 1. 顶部实况诊断区（全页唯一一处跳转行动按钮，不与下方木板重复放两组“派猫”按钮）
 	var diag_box := _detail_strip()
@@ -1868,6 +2272,386 @@ func _build_stats_tab() -> void:
 			time_lbl.text = "白天 %s（%s）" % [clock_short(), ExteriorHudPresenter.daytime_rule_summary(progress)]
 		skip.visible = not night_now)
 
+	if not _ultra_compact_panel:
+		_add_hairline(_content)
+
+	# 5. 桌面陪伴声音与背景乐设置（置于滚动内容区，不挤压固定底栏，兼容全部比例）
+	var audio_row := _hbox(_content, 4)
+	var audio_icon := PixelIcons.rect(PixelIcons.Id.SOUND_ON, 14)
+	audio_row.add_child(audio_icon)
+	_inline_label(audio_row, DIM).text = "音效"
+	var sfx_modes: Array[Dictionary] = [
+		{"mode": TavernProgress.SFX_NORMAL, "label": "标准"},
+		{"mode": TavernProgress.SFX_SOFT, "label": "轻柔"},
+		{"mode": TavernProgress.SFX_MUTE, "label": "静音"},
+	]
+	var sfx_btns: Array[Button] = []
+	for entry: Dictionary in sfx_modes:
+		var m_val: int = int(entry["mode"])
+		var m_btn := _button("SfxMode_%d" % m_val, str(entry["label"]), audio_row)
+		m_btn.custom_minimum_size = Vector2(40, 18 if _ultra_compact_panel else 19)
+		m_btn.pressed.connect(func() -> void:
+			progress.set_sfx_mode(m_val)
+			if m_val > TavernProgress.SFX_MUTE:
+				sfx_requested.emit(&"ui_click")
+			_edited())
+		sfx_btns.append(m_btn)
+	var a_sp := Control.new()
+	a_sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	audio_row.add_child(a_sp)
+	_inline_label(audio_row, DIM).text = "背景乐"
+	var bgm_btn := _button("BgmToggle", "", audio_row)
+	bgm_btn.custom_minimum_size = Vector2(46, 18 if _ultra_compact_panel else 19)
+	bgm_btn.pressed.connect(func() -> void:
+		progress.set_bgm_enabled(not progress.bgm_enabled)
+		sfx_requested.emit(&"ui_click")
+		_edited())
+	var track_btn := _button("BgmTrackCycle", "", audio_row)
+	track_btn.custom_minimum_size = Vector2(68, 18 if _ultra_compact_panel else 19)
+	track_btn.pressed.connect(func() -> void:
+		progress.cycle_bgm_track()
+		sfx_requested.emit(&"ui_click")
+		_edited())
+	_updaters.append(func() -> void:
+		var muted := progress.is_audio_muted()
+		audio_icon.texture = PixelIcons.tex(PixelIcons.Id.SOUND_OFF if muted else PixelIcons.Id.SOUND_ON)
+		for idx: int in sfx_modes.size():
+			var m_val: int = int(sfx_modes[idx]["mode"])
+			var active_m: bool = progress.sfx_mode == m_val
+			TavernTheme.style_button(sfx_btns[idx], active_m, GOLD if active_m else TavernTheme.RIM)
+		var bgm_on: bool = progress.bgm_enabled and not muted
+		bgm_btn.disabled = muted
+		bgm_btn.text = "已静音" if muted else ("开启" if bgm_on else "关闭")
+		TavernTheme.style_button(bgm_btn, bgm_on, CYAN if bgm_on else TavernTheme.RIM)
+		track_btn.disabled = not bgm_on
+		track_btn.text = "♪" + progress.bgm_track_name()
+		TavernTheme.style_button(track_btn, false, GOLD if bgm_on else TavernTheme.RIM))
+
+	# 6. 街区动态天气偏好（自动流转 / 晴朗 / 微雨 / 萤火，零穿透污染）
+	var weather_row := _hbox(_content, 4)
+	var weather_icon := PixelIcons.rect(PixelIcons.Id.MOON, 14)
+	weather_row.add_child(weather_icon)
+	_inline_label(weather_row, DIM).text = "天气"
+	var w_modes: Array[Dictionary] = [
+		{"mode": TavernProgress.WEATHER_AUTO, "label": "自动"},
+		{"mode": TavernProgress.WEATHER_CLEAR, "label": "晴朗"},
+		{"mode": TavernProgress.WEATHER_RAIN, "label": "微雨"},
+		{"mode": TavernProgress.WEATHER_FIREFLY, "label": "萤火"},
+	]
+	var w_btns: Array[Button] = []
+	for entry: Dictionary in w_modes:
+		var wm: int = int(entry["mode"])
+		var wb := _button("WeatherMode_%d" % wm, str(entry["label"]), weather_row)
+		wb.custom_minimum_size = Vector2(38, 18 if _ultra_compact_panel else 19)
+		wb.pressed.connect(func() -> void:
+			progress.set_weather_mode(wm)
+			sfx_requested.emit(&"ui_click")
+			_edited())
+		w_btns.append(wb)
+	var w_sp2 := Control.new()
+	w_sp2.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	weather_row.add_child(w_sp2)
+	var weather_live_lbl := _inline_label(weather_row, CYAN)
+	_updaters.append(func() -> void:
+		var cw := simulation.current_weather()
+		weather_icon.texture = PixelIcons.tex(
+			PixelIcons.Id.RAIN if cw == "rain" else (
+				PixelIcons.Id.SPARKLE if cw == "firefly" else (PixelIcons.Id.MOON if simulation.is_night() else PixelIcons.Id.SUN)
+			)
+		)
+		weather_live_lbl.text = simulation.weather_display_name()
+		weather_live_lbl.add_theme_color_override("font_color", CYAN if cw == "rain" else (GOLD if cw == "firefly" else TEXT))
+		for idx: int in w_modes.size():
+			var wm: int = int(w_modes[idx]["mode"])
+			var active_w: bool = progress.weather_mode == wm
+			TavernTheme.style_button(w_btns[idx], active_w, GOLD if active_w else TavernTheme.RIM))
+
+	# 7. 街区名片熟客与酒馆荣誉勋章画册入口
+	var honor_row := _hbox(_content, 5)
+	honor_row.add_child(PixelIcons.rect(PixelIcons.Id.GIFT, 14))
+	var honor_lbl := _inline_label(honor_row, GOLD)
+	honor_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	honor_lbl.clip_text = true
+	var open_honors_btn := _button("OpenHonorsView", "", honor_row)
+	open_honors_btn.custom_minimum_size = Vector2(96, 18 if _ultra_compact_panel else 19)
+	open_honors_btn.pressed.connect(func() -> void:
+		_stats_subview = 1
+		_reset_scroll_next_build = true
+		sfx_requested.emit(&"ui_tab")
+		_signature = ""
+		refresh())
+	_updaters.append(func() -> void:
+		var h_sum: Dictionary = progress.unclaimed_honor_summary()
+		var u_cnt: int = int(h_sum["unlocked_total"])
+		var t_cnt: int = int(h_sum["total_entries"])
+		var c_cnt: int = int(h_sum["count"])
+		var rep_r: int = progress.reputation_rank()
+		var rep_tag := (" · 声望★%d" % rep_r) if rep_r > 0 else ""
+		honor_lbl.text = "熟客图鉴与荣誉勋章（已点亮 %d/%d%s）" % [u_cnt, t_cnt, rep_tag]
+		if c_cnt > 0:
+			open_honors_btn.text = "领谢礼 +%d金" % int(h_sum["coins"])
+			TavernTheme.style_button(open_honors_btn, true, GOLD)
+		else:
+			open_honors_btn.text = "查看荣誉册"
+			TavernTheme.style_button(open_honors_btn, false, CYAN))
+
+	_build_stats_bottom_controls()
+
+
+func _build_honors_subview(progress: TavernProgress) -> void:
+	var head_strip := _detail_strip()
+	var h_top := _hbox(head_strip, 5)
+	var back_btn := _button("StatsBackOverview", "← 经营实况", h_top)
+	back_btn.custom_minimum_size = Vector2(78, 18 if _ultra_compact_panel else 20)
+	TavernTheme.style_button(back_btn, false, CYAN)
+	back_btn.pressed.connect(func() -> void:
+		_stats_subview = 0
+		_reset_scroll_next_build = true
+		sfx_requested.emit(&"ui_tab")
+		_signature = ""
+		refresh())
+	var sum_lbl := _inline_label(h_top, GOLD)
+	sum_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sum_lbl.clip_text = true
+	var claim_btn := _button("ClaimAllHonors", "", h_top)
+	claim_btn.custom_minimum_size = Vector2(104, 18 if _ultra_compact_panel else 20)
+	claim_btn.pressed.connect(func() -> void:
+		var res: Dictionary = progress.claim_all_honors()
+		if int(res["claimed"]) > 0:
+			sfx_requested.emit(&"level_up")
+			if world != null:
+				world.spawn_celebration_burst(simulation.layout.shop_bounds().get_center(), 14, GOLD, CYAN)
+			var mat_n: int = int(res["materials"])
+			var mat_clause := ("、稀有原料 ×%d" % mat_n) if mat_n > 0 else ""
+			show_toast("已领取 %d 项酒馆荣誉谢礼：+%d 金币%s" % [int(res["claimed"]), int(res["coins"]), mat_clause])
+			_edited())
+	_updaters.append(func() -> void:
+		var hs: Dictionary = progress.unclaimed_honor_summary()
+		var c_cnt: int = int(hs["count"])
+		sum_lbl.text = "已达成 %d/%d 项荣誉" % [int(hs["unlocked_total"]), int(hs["total_entries"])]
+		claim_btn.disabled = c_cnt <= 0
+		if c_cnt > 0:
+			claim_btn.text = "一键领奖 +%d金" % int(hs["coins"])
+			TavernTheme.style_button(claim_btn, true, GOLD)
+		else:
+			claim_btn.text = "谢礼已领完"
+			TavernTheme.style_button(claim_btn, false, TavernTheme.RIM))
+
+	# 0. 元宝店长离线交班账单（仅在有待领离线收益时置顶显示）
+	if progress.has_offline_report():
+		var off_d: Dictionary = progress.pending_offline_report
+		var off_row := _hbox(_content, 5)
+		off_row.name = "OfflineReportRow"
+		off_row.add_child(PixelIcons.rect(PixelIcons.Id.COIN, 14))
+		var off_dur := TavernProgress.format_offline_duration(int(off_d.get("seconds", 180)))
+		var off_mat := TavernCatalog.material_name(str(off_d.get("material", "pine_bark")))
+		var off_lbl := _inline_label(off_row, GOLD)
+		off_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		off_lbl.clip_text = true
+		off_lbl.text = "离线交班（%s·售%d杯）：+%d金 · %s×%d" % [
+			off_dur, int(off_d.get("cups", 1)), int(off_d.get("coins", 0)), off_mat, int(off_d.get("qty", 0))
+		]
+		var claim_off_btn := _button("ClaimOfflineReport", "领交班", off_row)
+		claim_off_btn.custom_minimum_size = Vector2(64, 18 if _ultra_compact_panel else 19)
+		TavernTheme.style_button(claim_off_btn, true, GOLD)
+		claim_off_btn.pressed.connect(func() -> void:
+			var got: Dictionary = progress.claim_offline_report()
+			if bool(got.get("claimed", false)):
+				sfx_requested.emit(&"level_up")
+				if world != null:
+					world.spawn_celebration_burst(simulation.layout.shop_bounds().get_center(), 12, GOLD, CYAN)
+				show_toast("已收下元宝离线交班：+%d 金币、+%d 经营值、原料 ×%d" % [
+					int(got["coins"]), int(got["xp"]), int(got["materials"])
+				])
+				_edited())
+		_add_hairline(_content)
+
+	# 0a. 星级名店无限声望阶梯（5级满级后每 +500 经营值晋升 1 星并赠送补给礼盒）
+	var focus_row := _hbox(_content, 4)
+	focus_row.name = "FocusCompanionRow"
+	focus_row.add_child(PixelIcons.rect(PixelIcons.Id.SUN, 13))
+	var focus_lbl := _inline_label(focus_row, CYAN)
+	focus_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	focus_lbl.clip_text = true
+	var f_btns: Dictionary = {}
+	for f_min: int in [25, 45, 5]:
+		var fb := _button("FocusBtn_%d" % f_min, "%d分" % f_min, focus_row)
+		fb.custom_minimum_size = Vector2(38, 18 if _ultra_compact_panel else 19)
+		fb.pressed.connect(func() -> void:
+			progress.start_focus_timer(f_min)
+			sfx_requested.emit(&"ui_click")
+			show_toast("已开启 %d 分钟伴工专注钟（满钟赠茶歇礼与全员呼噜）" % f_min)
+			_edited())
+		f_btns[f_min] = fb
+	var f_stop := _button("FocusBtn_0", "停", focus_row)
+	f_stop.custom_minimum_size = Vector2(30, 18 if _ultra_compact_panel else 19)
+	f_stop.pressed.connect(func() -> void:
+		progress.stop_focus_timer()
+		sfx_requested.emit(&"ui_click")
+		_edited())
+	_updaters.append(func() -> void:
+		if progress.is_focus_active():
+			focus_lbl.text = "伴工专注 %s（已满%d场）" % [progress.focus_clock_text(), progress.focus_sessions_completed]
+			focus_lbl.add_theme_color_override("font_color", GOLD)
+		else:
+			focus_lbl.text = "伴工专注钟（已满%d场·F9切换）" % progress.focus_sessions_completed
+			focus_lbl.add_theme_color_override("font_color", CYAN)
+		for f_min: int in [25, 45, 5]:
+			var act_f: bool = progress.is_focus_active() and progress.focus_target_minutes == f_min
+			TavernTheme.style_button(f_btns[f_min] as Button, act_f, GOLD if act_f else TavernTheme.RIM)
+		f_stop.disabled = not progress.is_focus_active()
+		TavernTheme.style_button(f_stop, false, WARN if progress.is_focus_active() else TavernTheme.RIM))
+	_add_hairline(_content)
+	var rep_row := _hbox(_content, 5)
+	rep_row.add_child(PixelIcons.rect(PixelIcons.Id.GIFT, 13))
+	var rep_lbl := _inline_label(rep_row, GOLD)
+	rep_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	rep_lbl.clip_text = true
+	_updaters.append(func() -> void:
+		if progress.level() < TavernCatalog.MAX_LEVEL:
+			rep_lbl.text = "名店声望：升至 5 级（1000 经营值）后开启无限星级与补给礼盒"
+			rep_lbl.add_theme_color_override("font_color", DIM)
+		else:
+			var r_now: int = progress.reputation_rank()
+			var r_in: int = progress.reputation_xp_in_tier()
+			var r_pend: int = progress.unclaimed_reputation_chests()
+			var pend_str := (" · 待领礼盒×%d" % r_pend) if r_pend > 0 else " · 每+500值赠礼盒"
+			rep_lbl.text = "名店声望 ★%d（下一星 %d/%d 经营值%s）" % [r_now, r_in, TavernCatalog.REPUTATION_XP_STEP, pend_str]
+			rep_lbl.add_theme_color_override("font_color", GOLD if r_pend > 0 else CYAN))
+	_add_hairline(_content)
+
+	# 0b. 全店畅销招牌榜 Top 3（汇总历史出杯、宗师金印与精酿星级）+ 一键复制酒馆名片
+	var top_head := _hbox(_content, 4)
+	top_head.add_child(PixelIcons.rect(PixelIcons.Id.MENU, 13))
+	var top_head_lbl := _inline_label(top_head, GOLD)
+	top_head_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	top_head_lbl.clip_text = true
+	top_head_lbl.text = "畅销招牌榜（共%d杯·宗师%d印）" % [
+		progress.served_total, progress.mastered_recipe_count()
+	]
+	var copy_card_btn := _button("CopyTavernCard", "复制名片", top_head)
+	copy_card_btn.custom_minimum_size = Vector2(72, 18 if _ultra_compact_panel else 19)
+	TavernTheme.style_button(copy_card_btn, false, CYAN)
+	copy_card_btn.pressed.connect(func() -> void: copy_business_card())
+	var top_drinks: Array[Dictionary] = progress.top_selling_drinks(3)
+	if top_drinks.is_empty():
+		var empty_top := _inline_label(_content, DIM)
+		empty_top.name = "TopDrinksEmpty"
+		empty_top.text = "暂未售出酒水，开张出杯后自动统计畅销前三名"
+	else:
+		for r_i: int in top_drinks.size():
+			var td: Dictionary = top_drinks[r_i]
+			var t_row := _hbox(_content, 4)
+			t_row.name = "TopDrinkRow_%d" % (r_i + 1)
+			t_row.add_child(TavernIcon.make("drink", str(td["id"]), 15.0))
+			var seal_s := "·宗师" if bool(td["mastered"]) else ""
+			var star_n: int = int(td["stars"])
+			var star_s := ("·" + "★".repeat(star_n)) if star_n > 0 else ""
+			var left_l := _inline_label(t_row, GOLD if r_i == 0 else TEXT)
+			left_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			left_l.clip_text = true
+			left_l.text = "第%d名 %s%s%s" % [r_i + 1, str(td["name"]), seal_s, star_s]
+			var right_l := _inline_label(t_row, GOLD if r_i == 0 else CYAN)
+			right_l.text = "已售%d杯 · %d金" % [int(td["cups"]), int(td["price"])]
+	_add_hairline(_content)
+
+	# 1. 六大街区名片熟客
+	var vip_head := _hbox(_content, 4)
+	vip_head.add_child(PixelIcons.rect(PixelIcons.Id.STAR, 13))
+	_inline_label(vip_head, CYAN).text = "街区名片熟客（喝到心愿酒或星级精酿酒赠谢礼）"
+	var vip_guide_row := _hbox(_content, 4)
+	vip_guide_row.name = "VipDossierGuideRow"
+	vip_guide_row.add_child(PixelIcons.rect(PixelIcons.Id.SPARKLE, 13))
+	var vip_guide_lbl := _inline_label(vip_guide_row, GOLD)
+	vip_guide_lbl.name = "VipDossierGuideLabel"
+	vip_guide_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	vip_guide_lbl.clip_text = true
+	var vip_jump_btn := _button("VipGuideJump", "", vip_guide_row)
+	vip_jump_btn.custom_minimum_size = Vector2(56, 18 if _ultra_compact_panel else 19)
+	_updaters.append(func() -> void:
+		var g_info: Dictionary = progress.next_vip_collection_guide()
+		vip_guide_lbl.text = str(g_info.get("text", ""))
+		vip_guide_lbl.add_theme_color_override("font_color", GOOD if bool(g_info.get("all_done", false)) else GOLD)
+		var j_tab: String = str(g_info.get("jump_tab", ""))
+		vip_jump_btn.visible = not j_tab.is_empty()
+		if vip_jump_btn.visible:
+			vip_jump_btn.text = str(g_info.get("jump_label", "前往"))
+			TavernTheme.style_button(vip_jump_btn, false, CYAN)
+			for conn: Dictionary in vip_jump_btn.pressed.get_connections():
+				vip_jump_btn.pressed.disconnect(conn["callable"] as Callable)
+			vip_jump_btn.pressed.connect(_select_tab.bind(j_tab)))
+	for vid: String in TavernCatalog.VIP_ORDER:
+		var ve: Dictionary = TavernCatalog.VIP_REGULARS[vid]
+		var sp_id: String = str(ve["species"])
+		var wishes: Array = ve["wishes"]
+		var w1: String = TavernCatalog.drink_name(str(wishes[0])) if not wishes.is_empty() else ""
+		var v_row := _hbox(_content, 4)
+		v_row.add_child(TavernIcon.make("customer", sp_id, 16.0))
+		var v_info := _inline_label(v_row, TEXT)
+		v_info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		v_info.clip_text = true
+		var v_state := _inline_label(v_row, DIM)
+		_updaters.append(func() -> void:
+			var visits: int = int(progress.vip_visits.get(vid, 0))
+			var wished: bool = bool(progress.vip_wishes.get(vid, false))
+			var claimed: bool = vid in progress.claimed_vip_gifts
+			v_info.text = "%s·%s（到访%d次·心愿%s）" % [str(ve["name"]), str(ve["role"]), visits, w1]
+			if claimed:
+				v_state.text = "已收谢礼"
+				v_state.add_theme_color_override("font_color", GOOD)
+			elif wished:
+				v_state.text = "可领+%d金" % int(ve["reward_coins"])
+				v_state.add_theme_color_override("font_color", GOLD)
+			else:
+				v_state.text = "待招待" if visits == 0 else "待点亮心愿"
+				v_state.add_theme_color_override("font_color", DIM))
+
+	_add_hairline(_content)
+
+	# 2. 十二枚酒馆荣誉勋章
+	var medal_head := _hbox(_content, 4)
+	medal_head.add_child(PixelIcons.rect(PixelIcons.Id.SPARKLE, 13))
+	_inline_label(medal_head, GOLD).text = "酒馆荣誉勋章"
+	for m: Dictionary in TavernCatalog.HONOR_MEDALS:
+		var mid: String = str(m["id"])
+		var m_title: String = str(m["title"])
+		var m_desc: String = str(m["desc"])
+		var m_rew: int = int(m["reward"])
+		var m_row := _hbox(_content, 4)
+		var m_icon := PixelIcons.rect(PixelIcons.Id.STAR, 13)
+		m_row.add_child(m_icon)
+		var m_lbl := _inline_label(m_row, TEXT)
+		m_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		m_lbl.clip_text = true
+		var m_status := _inline_label(m_row, DIM)
+		_updaters.append(func() -> void:
+			var prog: Vector2i = progress.medal_progress(mid)
+			var unlocked: bool = prog.x >= prog.y
+			var claimed: bool = mid in progress.claimed_medals
+			m_icon.texture = PixelIcons.tex(PixelIcons.Id.CHECK if claimed else (PixelIcons.Id.STAR if unlocked else PixelIcons.Id.LOCK))
+			m_lbl.text = "%s：%s（%d/%d）" % [m_title, m_desc, prog.x, prog.y]
+			m_lbl.add_theme_color_override("font_color", GOLD if (unlocked and not claimed) else (TEXT if unlocked else DIM))
+			if claimed:
+				m_status.text = "已领"
+				m_status.add_theme_color_override("font_color", GOOD)
+			elif unlocked:
+				m_status.text = "可领+%d金" % m_rew
+				m_status.add_theme_color_override("font_color", GOLD)
+			else:
+				m_status.text = "+%d金" % m_rew
+				m_status.add_theme_color_override("font_color", DIM))
+
+	_add_hairline(_content)
+	var hk_row := _hbox(_content, 4)
+	hk_row.name = "DesktopShortcutHintRow"
+	hk_row.add_child(PixelIcons.rect(PixelIcons.Id.CLOCK, 13))
+	var hk_lbl := _inline_label(hk_row, DIM)
+	hk_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hk_lbl.clip_text = true
+	hk_lbl.text = "热键：1-5切页 · F7轮班 · F8窥屏 · F9伴工 · M静音"
+
+
+func _build_stats_bottom_controls() -> void:
 	_add_hairline(_pinned_bottom)
 	var win_btn_h: float = 17.0 if _ultra_compact_panel else 20.0
 	var win_row := _hbox(_pinned_bottom, 4)
@@ -1884,6 +2668,12 @@ func _build_stats_tab() -> void:
 	var w_sp := Control.new()
 	w_sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	win_row.add_child(w_sp)
+
+	var peek_btn := _button("PeekMode", "窥屏", win_row)
+	peek_btn.tooltip_text = "一键桌面窥屏免打扰收纳（快捷键 F8 或 Esc 恢复）"
+	peek_btn.custom_minimum_size = Vector2(46, win_btn_h)
+	TavernTheme.style_button(peek_btn, false, CYAN)
+	peek_btn.pressed.connect(func() -> void: set_peek_mode(true))
 
 	var min_btn := _button("Minimize", "最小化", win_row)
 	min_btn.custom_minimum_size = Vector2(52, win_btn_h)
@@ -2008,3 +2798,29 @@ func _clear_children(node: Node) -> void:
 	for child: Node in node.get_children():
 		node.remove_child(child)
 		child.queue_free()
+
+
+func last_copied_business_card() -> String:
+	return _last_copied_card
+
+
+func copy_business_card() -> String:
+	if simulation == null:
+		return ""
+	_last_copied_card = simulation.build_shareable_business_card()
+	if DisplayServer.get_name() != "headless":
+		DisplayServer.clipboard_set(_last_copied_card)
+	sfx_requested.emit(&"level_up")
+	show_toast("已复制【猫猫酒馆名片】，可粘贴分享给好友！")
+	return _last_copied_card
+
+
+func _trigger_smart_roster(rotate_shift: bool) -> void:
+	if simulation == null:
+		return
+	var res: Dictionary = simulation.auto_assign_best_roster(rotate_shift)
+	if not simulation.progress.is_audio_muted():
+		sfx_requested.emit(&"ui_tab")
+	var prefix := "两班轮换完成" if rotate_shift else "已按能力最优排班"
+	show_toast("%s：%s" % [prefix, str(res.get("summary", ""))])
+	_edited()
